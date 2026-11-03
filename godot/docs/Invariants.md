@@ -128,6 +128,7 @@ visibly a gap rather than invisibly a comment.
 | A forged place's `region` is the name the region list holds (`Worldsmith.place_in_regions`) — GameState matches region names exactly | `self_check` — *"a place's region resolves to the name the region list holds"* | PL-13: "Aquari Coast" beside "The Aquari Coast" — 0/7 places sat in a region, every one on the chart's centre ring |
 | `ask_back` strips EITHER label from either answer — the copy step swaps them | `self_check` — *"ask_back strips either label from either answer"* | PL-13 probe: 3/3 swapped; one-line JSON kept the label, so a button read "B: Eternal, maddening servitude." |
 | A harness never writes the player's saves — `save_dir()` is the test drawer under `test_mode` OR any launch from `res://tests/` | `self_check` — *"a scene launched from res://tests/ saves to the test drawer"* | GT-2: real-model probes cannot set `test_mode`; `town_probe` rewrote `saves/dm-probe.json` every run and nine probe ids sat among the player's saves |
+| The gate cannot hang on its own children — every harness scene or `.ps1` it starts is time-bounded (`Invoke-Harness`/`Invoke-Bounded`, tree kill) | `verify.ps1` — *"invariant: bounded children"* | PL-11: `check-bootstrap` was a bare `&`; a stale `dist/` exe hung the gate twice past a 10-minute cap on 2026-08-17. `bench_gm` under `-Full` had the same hole |
 
 ## Not yet enforced — these are gaps, not decisions
 

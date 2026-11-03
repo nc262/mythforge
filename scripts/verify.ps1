@@ -55,6 +55,21 @@ if ($gdext -match 'windows\.release\.x86_64\s*=\s*"res://([^"]+)"') {
 	}
 }
 
+# EVERY CHILD THE GATE STARTS IS TIME-BOUNDED (PL-11). A bare `& x > log` waits
+# forever, and twice on 2026-08-17 the gate passed every harness and then hung on
+# one. Runs `$File @Arguments` into `$Log` (stderr to `$Log.err`); on timeout it
+# kills the whole TREE — the thing that hangs is usually a grandchild — writes a
+# FAIL line into the log, and returns $false. The guard below enforces its use.
+function Invoke-Bounded {
+	param([string]$File, [string[]]$Arguments, [string]$Log, [int]$TimeoutSec)
+	$p = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru -NoNewWindow `
+		-RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
+	if ($p.WaitForExit($TimeoutSec * 1000)) { return $true }
+	$p.Kill($true); $p.WaitForExit()
+	Add-Content $Log "FAIL timed out after $TimeoutSec s"
+	return $false
+}
+
 # REDIRECT TO A FILE, NEVER PIPE. `Godot_..._console.exe` is a shim that spawns
 # the real GUI binary and relays its output; put a PowerShell pipe on the far end
 # and the pair deadlocks with the harness apparently running — 105 s of CPU, ten
@@ -222,8 +237,11 @@ if ($Full) {
 	# It is printed so a regression stays visible; the judgement stays human.
 	Write-Host "`n── bench_gm (report only)" -ForegroundColor Cyan
 	$bench = Join-Path ([IO.Path]::GetTempPath()) 'mythforge-bench_gm.log'
-	& $godot --headless --log-file "$bench.engine" --path "$repo\godot" 'res://tests/bench_gm.tscn' > $bench 2>&1
-	Get-Content $bench | Where-Object { $_ -match 'turn \d+:|REPETITION' } |
+	# Report-only still must not hang: a runtime error stops its script and Godot
+	# never quits. Its turns run ~3.5 s each; 600 is slack, not a threshold.
+	$null = Invoke-Bounded -File $godot -Log $bench -TimeoutSec 600 `
+		-Arguments @('--headless', '--log-file', "$bench.engine", '--path', "$repo\godot", 'res://tests/bench_gm.tscn')
+	Get-Content $bench | Where-Object { $_ -match 'turn \d+:|REPETITION|^FAIL' } |
 		ForEach-Object { Write-Host "  $($_.TrimEnd())" -ForegroundColor DarkGray }
 }
 if ($Audit) {
@@ -238,7 +256,11 @@ if ($Audit) {
 # perfect and the thing a stranger installs still broken.
 Write-Host "`n── check-bootstrap " -NoNewline -ForegroundColor Cyan
 $bootLog = Join-Path ([IO.Path]::GetTempPath()) "mythforge-$PID-bootstrap.log"
-& pwsh -NoProfile -File "$repo\installer\check-bootstrap.ps1" > $bootLog 2>&1
+# PL-11: it probes whatever exe sits in dist/ with `--mf-worlds`, and a months-old
+# build that does not know the flag starts the game headless and never quits —
+# the 2026-08-17 hang. Normal run: 2.2 s.
+$null = Invoke-Bounded -File pwsh -Log $bootLog -TimeoutSec 120 `
+	-Arguments @('-NoProfile', '-File', "$repo\installer\check-bootstrap.ps1")
 if ((Get-Content $bootLog -Raw) -match 'BOOTSTRAP-CHECK OK') {
 	Write-Host 'BOOTSTRAP-CHECK OK' -ForegroundColor Green
 } else {
@@ -266,6 +288,19 @@ if ($noTiling.Count) {
 	$noTiling | ForEach-Object { Write-Host "  launches sd-server without --vae-tiling: $($_.FullName)" -ForegroundColor DarkRed }
 } else {
 	Write-Host ("OK ({0} launch path(s))" -f $launchers.Count) -ForegroundColor Green
+}
+
+# ── INVARIANT: the gate cannot hang on its own children (PL-11) ──────────────
+# A harness scene or a .ps1 started with a bare `&` has no timeout. Import and
+# export are editor commands that exit by themselves, and are not matched.
+Write-Host "`n── invariant: bounded children " -NoNewline -ForegroundColor Cyan
+$bare = @(Select-String -Path $PSCommandPath -Pattern '^\s*&\s.*(res://tests/|\.ps1)')
+if ($bare.Count) {
+	Write-Host 'FAILED' -ForegroundColor Red
+	$failed += 'invariant:bounded-children'
+	$bare | ForEach-Object { Write-Host "  line $($_.LineNumber) has no timeout — use Invoke-Bounded: $($_.Line.Trim())" -ForegroundColor DarkRed }
+} else {
+	Write-Host 'OK' -ForegroundColor Green
 }
 
 if ($failed.Count) {
