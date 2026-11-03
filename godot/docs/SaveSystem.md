@@ -40,8 +40,10 @@ replaces a good save with one that still parses — as an empty campaign.
 
 Harnesses play `dm-embervale-freeroam`, a **real** adventure id, on purpose:
 they are meant to exercise the shipped scenes. So `save_dir()` returns
-`user://saves_test` whenever `Api.test_mode` is on, and `reset_test_saves()`
-empties it at boot.
+`user://saves_test` whenever `Api.test_mode` is on **or the game was launched
+from `res://tests/`** (the real-model probes cannot set `test_mode`, and until
+GT-2 they wrote among the player's saves), and `reset_test_saves()` empties it
+at boot.
 
 Both halves are load-bearing. Without the separate drawer, the first headless
 run overwrote a live save. Without the reset, a run was seeded and then read

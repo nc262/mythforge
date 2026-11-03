@@ -1753,6 +1753,13 @@ The term for spell slots is "Echoes."
 	var decoy := "**PART 3**\n- Fighter: Kraelion"
 	assert(Worldsmith.parse_reskins(decoy).get("names", {}).size() == 1,
 		"a partial answer yields only what it actually said")
+	# GT-2: real-model probes cannot set test_mode, so they wrote into the player's
+	# saves. A launch from res://tests/ is a harness on its own.
+	assert(GameState.is_harness(PackedStringArray(["--headless", "--path", "godot", "res://tests/town_probe.tscn"])),
+		"a scene launched from res://tests/ saves to the test drawer")
+	assert(GameState.is_harness(PackedStringArray(["--headless", "-s", "res://tests/x.gd"])), "so does a -s script")
+	assert(not GameState.is_harness(PackedStringArray(["--mf-worlds"])), "the shipped exe is not a harness")
+	assert(GameState._harness, "self_check itself counts as a harness")
 	# PL-13: the real model filed every place under "Aquari Coast" beside a region
 	# named "The Aquari Coast", and 0/7 places sat in a region GameState could find.
 	var placed := Worldsmith.place_in_regions(

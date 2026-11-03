@@ -276,8 +276,19 @@ const SAVE_DIR := "user://saves"
 const TEST_SAVE_DIR := "user://saves_test"
 
 
+## GT-2: `test_mode` alone missed every probe that drives the REAL model, since
+## those cannot turn it on — town_probe rewrote saves/dm-probe.json on every run,
+## and nine probe ids had piled up among the player's saves. Any scene or script
+## launched from res://tests/ is a harness, whatever mode it runs in.
+static func is_harness(args: PackedStringArray) -> bool:
+	return Array(args).any(func(a): return str(a).begins_with("res://tests/"))
+
+
+var _harness := is_harness(OS.get_cmdline_args())
+
+
 func save_dir() -> String:
-	return TEST_SAVE_DIR if Api.test_mode else SAVE_DIR
+	return TEST_SAVE_DIR if Api.test_mode or _harness else SAVE_DIR
 
 
 ## A harness must start from nothing. Saves persisting between runs is how three
