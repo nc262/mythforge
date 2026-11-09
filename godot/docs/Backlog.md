@@ -275,7 +275,7 @@ shown** — but it did settle two open questions:
 
 | # | Item | P | E |
 |---|---|---|---|
-| PL-14 | **A forged place can name a region the world never lists.** PL-13's local_stack world placed 4/7 after `place_in_regions`; the other three filed themselves under "Aquari Caves", "Aquari Currents" and "Aquari Abyss", which the region list does not contain, so they still land on the chart's centre ring. **Options, unmeasured:** append the missing names as regions (the prose already treats them as parts of the world), or snap to the nearest listed one. Separately: Chronicle's and the World Compiler's schemas are still OPEN (no `additionalProperties`, flexible whitespace). No loop was measured on them, and applying `compact_schema` there made world-tick events open with ": " — so leave them until one is seen hanging | P3 | S |
+| PL-15 | **The forge's copy step can repeat one place.** Found measuring PL-14 (six real forges): the farming-valley world's `locations` held "Raven's Reach Settlement" five times out of seven, so after `GameState.places()` dedupes by name that world has 3 places. 1 forge of 6; not fixed, no cause measured. Separately, carried over from PL-14: Chronicle's and the World Compiler's schemas are still OPEN (no `additionalProperties`, flexible whitespace). No loop has been measured on them, and `compact_schema` there made world-tick events open with ": " — leave them until one is seen hanging | P3 | S |
 
 Empty. All three items were audited on 2026-08-04 and none survived — see the
 mis-reported table below. `Rules.attack_mod` now requires its `inv` argument, so

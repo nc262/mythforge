@@ -239,7 +239,7 @@ func _ready() -> void:
 				placed += 1
 			else:
 				orphaned.append(str(l.get("name", "?")))
-		_ck(placed > 0, "the locations know which region they stand in")
+		_ck(orphaned.is_empty(), "every location stands in a listed region (orphans: %s)" % ", ".join(orphaned))
 		print("    regions: %s" % ", ".join(rnames.keys()))
 		print("    placed %d/%d locations%s" % [placed, (w.get("locations") as Array).size(),
 			("; orphaned: " + ", ".join(orphaned)) if not orphaned.is_empty() else ""])

@@ -480,7 +480,7 @@ func _clean_locs(items) -> Array:
 	for p in (items if items is Array else []):
 		if p is Dictionary and str(p.get("name", "")).strip_edges() != "":
 			out.append({
-				"name": _cap(p["name"], "name"),
+				"name": _cap(_bare_name(str(p["name"])), "name"),
 				"kind": str(p.get("kind", "landmark")),
 				"lore": _cap(p.get("lore", ""), "loc_lore"),
 				"shop": _cap(p.get("shop", ""), "shop"),
@@ -493,18 +493,47 @@ func _clean_locs(items) -> Array:
 ## region the same answer calls "The Aquari Coast". GameState matches region names
 ## exactly (case aside), so every such place landed on the chart's centre ring:
 ## measured 0/7 placed on the local_stack world. Resolved here, once, to the name
-## the region list holds; a region the list never names stays as written.
+## the region list holds.
+##
+## PL-14: a place the list cannot claim goes to the emptiest listed region. Six
+## real forges: 11 of 39 places were orphans and NOT ONE named a real extra region
+## — blank (4), a stray word (2: "city", "abandoned"), the place's own name (5) —
+## so appending them as regions would chart one called "city".
 func place_in_regions(locs: Array, regions: Array) -> Array:
 	var canon := {}
+	var held := {}
 	for r in regions:
 		canon[_region_key(str(r["name"]))] = str(r["name"])
+		held[str(r["name"])] = 0
+	var lost: Array = []
 	for l in locs:
-		l["region"] = canon.get(_region_key(str(l.get("region", ""))), l.get("region", ""))
+		var home := str(canon.get(_region_key(str(l.get("region", ""))), ""))
+		if home == "":
+			lost.append(l)
+		else:
+			l["region"] = home
+			held[home] += 1
+	if held.is_empty():
+		return locs
+	for l in lost:
+		var home := str(held.keys()[0])
+		for k in held:
+			if held[k] < held[home]:
+				home = k
+		l["region"] = home
+		held[home] += 1
 	return locs
 
 
 func _region_key(s: String) -> String:
-	return s.strip_edges().to_lower().trim_prefix("the ")
+	return _bare_name(s).to_lower().trim_prefix("the ")
+
+
+## PL-14: the copy step keeps the prose's asides in a name — "The Spine (the
+## central business district)", "Kairos Square (Settlement - City)". 6 names, all
+## in 1 forge of 6, and a name is printed on the chart.
+func _bare_name(s: String) -> String:
+	return s.get_slice(" (", 0).strip_edges()
 
 
 ## Regions, deduped by name. Coordinates are NOT asked for and never will be —
@@ -516,7 +545,7 @@ func _clean_regions(items) -> Array:
 	for r in (items if items is Array else []):
 		if not (r is Dictionary):
 			continue
-		var nm := str(r.get("name", "")).strip_edges()
+		var nm := _bare_name(str(r.get("name", "")))
 		if nm == "" or seen.has(nm.to_lower()):
 			continue
 		seen[nm.to_lower()] = true

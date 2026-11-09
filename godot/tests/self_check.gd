@@ -1766,7 +1766,21 @@ The term for spell slots is "Echoes."
 		[{"name": "Elysium's Edge", "region": "Aquari Coast"}, {"name": "Grotto", "region": "Aquari Caves"}],
 		[{"name": "The Aquari Coast", "lore": ""}])
 	assert(str(placed[0]["region"]) == "The Aquari Coast", "a place's region resolves to the name the region list holds")
-	assert(str(placed[1]["region"]) == "Aquari Caves", "a region the list never names is left as written")
+	assert(str(placed[1]["region"]) == "The Aquari Coast", "with one region listed, an orphan joins it")
+	# PL-14: orphans were blank, "city", or the place's own name; each goes to the
+	# emptiest listed region, never onto the chart as a region of its own.
+	var orphans := Worldsmith.place_in_regions([{"name": "P", "region": "North"}, {"name": "Q", "region": "city"},
+		{"name": "R", "region": ""}, {"name": "S", "region": "Q"}], [{"name": "North"}, {"name": "South"}, {"name": "East"}])
+	assert(orphans.map(func(l): return l["region"]) == ["North", "South", "East", "North"],
+		"an orphaned place goes to the emptiest listed region, in list order")
+	assert(str(Worldsmith.place_in_regions([{"name": "Z", "region": "city"}], [])[0]["region"]) == "city",
+		"a world with no regions is legal and assigns nothing")
+	assert(str(Worldsmith._clean_regions([{"name": "The Spine (the central district)"}])[0]["name"]) == "The Spine",
+		"a region's name loses the prose's aside")
+	assert(str(Worldsmith._clean_locs([{"name": "Kairos Square (Settlement - City)"}])[0]["name"]) == "Kairos Square",
+		"a place's name loses the prose's aside")
+	assert(str(Worldsmith.place_in_regions([{"name": "P", "region": "Spine (downtown)"}], [{"name": "The Spine"}])[0]["region"]) == "The Spine",
+		"an aside does not hide the region it names")
 	# PL-13: llguidance allows unbounded whitespace by default, and the cast call
 	# spent 180 s writing nothing else. Every schema is sent on one line, still valid,
 	# integers still integers; and a Worldsmith object cannot grow keys it lacks
