@@ -84,6 +84,11 @@ func _story_schema() -> String:
 
 ## The world-core ask, exposed so a probe can drive the REAL shape and prompt
 ## rather than a copy of them that might have drifted.
+##
+## PL-15: the settlement line used to say the game "draws [it] with its own
+## quarters and trades", and the prose took that as a cue to LIST them. The copy
+## step then wrote the settlement once per quarter: 7 locations, 3 distinct, four
+## real places lost to maxItems. Six replayed forges: 35/39 distinct → 39/39.
 const CORE_TASK := "You design original worlds for a tabletop-style roleplay adventure " \
 	+ "game. Write: `name`, a short world name; `kind`, a 2-4 word genre label; " \
 	+ "`tagline`, one enticing sentence; `lore`, 3-4 sentences establishing the " \
@@ -92,8 +97,10 @@ const CORE_TASK := "You design original worlds for a tabletop-style roleplay adv
 	+ "people; and `locations`, 5 to 7 places, each with a one-sentence `lore` and " \
 	+ "a `shop` naming what it trades (for a landmark, wilds or home, say what can " \
 	+ "be found or bartered there). AT LEAST ONE location must be a `settlement` — " \
-	+ "a village, town or city that people live in, which the game draws with its " \
-	+ "own quarters and trades; every other kind is one building or one wild place. " \
+	+ "a village, town or city that people live in; every other kind is one " \
+	+ "building or one wild place. Give a settlement one `shop` line like any " \
+	+ "other place and DO NOT list its quarters or districts: the game draws " \
+	+ "those itself. " \
 	+ "Also write `regions`, 3 to 5 named parts of this " \
 	+ "world (a coast, a range, a quarter, a belt of stars) each with one " \
 	+ "sentence of `lore`, and give every location a `region` naming which one " \

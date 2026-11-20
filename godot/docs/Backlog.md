@@ -275,7 +275,7 @@ shown** — but it did settle two open questions:
 
 | # | Item | P | E |
 |---|---|---|---|
-| PL-15 | **The forge's copy step can repeat one place.** Found measuring PL-14 (six real forges): the farming-valley world's `locations` held "Raven's Reach Settlement" five times out of seven, so after `GameState.places()` dedupes by name that world has 3 places. 1 forge of 6; not fixed, no cause measured. Separately, carried over from PL-14: Chronicle's and the World Compiler's schemas are still OPEN (no `additionalProperties`, flexible whitespace). No loop has been measured on them, and `compact_schema` there made world-tick events open with ": " — leave them until one is seen hanging | P3 | S |
+| PL-16 | **A forged world can have no settlement although the prompt demands one.** Measured on six replayed forges while fixing PL-15: 2 of 6 worlds came back with zero `settlement` locations, both before the fix (ocean, desert) and after it (ocean, cyber), so it is not the PL-15 prompt change. A world without one has no town the game can draw quarters and trades for. Not fixed: the cheap engine-side option is to promote the likeliest place (a `shop` or `tavern` whose lore says city/town/village) and is unmeasured. Carried over from PL-14: Chronicle's and the World Compiler's schemas are still OPEN; no loop has been measured on them, and `compact_schema` there made world-tick events open with ": " | P3 | S |
 
 Empty. All three items were audited on 2026-08-04 and none survived — see the
 mis-reported table below. `Rules.attack_mod` now requires its `inv` argument, so

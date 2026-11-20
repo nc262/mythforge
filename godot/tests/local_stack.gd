@@ -240,6 +240,13 @@ func _ready() -> void:
 			else:
 				orphaned.append(str(l.get("name", "?")))
 		_ck(orphaned.is_empty(), "every location stands in a listed region (orphans: %s)" % ", ".join(orphaned))
+		# PL-15: a settlement written with a "Quarters:" list came back once per
+		# quarter, and places() dedupes by name, so a 7-place world had 3.
+		var lnames := {}
+		for l in (w.get("locations") if w.get("locations") is Array else []):
+			if l is Dictionary:
+				lnames[str(l.get("name", "")).to_lower()] = true
+		_ck(lnames.size() == (w.get("locations") as Array).size(), "every location has its own name")
 		print("    regions: %s" % ", ".join(rnames.keys()))
 		print("    placed %d/%d locations%s" % [placed, (w.get("locations") as Array).size(),
 			("; orphaned: " + ", ".join(orphaned)) if not orphaned.is_empty() else ""])

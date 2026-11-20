@@ -1767,6 +1767,10 @@ The term for spell slots is "Echoes."
 		[{"name": "The Aquari Coast", "lore": ""}])
 	assert(str(placed[0]["region"]) == "The Aquari Coast", "a place's region resolves to the name the region list holds")
 	assert(str(placed[1]["region"]) == "The Aquari Coast", "with one region listed, an orphan joins it")
+	# PL-15: "which the game draws with its own quarters" read as a request to list
+	# them; one settlement came back as five places and crowded four others out.
+	assert(Worldsmith.CORE_TASK.contains("DO NOT list its quarters") and not Worldsmith.CORE_TASK.contains("own quarters and trades"),
+		"the world prompt tells the model not to list a settlement's quarters")
 	# PL-14: orphans were blank, "city", or the place's own name; each goes to the
 	# emptiest listed region, never onto the chart as a region of its own.
 	var orphans := Worldsmith.place_in_regions([{"name": "P", "region": "North"}, {"name": "Q", "region": "city"},
