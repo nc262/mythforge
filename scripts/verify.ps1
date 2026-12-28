@@ -181,10 +181,13 @@ function Invoke-Harness {
 		# for the unknown number of months it went unread. Only add a pattern here
 		# once it is actually at zero — a permanently-red gate teaches the same
 		# skimming this section exists to prevent.
-		$regressions = 'Lambda capture at index \d+ was freed'
+		# `Assertion failed`: a failed assert only leaves the function it is in, so the
+		# harness goes on to print its pass token. One run was reported as green
+		# on that token with a failed check in it.
+		$regressions = 'Lambda capture at index \d+ was freed|Assertion failed'
 		$back = ($out -split "`n") | Where-Object { $_ -match $regressions }
 		if ($back) {
-			Write-Host "     REGRESSION — a complaint that was fixed is back:" -ForegroundColor Red
+			Write-Host "     REGRESSION — a failed check, or a complaint that was fixed:" -ForegroundColor Red
 			$back | Select-Object -First 3 | ForEach-Object { Write-Host "       $($_.Trim())" -ForegroundColor Red }
 			$script:failed += "$Scene (regression)"
 		}

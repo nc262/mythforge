@@ -7,6 +7,7 @@ extends SubViewport
 ## what lets a square stay a rectangle on screen (`TILT` flattens it), so clicks,
 ## paths and previews need no 3D maths at all.
 
+const Hero := preload("res://scenes/combat/hero_figure.gd")
 const Props := preload("res://scenes/combat/board_props.gd")
 const BoardPaint := preload("res://scenes/combat/board_paint.gd")
 const GROUND := preload("res://scenes/combat/board_ground.gdshader")
@@ -412,7 +413,7 @@ func stand(who: Array) -> void:
 		mini.position = Vector3(w["at"].x, 0.0, w["at"].y)
 		mini.get_node("Now").visible = bool(w["now"])
 		if mini.has_node("Figure"):
-			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -1.0, 1.0)   # never a back to the reader
+			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -0.8, 0.8)   # never a back to the reader
 	for id in _minis.keys():
 		if not seen.has(id):
 			_minis[id].queue_free()
@@ -488,6 +489,12 @@ func _figure(w: Dictionary, n: Node3D) -> Node3D:
 	turn.name = "Turn"
 	figure.add_child(turn)
 	n.add_child(figure)
+	var mine := Hero.body_of(GameState.sheet(), GameState.inv()) if you else ""
+	if mine != "":
+		var hero := Hero.build(mine, GameState.sheet(), GameState.inv())
+		hero.scale *= 1.55
+		turn.add_child(hero)
+		return figure
 	if you:
 		var doll := preload("res://scenes/char3d/modular_doll.gd").new()
 		turn.add_child(doll)

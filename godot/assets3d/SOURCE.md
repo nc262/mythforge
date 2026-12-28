@@ -22,7 +22,8 @@ until 2026-08-17, which is one `git clean -xd` away from gone.
 
 ## `sculpts/`: foes, made here
 
-One solid figure per bestiary slug, sculpted from the game's own painting of that creature
+One solid figure per bestiary slug (`hero-*` are the player, `prop-*` what goes in their
+hands), sculpted from the game's own painting of that creature
 with `scripts/sculpt.py`. Not downloaded, and nobody else's work is in them. All but the
 goblin and the ogre were painted for it by `scripts/paint_foe.py`: FLUX.2 klein 4B
 (Apache-2.0) in a ComfyUI already on this PC.

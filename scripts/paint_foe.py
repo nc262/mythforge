@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paint creatures the way scripts/sculpt.py needs them: whole body, nothing behind it.
+"""Paint creatures, heroes and their weapons the way scripts/sculpt.py needs them: whole body, nothing behind it.
 
     python scripts/paint_foe.py kobold wolf ...      then look at them, then sculpt.py
 
@@ -22,11 +22,28 @@ STANCE = "Full body from head to toe, standing, seen from the front, limbs and w
 BEAST = ("Wildlife photograph of the whole animal, all its feet flat on the floor, seen from the front quarter, "
          ""
          "natural animal anatomy, no clothes, no weapon")
-STYLE = ("%s. %s, menacing. Highly detailed realistic dark fantasy creature design, rich natural "
+STYLE = ("%s. %s, %s. Highly detailed realistic dark fantasy design, rich natural "
          "colours, soft even studio light. A single figure alone, centred, on a plain flat light grey "
          "background, no ground, no scenery, no smoke, no text.")
 BEASTS = ["giant-rat", "giant-spider", "wolf"]
+# Heroes are painted in key colours, like a green screen: the board swaps blue for the
+# player's skin and green for their hair (scenes/combat/hero_skin.gdshader). Their fists
+# are empty, because the board puts whatever is equipped into them.
+HERO = ("adventurer with bright cobalt-blue skin, blue face, blue neck, blue bare hands, and bright pure green hair. "
+        "Handsome heroic face, confident")
+LEATHER = ("Fitted layered brown leather armour with stitched panels, shoulder guards, bracers, belt with pouches, "
+           "dark grey linen trousers, tall leather boots, short plain brown wool cloak on the back, nothing blue or green in the clothes")
+FISTS = ("Full body from head to toe, standing, seen from the front, feet apart, arms held a little away from the body, "
+         "both hands closed into empty fists, no weapon, no gloves")
+THING = "The whole object upright, seen flat from the front, nobody holding it"
+KIND = {"hero": (FISTS, "heroic"), "prop": (THING, "well made and well used")}
 BODY = {
+    "hero-leather-male": "A strong lean young man, an " + HERO + ". Short tousled green hair, clean-shaven. " + LEATHER,
+    "hero-leather-female": "An athletic young woman, an " + HERO + ". Shoulder-length hair tied back, green. " + LEATHER,
+    "prop-sword": "A knightly longsword, very long slender tapering steel blade, wide straight brass cross-guard, long dark leather two-hand grip, small round brass pommel, point downwards",
+    "prop-staff": "A tall gnarled wooden quarterstaff, dark oak, leather-wrapped grip in the middle, iron cap at both ends",
+    "prop-dagger": "A steel dagger, thick double-edged blade, brass guard, dark leather grip",
+    "prop-shield": "A round wooden oak shield with an iron rim, iron boss in the centre and iron studs, painted planks",
     "kobold": "A small wiry kobold, a humanoid lizard covered in rust-red scales like a tiny wingless dragon, long crocodile snout with little teeth, two swept-back horns, frilled cheeks, long scaly tail, no fur, ragged leather harness and loincloth, holding a short thick spear upright in one hand",
     "skeleton": "An animated human skeleton warrior, weathered ivory-white bones, dented iron helmet, scraps of rusted chainmail on the ribs and hips, a notched broad sword in one hand and a round wooden shield in the other",
     "giant-rat": "A monstrous giant sewer rat walking on exactly four legs, side three-quarter view, long low horizontal body, matted brown fur, scarred pink ears, bared yellow teeth, thick bald pink tail stretched out behind",
@@ -72,7 +89,7 @@ def main(args: list) -> int:
     if not wanted or any(s not in BODY for s, _ in wanted):
         sys.exit(__doc__ + "\nDescribed so far: " + ", ".join(BODY))
     os.makedirs(OUT, exist_ok=True)
-    jobs = [(s, json.loads(ask("/prompt", {"prompt": graph(STYLE % (BODY[s], BEAST if s in BEASTS else STANCE), seed)}))["prompt_id"]) for s, seed in wanted]
+    jobs = [(s, json.loads(ask("/prompt", {"prompt": graph(STYLE % (BODY[s], *KIND.get(s.split("-")[0], (BEAST if s in BEASTS else STANCE, "menacing"))), seed)}))["prompt_id"]) for s, seed in wanted]
     for slug, job in jobs:
         t = time.time()
         while True:

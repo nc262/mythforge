@@ -2,7 +2,7 @@ extends Node
 ## A raw sculpt (~290,000 faces, 11 MB) in, what a two-inch figure needs out: one Mesh
 ## resource with its skin inside, standing on y = 0, one unit tall, facing +Z.
 ## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res [backwards]
-const FACES := 45000
+const FACES := 100000     # at 45,000 the skin smears across its seams
 const SKIN := 1024
 
 
@@ -25,12 +25,12 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 	var pick: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for i in raw.get_surface_lod_count(0):       # each about half the one before
 		pick = raw.get_surface_lod_indices(0, i)
-		if pick.size() / 3 <= FACES:
+		if pick.size() / 3 <= (FACES * 2 if to.get_file().begins_with("hero-") else FACES):
 			break
 	# Only the corners still in use, moved so it stands on the table.
-	var box := AABB(arrays[Mesh.ARRAY_VERTEX][0], Vector3.ZERO)
-	for v in arrays[Mesh.ARRAY_VERTEX]:
-		box = box.expand(v)
+	var box := AABB(arrays[Mesh.ARRAY_VERTEX][pick[0]], Vector3.ZERO)
+	for i in pick:
+		box = box.expand(arrays[Mesh.ARRAY_VERTEX][i])
 	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
 	var turn := Basis(Vector3.UP, PI if backwards else 0.0)
 	var at := {}
@@ -54,6 +54,8 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	var was: BaseMaterial3D = raw.get_surface_material(0)
+	if to.get_file().begins_with("hero-"):
+		_find_fists(mesh, pos, uv, was.albedo_texture.get_image())
 	var skin := StandardMaterial3D.new()
 	skin.albedo_texture = _pack(was.albedo_texture, 1.28)      # the sculptor bleaches what it copies
 	var orm := _pack(was.metallic_texture, 1.0)
@@ -72,6 +74,28 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 		return false
 	print("SLIM %d -> %d faces, %.1f MB" % [many, idx.size() / 3, FileAccess.get_file_as_bytes(to).size() / 1e6])
 	return true
+
+
+## Where a weapon goes: the middle of whatever is skin-blue (see paint_foe.py) below the
+## chest, on each side. A figure faces +Z, so its right hand is at -X.
+func _find_fists(mesh: Mesh, pos: PackedVector3Array, uv: PackedVector2Array, img: Image) -> void:
+	if img.is_compressed():
+		img.decompress()
+	var sum := {"right": Vector3.ZERO, "left": Vector3.ZERO}
+	var n := {"right": 0, "left": 0}
+	for i in pos.size():
+		if pos[i].y > 0.66 or pos[i].y < 0.25:
+			continue
+		var c := img.get_pixelv(Vector2i((uv[i] * Vector2(img.get_size())).posmodv(Vector2(img.get_size()))))
+		if c.b > c.r * 1.35 and c.b > c.g * 1.15 and c.b > 0.25:
+			var side := "right" if pos[i].x < 0 else "left"
+			sum[side] += pos[i]
+			n[side] += 1
+	for side in sum:
+		if n[side] < 40:
+			push_error("%s has no bare %s fist to put a weapon in" % [mesh.resource_path, side])
+		mesh.set_meta(side, sum[side] / maxi(n[side], 1))
+	print("fists ", sum["right"] / maxi(n["right"], 1), " ", n["right"], "  ", sum["left"] / maxi(n["left"], 1), " ", n["left"])
 
 
 func _pack(t: Texture2D, rich: float) -> Texture2D:

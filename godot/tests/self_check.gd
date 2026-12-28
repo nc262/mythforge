@@ -3335,7 +3335,17 @@ func _sculpts() -> void:
 	for e in Rules.bestiary:
 		assert(Combat.bestiary_for(str(e["name"])).get("name") == e["name"], "%s is taken for %s" % [e["name"], Combat.bestiary_for(str(e["name"])).get("name")])
 	assert(Combat.bestiary_for("Two Goblins").get("slug") == "goblin" and Combat.bestiary_for("Dock Enforcer").is_empty(), "a foe's name is read wrong")
+	var hero := preload("res://scenes/combat/hero_figure.gd")
+	for pair in [["Quarterstaff", "prop-staff"], ["Silvered Dagger", "prop-dagger"], ["Enchanted Longsword", "prop-sword"]]:
+		assert(hero.held(pair[0])[1] == pair[1], "a %s is shown as a %s" % [pair[0], hero.held(pair[0])[1]])
 	var was = GameState.character.get("world_id", "")
+	GameState.character["world_id"] = "embervale"
+	var kit := {"items": [{"id": "a", "name": "Traveler's Leathers"}, {"id": "w", "name": "Quarterstaff"}], "equipped": {"armor": "a", "weapon": "w"}}
+	assert(hero.body_of({"sex": "female"}, kit) == "hero-leather-female" and hero.body_of({}, kit) == "hero-leather-male", "leather has no body")
+	assert(hero.body_of({"look": {"horns": "ram"}}, kit) == "", "a horned hero lost their horns")
+	var dressed: Node3D = hero.build("hero-leather-male", {}, kit)
+	assert(dressed.get_child_count() == 2, "the staff is not in the hero's hand")
+	dressed.free()
 	var board := preload("res://scenes/combat/board_3d.gd")
 	for id in WorldSkin.BUILTIN:
 		GameState.character["world_id"] = id
@@ -3346,12 +3356,16 @@ func _sculpts() -> void:
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
 	assert(files.size() >= 12, "sculpts are missing: %s" % [files])
 	for f in files:
-		assert(known.any(func(s): return s != "" and (f.get_basename() == s or f.begins_with(s + "-"))), "%s is nobody in the bestiary, so nobody will ever see it" % f)
+		assert(f.begins_with("hero-") or f.begins_with("prop-") or known.any(func(s): return s != "" and (f.get_basename() == s or f.begins_with(s + "-"))), "%s is nobody in the bestiary, so nobody will ever see it" % f)
 		var m: Mesh = load("res://assets3d/sculpts/" + f)
+		if f.begins_with("hero-"):
+			var r: Vector3 = m.get_meta("right")
+			var l: Vector3 = m.get_meta("left")
+			assert(r.x < -0.08 and l.x > 0.08 and absf(r.y - l.y) < 0.12, "%s would hold a sword in the wrong place: %s %s" % [f, r, l])
 		var box := m.get_aabb()
 		assert(absf(box.position.y) < 0.01 and absf(box.size.y - 1.0) < 0.01, "%s does not stand on the table: %s" % [f, box])
 		assert((m.surface_get_material(0) as BaseMaterial3D).albedo_texture.get_width() >= 512, "%s has no skin and will be bright pink" % f)
-		assert(FileAccess.get_file_as_bytes("res://assets3d/sculpts/" + f).size() < 4_000_000, "%s was never slimmed" % f)
+		assert(FileAccess.get_file_as_bytes("res://assets3d/sculpts/" + f).size() < 6_000_000, "%s was never slimmed" % f)
 
 
 ## Mana: one pool a character, worked out from the sheet it is asked about.
