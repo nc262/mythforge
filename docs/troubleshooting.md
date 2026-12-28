@@ -376,6 +376,23 @@ or it waits forever.
 - **Instrument:** the deadline warning prints the head and tail of what the
   worker wrote. That one line is what named the cause.
 
+## The first world forged in a session is nonsense, or a world has no town (PL-16)
+
+> places named "Untitled" and "[Scene]", with descriptions of random words
+
+- **Cause, the nonsense:** `LocalGM.prose()` passed its prompt to a schema-less
+  `complete_json` when the background chat did not exist yet: on the first call of
+  a session, and after any call that hit its deadline. The draft came back through
+  the JSON grammar as three keys with no places, and the copy step invented seven.
+- **Cause, the missing town:** the forge prompt never asked for a place's `name` or
+  `kind`, though the schema requires both. The copy step guessed: one world was all
+  landmarks, one was all settlements.
+- **Fix:** both calls build the chat through `_ensure_json_chat()`, the prompt asks
+  for `name` and `kind`, and `Worldsmith.with_a_town` promotes a place if there is
+  still no settlement.
+- **Instrument:** the "Copy the following" line in the engine log holds the draft.
+  Read it before blaming the copy.
+
 ## Method notes that keep earning their place
 
 - **A string search is not a dependency check.** A grep for a filename found 44

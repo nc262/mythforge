@@ -209,6 +209,7 @@ func _ready() -> void:
 		_ck((w.get("stories", []) as Array).size() == 2, "exactly 2 campaigns, not 'about 2'")
 		_ck((w.get("cast", []) as Array).size() == 3, "exactly 3 cast members")
 		_ck((w.get("creatures", []) as Array).size() == 6, "a full bestiary of 6")
+		_ck((w.get("locations", []) as Array).any(func(l): return str(l.get("kind", "")) == "settlement"), "the world has a town in it")
 		var kinds: Array = Worldsmith.LOC_KINDS
 		var kinds_ok := true
 		for l in w.get("locations", []):

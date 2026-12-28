@@ -226,6 +226,51 @@ func _tune_narrator() -> void:
 		.call("seed", randi()).call("dist"))
 
 
+## The background chat, built if it is missing. Call it holding `_json_busy`.
+##
+## PL-16: `prose()` used to hand its prompt to a schema-less `complete_json` when
+## the node was missing, "which rebuilds the node, then this retries". It never
+## retried: the answer came back through the JSON GRAMMAR, with none of PROSE's
+## sampler. So the first world forged in a session, and the first after any call
+## that hit its deadline, was a three-key stub with no places, and the copy step
+## invented seven in word salad.
+func _ensure_json_chat() -> bool:
+	if _json_chat != null and is_instance_valid(_json_chat):
+		return true
+	_json_chat = ClassDB.instantiate(CLASS_CHAT)
+	if _json_chat == null:
+		return false
+	_json_chat.set("model_node", _model)
+	_json_chat.set("context_length", JSON_CTX)
+	_json_prose = false
+	add_child(_json_chat)
+	_json_chat.connect("response_finished", func(t: String): _deliver(t))
+	_json_chat.connect("response_updated", func(t: String): _json_partial += t)
+	if _json_chat.has_signal("worker_failed"):
+		_json_chat.connect("worker_failed", func(why: String):
+			push_warning("LocalGM: JSON generation failed: %s" % why)
+			_deliver(""))
+	if _json_chat.has_method("start_worker"):
+		_json_chat.call("start_worker")
+		# WAIT for it. `start_worker()` is asynchronous, so configuring in the
+		# same breath raced it and NobodyWho answered "Worker not started,
+		# dropping sampler config" and "Attempted to reset context, but no
+		# worker is running" — the first structured call of a session ran
+		# unconstrained and not stateless, silently.
+		#
+		# This await was written once before and REVERTED, because it turned a
+		# warning into `fatal runtime error: Rust cannot catch foreign
+		# exceptions` (0xC0000409). That abort was upstream: NobodyWho ran the
+		# GBNF grammar AFTER the truncation samplers, so when truncation left
+		# no grammar-valid token, llama.cpp threw a C++ exception across the FFI
+		# boundary and Rust aborted. Fixed upstream in nobodywho-godot-v9.6.0
+		# (issues #421/#487, PR #644); this project pinned v9.5.0 until then.
+		# Do not re-pin below v9.6.0 — the crash comes back and it is silent.
+		if _json_chat.has_signal("worker_started"):
+			await _json_chat.worker_started
+	return true
+
+
 ## One JSON answer from the local model.
 ##
 ## PASS A SCHEMA. Measured on llama3.1-8b, same prompt:
@@ -275,39 +320,9 @@ func complete_json(prompt: String, schema := "", wait := 0.0) -> String:
 	_json_busy = true
 	_json_gen += 1
 	var gen := _json_gen
-	if _json_chat == null or not is_instance_valid(_json_chat):
-		_json_chat = ClassDB.instantiate(CLASS_CHAT)
-		if _json_chat == null:
-			_deliver("")
-			return ""
-		_json_chat.set("model_node", _model)
-		_json_chat.set("context_length", JSON_CTX)
-		_json_prose = false
-		add_child(_json_chat)
-		_json_chat.connect("response_finished", func(t: String): _deliver(t))
-		_json_chat.connect("response_updated", func(t: String): _json_partial += t)
-		if _json_chat.has_signal("worker_failed"):
-			_json_chat.connect("worker_failed", func(why: String):
-				push_warning("LocalGM: JSON generation failed: %s" % why)
-				_deliver(""))
-		if _json_chat.has_method("start_worker"):
-			_json_chat.call("start_worker")
-			# WAIT for it. `start_worker()` is asynchronous, so configuring in the
-			# same breath raced it and NobodyWho answered "Worker not started,
-			# dropping sampler config" and "Attempted to reset context, but no
-			# worker is running" — the first structured call of a session ran
-			# unconstrained and not stateless, silently.
-			#
-			# This await was written once before and REVERTED, because it turned a
-			# warning into `fatal runtime error: Rust cannot catch foreign
-			# exceptions` (0xC0000409). That abort was upstream: NobodyWho ran the
-			# GBNF grammar AFTER the truncation samplers, so when truncation left
-			# no grammar-valid token, llama.cpp threw a C++ exception across the FFI
-			# boundary and Rust aborted. Fixed upstream in nobodywho-godot-v9.6.0
-			# (issues #421/#487, PR #644); this project pinned v9.5.0 until then.
-			# Do not re-pin below v9.6.0 — the crash comes back and it is silent.
-			if _json_chat.has_signal("worker_started"):
-				await _json_chat.worker_started
+	if not await _ensure_json_chat():
+		_deliver("")
+		return ""
 	# The sampler is set EVERY call, not once, because `prose()` and this share the
 	# node and each clobbers the other's config.
 	if schema != "" and _json_chat.has_method("set_sampler_preset_constrain_with_json_schema"):
@@ -421,9 +436,9 @@ func prose(prompt: String) -> String:
 	_json_busy = true
 	_json_gen += 1
 	var gen := _json_gen
-	if _json_chat == null or not is_instance_valid(_json_chat):
+	if not await _ensure_json_chat():
 		_deliver("")
-		return await complete_json(prompt)   # rebuilds the node, then this retries
+		return ""
 	if not _json_prose:
 		var b: Object = ClassDB.instantiate("NobodyWhoSamplerBuilder")
 		if b != null and b.has_method("top_k"):

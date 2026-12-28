@@ -94,17 +94,19 @@ const CORE_TASK := "You design original worlds for a tabletop-style roleplay adv
 	+ "`tagline`, one enticing sentence; `lore`, 3-4 sentences establishing the " \
 	+ "world, its feel and what adventurers do there; `backdrop`, an image-" \
 	+ "generation prompt for an empty atmospheric establishing scene with no " \
-	+ "people; and `locations`, 5 to 7 places, each with a one-sentence `lore` and " \
-	+ "a `shop` naming what it trades (for a landmark, wilds or home, say what can " \
+	+ "people; and `locations`, 5 to 7 places, each with a `name`, its `kind` (one " \
+	+ "of: settlement, tavern, shop, landmark, wilds, home), a one-sentence `lore` " \
+	+ "and a `shop` naming what it trades (for a landmark, wilds or home, say what can " \
 	+ "be found or bartered there). AT LEAST ONE location must be a `settlement` — " \
 	+ "a village, town or city that people live in; every other kind is one " \
 	+ "building or one wild place. Give a settlement one `shop` line like any " \
 	+ "other place and DO NOT list its quarters or districts: the game draws " \
-	+ "those itself. " \
+	+ "those itself. Write every place as five labelled lines: Name, Kind, Lore, " \
+	+ "Shop, Region. " \
 	+ "Also write `regions`, 3 to 5 named parts of this " \
 	+ "world (a coast, a range, a quarter, a belt of stars) each with one " \
 	+ "sentence of `lore`, and give every location a `region` naming which one " \
-	+ "it stands in. Regions are the world's coarse shape — the GM will hang " \
+	+ "it stands in, with no region holding more than two. Regions are the world's coarse shape — the GM will hang " \
 	+ "new places off them as the story goes somewhere you did not plan. " \
 	+ "Be specific and flavorful, never generic.\n\n"
 
@@ -284,7 +286,7 @@ func _world(idea: String, payload: Dictionary) -> Dictionary:
 		"reskins": null,
 		"_status": 200,
 	}
-	out["locations"] = place_in_regions(_clean_locs(core.get("locations", [])), out["regions"])
+	out["locations"] = place_in_regions(with_a_town(_clean_locs(core.get("locations", []))), out["regions"])
 
 	if refining:
 		# The class reskins are not part of what a refine asks about, so they
@@ -494,6 +496,27 @@ func _clean_locs(items) -> Array:
 				"region": _cap(p.get("region", ""), "name"),
 			})
 	return out
+
+
+## PL-16: EVERY WORLD HAS A TOWN. The prompt demands one and the model sometimes
+## writes none, and a world without one has no streets, trades or troubles. The
+## likeliest place becomes it: one described as somewhere people live, else the
+## first that is not a single building or open country.
+const _LIVED_IN := ["town", "village", "settlement", "slum", "colony", "harbor", "harbour",
+	"haven", "city of", "enclave", "outpost", "community"]
+
+
+func with_a_town(locs: Array) -> Array:
+	if locs.is_empty() or locs.any(func(l): return l["kind"] == "settlement"):
+		return locs
+	var open: Array = locs.filter(func(l): return l["kind"] in ["landmark", "home"])
+	if open.is_empty():
+		open = locs
+	var lived: Array = open.filter(func(l):
+		var said := ("%s %s" % [l["name"], l["lore"]]).to_lower()
+		return _LIVED_IN.any(func(w): return said.contains(w)))
+	(lived if not lived.is_empty() else open)[0]["kind"] = "settlement"
+	return locs
 
 
 ## PL-13: a place names its region the way prose does — "Aquari Coast" under a

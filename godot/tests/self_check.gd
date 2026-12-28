@@ -1771,6 +1771,19 @@ The term for spell slots is "Echoes."
 	# them; one settlement came back as five places and crowded four others out.
 	assert(Worldsmith.CORE_TASK.contains("DO NOT list its quarters") and not Worldsmith.CORE_TASK.contains("own quarters and trades"),
 		"the world prompt tells the model not to list a settlement's quarters")
+	# PL-16: a world with no settlement gets one, the place people live in; a world
+	# that has one is left alone. And the draft is asked for each place's kind: it
+	# never was, so the copy step guessed, and one world came back all landmarks.
+	var townless := Worldsmith.with_a_town([{"name": "The Spire", "kind": "landmark", "lore": "A tower."},
+		{"name": "The Wastes", "kind": "landmark", "lore": "A sprawling slum of shacks."}, {"name": "Wood", "kind": "wilds", "lore": "Near a village."}])
+	assert(townless.map(func(l): return l["kind"]) == ["landmark", "settlement", "wilds"], "the place people live in was not made the town")
+	assert(Worldsmith.with_a_town([{"name": "Inn", "kind": "tavern", "lore": ""}])[0]["kind"] == "settlement", "a world of single buildings still needs a town")
+	assert(Worldsmith.with_a_town([{"name": "A", "kind": "landmark", "lore": "a town"}, {"name": "B", "kind": "settlement", "lore": ""}])[0]["kind"] == "landmark", "a world with a town was changed")
+	for lk in Worldsmith.LOC_KINDS:
+		assert(Worldsmith.CORE_TASK.contains(lk), "the world prompt never names the place kind '%s'" % lk)
+	# The first prose call of a session went out under the JSON grammar.
+	var gm_src := FileAccess.get_file_as_string("res://autoload/local_gm.gd")
+	assert(not gm_src.contains("await complete_json(prompt)"), "prose() answers through the JSON grammar when the background chat is missing")
 	# PL-14: orphans were blank, "city", or the place's own name; each goes to the
 	# emptiest listed region, never onto the chart as a region of its own.
 	var orphans := Worldsmith.place_in_regions([{"name": "P", "region": "North"}, {"name": "Q", "region": "city"},
