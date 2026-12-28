@@ -152,7 +152,12 @@ func _fight_it_out() -> void:
 	var previews := 0
 	var rounds := 0
 	_ck(_game._md("*You hit for **5 damage**.*") == "[i]You hit for [b]5 damage[/b].[/i]", "fight: the stars of a combat line reach the page: " + _game._md("*You hit for **5 damage**.*"))
+	for m in Combat.hostiles("pc"):   # the spells must not win the fight the rest of this plays
+		m["hp"] = int(m["hpMax"]) + 500
+	await _mend_and_hold(asked)
 	await _burn_them(asked)
+	for m in Combat.hostiles("pc"):
+		m["hp"] = int(m["hpMax"])
 	for turn in 80:
 		if not Combat.active():
 			break
@@ -212,6 +217,91 @@ func _fight_it_out() -> void:
 			rounds, previews, asked[0], began, foe_began.size() - 1])
 
 
+## The spells that do not hurt anybody, each by the button and the board a player uses.
+func _mend_and_hold(asked: Array) -> void:
+	var board: Control = _game._battle_grid
+	if Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	var was := GameState.sheet().duplicate(true)
+	var s := GameState.sheet()
+	s["spells"] = [{"name": "Healing Word", "level": 1}, {"name": "Bless", "level": 1}, {"name": "Misty Step", "level": 2}, {"name": "Hold Person", "level": 2}]
+	s["slots"] = {"1": {"max": 2, "used": 0}, "2": {"max": 90, "used": 0}}
+	GameState.set_sheet(s)
+	_ck(_game._castable().size() == 4, "aid: the fight offers %s" % [_game._castable()])
+	Combat._hurt_pc(5)
+	var hp := int(GameState.sheet()["hp"])
+	_game._on_combat_action("spl:Healing Word")
+	if board.armed != "":   # with a friend in the fight it asks who
+		_game._on_grid_token("pc")
+	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "aid: Healing Word did not mend you (%d, was %d)" % [int(GameState.sheet()["hp"]), hp])
+	_game._on_combat_action("spl:Bless")
+	_ck(Combat.has_cond("pc", "bless") and Combat.holding() == "Bless" and Combat.spent(""), "aid: Bless did not take, or cost no action")
+	await _next_round(asked)
+	_game._on_combat_action("spl:Misty Step")
+	var to: Array = []
+	for k in Combat.steps("Misty Step"):
+		to = [int(k.get_slice(",", 0)), int(k.get_slice(",", 1))]
+	board._hover = to
+	board._look()
+	_ck(bool(board._pv.get("ok", false)), "step: the board refuses a square the rules allow")
+	board._pick(to)
+	await _pump(asked)
+	_ck(Combat.cell_of("pc") == to and not Combat.spent("") and Combat.spent("Misty Step"), "step: you are at %s, meant %s" % [Combat.cell_of("pc"), to])
+	# Hold somebody, see the board say so, and see their turn go by.
+	var held := ""
+	_bring_one_near()
+	for i in 40:
+		for h in Combat.hostiles("pc"):
+			if held == "" and bool(Combat.forecast("pc", str(h["id"]), "Hold Person")["ok"]):
+				var c := Combat.data()
+				c["_pcb"] = {"round": int(c["round"]), "attacksLeft": 1, "attacksMax": 1}
+				Combat.save(c)
+				_game._arm("Hold Person")
+				_game._on_grid_token(str(h["id"]))
+				held = str(h["id"]) if Combat.has_cond(str(h["id"]), "paralyzed") else ""
+	_ck(held != "", "hold: 40 casts at %s and nobody is held" % [Combat.hostiles("pc").map(func(m): return m["name"])])
+	if held != "":
+		_ck(not Combat.has_cond("pc", "bless") and Combat.holding() == "Hold Person", "hold: Bless should have ended")
+		board._hover = Combat.cell_of(held).duplicate()
+		board._look()
+		_ck(str(board._pv.get("rows", "")).contains("It is held"), "hold: the board does not say it is held: %s" % [board._pv])
+		var at := Combat.cell_of(held).duplicate()
+		var hp_then := int(GameState.sheet()["hp"])
+		await _next_round(asked)
+		# Struck before its turn came, you may lose your grip, and then it may walk.
+		var kept := int(GameState.sheet()["hp"]) == hp_then
+		_ck(Combat.cell_of(held) == at or not kept, "hold: %s walked off and nobody had touched you" % held)
+		print("  hold: %s" % ("kept" if Combat.cell_of(held) == at else "struck for %d, it got loose" % (hp_then - int(GameState.sheet()["hp"]))))
+		print("  aid: mended, blessed, stepped to %s, held %s for a turn" % [to, held])
+	was["hp"] = int(was["hpMax"])
+	GameState.set_sheet(was)
+	Combat.combatant("pc")["hp"] = int(was["hpMax"])
+
+
+## Fields are random and foes hide: put the first where a spell can find it, or the
+## checks below would skip themselves.
+func _bring_one_near() -> void:
+	var foe := str(Combat.hostiles("pc")[0]["id"])
+	var pos := Combat.positions()
+	var me: Array = pos["pc"]
+	var span := int(Combat.body(Combat.combatant(foe))["span"])
+	for far in [3, 4, 2, 5, 6]:
+		for x in range(-far, far + 1):
+			for y in range(-far, far + 1):
+				var at := [int(me[0]) + x, int(me[1]) + y]
+				if maxi(absi(x), absi(y)) == far and Combat.can_stand(at, span) and Combat.has_los(me, at) \
+						and not Combat.footprint(at, span).any(func(c): return Combat._taken(foe).has(Vector2i(c[0], c[1]))):
+					pos[foe] = at
+					Combat.save_positions(pos)
+					return
+
+
+func _next_round(asked: Array) -> void:
+	_game._on_combat_action("cnext")
+	await _pump(asked)
+
+
 ## A Fireball by hand: ready it, see who it catches, put it away, ready it, click.
 func _burn_them(asked: Array) -> void:
 	var board: Control = _game._battle_grid
@@ -224,14 +314,15 @@ func _burn_them(asked: Array) -> void:
 	if Combat.waiting():
 		_game._on_combat_action("cnext")
 		await _pump(asked)
+	_bring_one_near()
 	# The square that catches the most of them, out of all it can be aimed at.
 	for x in Combat.field_size().x:
 		for y in Combat.field_size().y:
 			var b := Combat.blast("Fireball", [x, y])
 			if bool(b["ok"]) and b["hit"].size() > spots.get("n", 0):
 				spots = {"n": b["hit"].size(), "at": [x, y]}
+	_ck(not spots.is_empty(), "fireball: a foe is in sight and nowhere catches it")
 	if spots.is_empty():
-		print("  fireball: nobody in sight of %d foes, not cast" % foes.size())
 		return
 	_game._on_combat_action("spl:Fireball")
 	_ck(board.armed == "Fireball", "fireball: choosing it does not ready it")

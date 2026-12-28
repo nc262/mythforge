@@ -111,6 +111,8 @@ func fight_text() -> String:
 			continue
 		if hp * 2 <= int(m.get("hpMax", 1)):
 			who += " (badly hurt)"
+		if Combat.shown(m) != "":
+			who += " (%s)" % Combat.shown(m)
 		(friends if m.get("side") == "ally" else up).append(who)
 	return "[A FIGHT IS HAPPENING RIGHT NOW, round %d. Everyone here is in it or running from it: no greetings, no trade, no change of place. Facing me: %s. Fallen: %s.%s]" % [int(c.get("round", 1)),
 		", ".join(up) if not up.is_empty() else "nobody left standing", ", ".join(down) if not down.is_empty() else "none yet",

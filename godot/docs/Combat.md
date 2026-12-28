@@ -51,6 +51,27 @@ fight would also drop the hero, they are left on 1 HP.
 
 On a pad the shoulder buttons go through the spells you can cast and B puts one away.
 
+## Mending, blessing, stepping, holding
+A spell's `does` in `spells.json` says what it does besides damage: `heal`, `step`, or
+a condition from `condition_fx` in `tables.json`. `many` finds its own people, `bonus`
+costs the bonus action, `people` stops at anything bigger than one square.
+
+| Condition | On the board | What it means |
+|---|---|---|
+| `paralyzed` | held | no turn, no steps, advantage against it, every hit from beside it is critical |
+| `unconscious` | asleep | the same, until something hurts it |
+| `incapacitated` | entranced | no turn, no steps, until something hurts it |
+| `restrained` | tangled | no steps, fights and dodges at disadvantage, advantage against it |
+| `bless` | blessed | +1d4 to attacks and saves |
+
+`forecast` reads both sides' conditions, so the card, the dice and the enemy agree. A
+grip sits on the combatant and ends with the fight. Its victim saves at the end of each
+of its turns (`shake_off`), or is free after ten. You keep up one `conc` spell at a time;
+being hurt asks a CON save for it, going down ends it. Your own grip never takes you, but
+it does take a friend.
+
+Seen once with the real narrator: 13 casts in 14 told as they happened, no sleeper killed.
+
 ## Telling it
 The narrator keeps no memory between turns. `Composer.fight_text` (in every envelope
 while a fight is on) says who stands and who is down, and `fight_turn` wraps what the

@@ -811,6 +811,9 @@
    "attack": "dis"
   },
   "restrained": {
+   "shown": "tangled",
+   "against": "adv",
+   "still": true,
    "attack": "dis",
    "save": "dis"
   },
@@ -823,15 +826,32 @@
    "save": "dis"
   },
   "paralyzed": {
+   "shown": "held",
+   "against": "adv",
+   "crit": true,
+   "still": true,
    "save": "dis"
   },
   "unconscious": {
+   "shown": "asleep",
+   "against": "adv",
+   "crit": true,
+   "still": true,
+   "wakes": true,
    "save": "dis"
   },
   "petrified": {
    "save": "dis"
   },
-  "incapacitated": {},
+  "incapacitated": {
+   "shown": "entranced",
+   "still": true,
+   "wakes": true
+  },
+  "bless": {
+   "shown": "blessed",
+   "bless": 4
+  },
   "exhausted": {
    "check": "dis"
   },

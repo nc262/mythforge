@@ -1893,6 +1893,12 @@ func _on_sheet_action(meta) -> void:
 			_open_character_screen()
 			return
 		"cast":
+			if bool(Combat.data().get("active", false)):   # in a fight it is cast by the fight's rules
+				if _castable().has(parts[1].uri_decode()):
+					_cast_in_combat(parts[1].uri_decode())
+				else:
+					_say_system("%s is no use in this fight, or you have no slot left for it." % parts[1].uri_decode())
+				return
 			note = GameState.cast_spell(parts[1].uri_decode())
 			tell_gm = not note.begins_with("✋")
 		"equip":
@@ -2117,6 +2123,11 @@ func _sweep() -> void:
 			continue
 		if await _npc_acts(cur):
 			return
+		var tore := Combat.shake_off(str(cur["id"]))
+		if tore != "":
+			_say_me(_md(tore))
+			_round_gm.append(tore)
+			_render_combat()
 		await _beat()
 
 
@@ -2124,7 +2135,7 @@ func _sweep() -> void:
 func _npc_acts(cur: Dictionary) -> bool:
 	var id := str(cur["id"])
 	if Combat._incapable(cur):
-		_say_system("The %s can't act." % str(cur.get("name", "?")))
+		_say_system("%s is %s and cannot act." % [Combat._named(cur), Combat.shown(cur)])
 		return false
 	var plan: Dictionary = Combat.plan(id)
 	var w: Dictionary = Combat.walk(id, plan["path"])
@@ -2197,7 +2208,7 @@ func _deliver_player_hit(r2: Dictionary) -> void:
 ## ✦ A combat cast: one living foe → cast now; several → arm it and click one.
 func _cast_in_combat(nm: String) -> void:
 	var foes: Array = Combat.hostiles("pc")
-	if foes.is_empty():
+	if foes.is_empty() or not _my_turn():
 		return
 	if _armed_spell == nm:      # the same spell again puts it away
 		_arm("")
@@ -2206,6 +2217,13 @@ func _cast_in_combat(nm: String) -> void:
 	if Combat.shape_of(nm) != "":
 		_arm(nm)
 		_say_system("✦ %s ready — point at the board to see who it catches, click to cast. Esc puts it away." % nm)
+		return
+	if Combat.is_aid(nm):
+		if Combat.is_for_all(nm) or not Combat.data()["combatants"].any(func(m): return str(m["id"]) != "pc" and m.get("side") == "ally"):
+			_deliver_player_hit(Combat.player_aid(nm, "pc"))
+			return
+		_arm(nm)
+		_say_system("✦ %s ready — click yourself or a friend. Esc puts it away." % nm)
 		return
 	if foes.size() == 1:
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
@@ -2217,6 +2235,14 @@ func _cast_in_combat(nm: String) -> void:
 func _arm(nm: String) -> void:
 	_armed_spell = nm
 	_battle_grid.armed = nm
+
+
+## The mending or blessing in your hand, on whoever was clicked.
+func _aid(id: String) -> void:
+	var r: Dictionary = Combat.player_aid(_armed_spell, id)
+	if bool(r["spent"]):
+		_arm("")
+	_deliver_player_hit(r)
 
 
 ## Let an area spell go at a square.
@@ -2257,6 +2283,9 @@ func _on_grid_move(cell: Array) -> void:
 	if Combat.shape_of(_armed_spell) != "":
 		_cast_at(cell)
 		return
+	if Combat.is_for_all(_armed_spell):
+		_aid("")
+		return
 	var route: Dictionary = Combat.pc_route(cell)
 	if not route.is_empty():
 		await _walk_pc(route["path"])
@@ -2274,6 +2303,9 @@ func _on_grid_token(id: String) -> void:
 		return
 	if Combat.shape_of(_armed_spell) != "":
 		_cast_at(Combat.cell_of(id))
+		return
+	if Combat.is_aid(_armed_spell):
+		_aid(id)
 		return
 	var m: Dictionary = Combat.combatant(id)
 	if m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0:
@@ -2385,13 +2417,17 @@ func _render_combat() -> void:
 	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
 		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn"])
 	var mine: bool = str(cur.get("id", "")) == "pc"
+	var srow := _combat_spell_row(c)   # above the roster: seven fighters push it off the panel
+	if srow != "":
+		lines.append(srow + "\n")
 	for m in Combat.order(c):
 		var here := "▶ " if str(m.get("id")) == str(cur.get("id")) else "   "
+		var state: String = Combat.shown(m) if int(m.get("hp", 0)) > 0 else ""
 		var hp := int(m.get("hp", 0))
 		var hp_max := maxi(1, int(m.get("hpMax", 1)))
 		var bar_n := clampi(roundi(6.0 * hp / hp_max), 0, 6)
 		var color := gold if m.get("side") == "ally" else danger
-		var row := "%s[color=%s]%s[/color]  %d/%d\n   [color=%s]%s[/color][color=%s]%s[/color]" % [here, color, _bb(str(m.get("name", "?"))),
+		var row := "%s[color=%s]%s[/color]  %d/%d\n   [color=%s]%s[/color][color=%s]%s[/color]" % [here, color, _bb(str(m.get("name", "?")) + (" · " + state if state != "" else "")),
 			hp, hp_max, color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(6 - bar_n)]
 		if m.get("side") == "enemy" and hp > 0:
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
@@ -2400,9 +2436,6 @@ func _render_combat() -> void:
 		elif hp <= 0:
 			row += "   ✝"
 		lines.append(row)
-	var srow := _combat_spell_row(c)
-	if srow != "":
-		lines.append(srow)
 	_combat_panel.text = "\n".join(lines)
 	_render_init_rail(c, cur)
 
@@ -2449,7 +2482,7 @@ func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 	_rail_turn_id = cur_id
 
 
-## Damaging spells you can cast right now.
+## Spells that do something in a fight and that you have a slot for.
 func _castable() -> Array[String]:
 	var s := GameState.sheet()
 	var out: Array[String] = []
@@ -2458,12 +2491,13 @@ func _castable() -> Array[String]:
 	for sp in s.get("spells", []):
 		var nm := str(sp.get("name", ""))
 		var desc := str(Rules.spell_named(nm).get("desc", ""))
-		if offensive.search(desc) == null or soothing.search(desc) != null:
+		if Combat.does(nm) == "" and (offensive.search(desc) == null or soothing.search(desc) != null):
 			continue
 		if int(sp.get("level", 0)) > 0:
 			var has_slot := false
-			for l in s.get("slots", {}).values():
-				if l is Dictionary and int(l.get("used", 0)) < int(l.get("max", 0)):
+			for k in s.get("slots", {}):
+				var l = s["slots"][k]
+				if l is Dictionary and int(str(k)) >= int(sp["level"]) and int(l.get("used", 0)) < int(l.get("max", 0)):
 					has_slot = true
 			if not has_slot:
 				continue
@@ -2485,7 +2519,7 @@ func _cycle_spell(step: int) -> void:
 ## Those spells + slots + feet left, one tracker row.
 func _combat_spell_row(c: Dictionary) -> String:
 	var s := GameState.sheet()
-	var parts: Array = _castable().map(func(nm): return "[url=spl:%s]✦ %s[/url]" % [nm.uri_encode(), _bb(nm)])
+	var parts: Array = _castable().map(func(nm): return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")])
 	var dim := Ui.c("ink_dim").to_html(false)
 	var bits: Array[String] = []
 	if not parts.is_empty():
@@ -2497,6 +2531,8 @@ func _combat_spell_row(c: Dictionary) -> String:
 	for l in sk:
 		if slots[l] is Dictionary and int(slots[l].get("max", 0)) > 0:
 			slot_parts.append("L%s %d/%d" % [l, maxi(0, int(slots[l]["max"]) - int(slots[l].get("used", 0))), int(slots[l]["max"])])
+	if Combat.holding() != "":
+		bits.append("\n[color=%s]Keeping up %s[/color]\n" % [Ui.c("gold").to_html(false), _bb(Combat.holding())])
 	if not slot_parts.is_empty():
 		bits.append("[color=%s]Slots %s[/color]" % [dim, " ".join(slot_parts)])
 	if str(Combat.current(c).get("id", "")) == "pc":

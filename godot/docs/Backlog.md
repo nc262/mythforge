@@ -24,14 +24,13 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
-BT-3 to BT-9 are the rest of the battle overhaul, in order; the rules so far are in
+BT-4 to BT-9 are the rest of the battle overhaul, in order; the rules so far are in
 [Combat.md](Combat.md).
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| BT-3 | **Healing and control in a fight.** Cure Wounds, Bless, Misty Step, Sleep and Hold Person cannot be cast in combat. Needs BT-5's conditions for the control half | feature | M |
 | BT-4 | **Mana and stamina.** One mana pool replaces the spell slot table; one stamina pool, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Same two pools everywhere, named per world family (cyber: charge) | feature | L |
-| BT-5 | **Being hurt changes what you can do.** Prone, slowed, held and frightened as a closed list that the forecast reads, plus a shove that puts foes there, or off a ledge | feature | M |
+| BT-5 | **Being hurt changes what you can do.** Prone, slowed and frightened join held, asleep and tangled in `condition_fx`, on the hero too, plus a shove that puts foes there, or off a ledge. Foes should wake a sleeping friend | feature | M |
 | BT-6 | **Class features that do what they say.** Sneak Attack, Rage's resistance, Reckless Attack, Arcane Ward, Cutting Words and Wild Shape do nothing in a fight today | bug | M |
 | BT-7 | **Fights that end other ways.** Foes break and run when the fight turns; you flee by reaching the edge, which replaces the free "End combat" link | feature | M |
 | BT-8 | **Height and flanking.** High ground and a foe with an enemy behind it are worth something; doors open and shut; companions take a simple order | feature | L |

@@ -302,6 +302,12 @@ func pad_move(dx: int, dy: int) -> void:
 ## A pad has no cursor until it moves one: start it on the nearest foe.
 func pad_aim() -> void:
 	var foes := Combat.hostiles("pc")
+	if Combat.is_aid(armed):   # on whoever needs it most
+		foes = Combat.data()["combatants"].filter(func(m): return m.get("side") == "ally")
+		foes.sort_custom(func(a, b): return Combat._missing(str(a["id"])) > Combat._missing(str(b["id"])))
+		_hover = Combat.cell_of(str(foes[0]["id"])).duplicate()
+		_look()
+		return
 	if int(_hover[0]) >= 0 or foes.is_empty():
 		return
 	var me := Combat.cells_of("pc")
@@ -328,7 +334,12 @@ func _pick(cell: Array) -> void:
 ## Whoever stands on this square. A large body answers for all of its squares; the
 ## fallen answer for none, so you can walk over them.
 func _who_at(cell: Array) -> String:
-	return str(Combat._taken().get(Vector2i(int(cell[0]), int(cell[1])), ""))
+	var who := str(Combat._taken().get(Vector2i(int(cell[0]), int(cell[1])), ""))
+	if who == "" and Combat.does(armed) == "heal":   # ...unless you can put them back on their feet
+		for m in Combat.data().get("combatants", []):
+			if m.get("side") == "ally" and Combat.cell_of(str(m["id"])) == [int(cell[0]), int(cell[1])]:
+				return str(m["id"])
+	return who
 
 
 ## Work out the preview for the square under the cursor.
@@ -385,6 +396,8 @@ func _preview() -> Dictionary:
 	if mine and Combat.shape_of(armed) != "":
 		return _preview_blast()
 	var who := _who_at(_hover)
+	if mine and Combat.is_aid(armed) and (who != "" or Combat.is_for_all(armed)):
+		return _preview_aid(who)
 	if who == "pc":
 		return {}
 	if who != "":
@@ -410,17 +423,54 @@ func _preview() -> Dictionary:
 	return {"path": route["path"], "ok": true, "title": "Move %d ft · %d left" % [int(route["cost"]) * Combat.FEET_PER_CELL, left * Combat.FEET_PER_CELL], "rows": rows}
 
 
+## What casting it now would cost you besides the slot.
+func _cost_rows(nm: String) -> Array:
+	var rows: Array = []
+	if Combat.spent(nm):
+		rows.append(["Your %s is spent this turn" % ("bonus action" if Combat._bonus(nm) else "action"), "ink_soft"])
+	elif Combat._bonus(nm):
+		rows.append(["Bonus action", "ink_soft"])
+	if Combat.would_end(nm) != "":
+		rows.append(["Your %s ends" % Combat.holding(), "danger"])
+	return rows
+
+
+## A spell for your own side: who gets it, and what.
+func _preview_aid(who: String) -> Dictionary:
+	var ids := Combat.aided(armed, who)
+	var rows: Array = []
+	if ids.is_empty():
+		return {"title": armed, "ok": false, "rows": [["Nobody near you needs it" if Combat.is_for_all(armed) else Combat.aid_why(armed, who), "danger"]]}
+	var d := Combat.heal_dice(armed)
+	rows.append(["Gives back %d–%d HP" % [int(d[0]) + int(d[2]), int(d[0]) * int(d[1]) + int(d[2])] if Combat.does(armed) == "heal" else "+1d4 to every attack and save", "gold"])
+	for id in ids:
+		var m := Combat.combatant(str(id))
+		rows.append(["%s   %d/%d" % ["You" if id == "pc" else str(m["name"]), int(m["hp"]), int(m["hpMax"])], "ink"])
+	return {"title": armed, "ok": true, "rows": rows + _cost_rows(armed)}
+
+
 ## The spell in your hand, as it would land on the square you point at.
 func _preview_blast() -> Dictionary:
 	var b := Combat.blast(armed, _hover)
 	var out := {"title": armed, "ok": b["ok"], "blast": b["cells"], "hit": b["hit"], "rows": []}
+	var does := Combat.does(armed)
 	if not b["ok"]:
 		out["rows"].append([str(b["why"]), "danger"])
+	elif does == "step":
+		out["rows"].append(["%d ft, and nobody gets a parting blow" % (Combat.distance(Combat.cell_of("pc"), _hover) * Combat.FEET_PER_CELL), "gold"])
+	elif does == "unconscious":
+		out["rows"].append(["5d8 hit points of them fall asleep, weakest first", "ink"])
+	elif does != "":
+		out["rows"].append(["%s save or be %s" % [Combat.attack_of(Combat.combatant("pc"), armed)["save"], Combat._shown_word(does)], "ink"])
 	else:
 		var any := Combat.forecast("pc", "pc", armed, b["origin"])
 		out["rows"].append(["%d–%d %s damage · %s save for half" % [int(any["lo"]), int(any["hi"]), any["atk"]["type"], any["atk"]["save"]], "ink"])
-	if b["ok"] and int(Combat._budget(Combat.data())["attacksLeft"]) <= 0:
-		out["rows"].append(["Your action is spent this turn", "ink_soft"])
+	if b["ok"]:
+		out["rows"].append_array(_cost_rows(armed))
+	if does == "step":
+		return out
+	var sleepy: Dictionary = Combat.sleep_odds(b["hit"]) if does == "unconscious" else {}
+	var fate := "to fall asleep" if does == "unconscious" else "to fail"
 	# Your own side first: that is the line you must not miss.
 	var ids: Array = b["hit"].duplicate()
 	ids.sort_custom(func(p, q): return Combat.combatant(str(p)).get("side") == "ally" and Combat.combatant(str(q)).get("side") != "ally")
@@ -430,13 +480,13 @@ func _preview_blast() -> Dictionary:
 			break
 		var id := str(ids[i])
 		var f := Combat.forecast("pc", id, armed, b["origin"])
-		var odds := roundi(float(f["chance"]) * 100.0)
+		var odds := roundi(float(sleepy.get(id, f["chance"])) * 100.0)
 		if id == "pc":
 			out["rows"].append(["You are in it   %d%% to fail the save" % odds, "danger"])
 		elif Combat.combatant(id).get("side") == "ally":
-			out["rows"].append(["Your friend %s is in it   %d%% to fail" % [str(Combat.combatant(id).get("name", "?")), odds], "danger"])
+			out["rows"].append(["Your friend %s is in it   %d%% %s" % [str(Combat.combatant(id).get("name", "?")), odds, fate], "danger"])
 		else:
-			out["rows"].append(["%s   %d%% to fail" % [str(Combat.combatant(id).get("name", "?")), odds], "ink_soft"])
+			out["rows"].append(["%s   %d%% %s" % [str(Combat.combatant(id).get("name", "?")), odds, fate], "ink_soft"])
 	if b["ok"]:
 		out["title"] = "%s   catches %d" % [armed, ids.size()]
 	return out
@@ -473,13 +523,16 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	var m := Combat.combatant(id)
 	var nm := str(m.get("name", "?"))
 	var b := Combat.body(m)
+	var state := Combat.shown(m)
 	var traits := "%s · moves %d ft · %s" % [str(b["size"]).capitalize(), int(b["speed"]) * Combat.FEET_PER_CELL,
 		("shoots %d ft" % (int(b["range"]) * Combat.FEET_PER_CELL)) if int(b["range"]) > 0 else ("reaches %d ft" % (int(b["reach"]) * Combat.FEET_PER_CELL))]
-	if m.get("side") == "enemy":
+	if m.get("side") == "enemy" and Combat._incapable(m):
+		traits += "\nIt is %s and cannot act" % state
+	elif m.get("side") == "enemy":
 		traits += "\nRed: where it can %s next turn" % ("walk" if int(b["range"]) > 0 else "strike")
 	if m.get("side") != "enemy" or not mine:
 		return {"title": nm, "rows": [[traits, "ink_dim"]]}
-	if int(Combat._budget(Combat.data())["attacksLeft"]) <= 0:
+	if Combat.spent(armed):
 		return {"title": nm, "rows": [["Your action is spent this turn", "ink_soft"], [traits, "ink_dim"]]}
 	var f := Combat.forecast("pc", id, armed)
 	var path: Array = []
@@ -495,8 +548,11 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	if not bool(f["ok"]):
 		return {"title": nm, "ok": false, "to": id, "path": [], "rows": [[str(f["why"]), "danger"], [traits, "ink_dim"]]}
 	var a: Dictionary = f["atk"]
-	rows.push_front(["%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) else "no damage"], "ink"])
+	var grip := Combat.does(armed)
+	rows.push_front(["%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
+		else ("%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
 	rows.append_array(f["notes"])
+	rows.append_array(_cost_rows(armed) if armed != "" else [])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 
@@ -644,8 +700,8 @@ func _draw() -> void:
 	var fill := 0.09
 	if _pv.has("blast"):
 		reach = _pv["blast"]
-		tone = Ui.c("danger")
-		fill = 0.3
+		tone = Ui.c("gold" if Combat.does(armed) == "step" else "danger")
+		fill = 0.12 if Combat.does(armed) == "step" else 0.3
 	var laid: Dictionary = c.get("cells", {}) if c.get("cells") is Dictionary else {}
 	if not laid.is_empty():
 		_set_table(c, laid, reach, tone, fill)
@@ -701,6 +757,8 @@ func _draw() -> void:
 		var r := _token_r(Combat.body(m))
 		var center: Vector2 = _disp.get(id, _seat(id)) + (_lunge_off if id == _lunge_id else Vector2.ZERO)
 		var nm := str(m.get("name", ""))
+		if alive and Combat.shown(m) != "":
+			nm += " · " + Combat.shown(m)
 		var nsz := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 		var np := center + Vector2(-nsz.x / 2, r * Board3D.TILT + 17)
 		if alive:

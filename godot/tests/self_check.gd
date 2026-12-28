@@ -806,6 +806,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
 	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
 	_battle_rules()
+	_aid_and_control()
 	_area_spells()
 	_board_objects()
 
@@ -3258,7 +3259,7 @@ func _area_spells() -> void:
 	GameState.state["sheet"].merge({"cls": "Wizard", "level": 5, "features": [], "spells": [{"name": "Fireball", "level": 3}],
 		"slots": {"3": {"max": 9999, "used": 0}}}, true)
 	for sp in Rules.spells:
-		if sp.has("shape"):
+		if sp.has("shape") and not sp.has("does"):
 			var a := Combat.attack_of(Combat.combatant("pc"), str(sp["name"]))
 			assert(sp["shape"] in ["ball", "line", "cone"] and int(a["size"]) > 0 and str(a["save"]) != "" and bool(a["dice"]) and bool(a["half"]),
 				"%s has a shape and no save, size or damage to go with it" % sp["name"])
@@ -3324,6 +3325,117 @@ func _area_spells() -> void:
 	Combat.combatant("Goblin")["hp"] = 1
 	var last := Combat.player_blast("Fireball", [12, 5])
 	assert(bool(last["won"]) and not bool(last["down"]) and int(GameState.sheet()["hp"]) == 1, "the winning blow leaves you standing")
+	GameState.state["sheet"] = was
+
+
+## Mending, blessing, stepping away, and spells that take hold.
+func _aid_and_control() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	var fx: Dictionary = Rules.tables["condition_fx"]
+	var known: Array = []
+	for sp in Rules.spells:
+		if sp.has("does"):
+			known.append({"name": sp["name"], "level": sp["level"]})
+			assert(sp["does"] in ["heal", "step"] or fx.has(sp["does"]), "%s does something no rule knows: %s" % [sp["name"], sp["does"]])
+			assert(sp["does"] in ["heal", "step", "bless", "unconscious"] or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
+	var slots := {}
+	for l in 5:
+		slots[str(l + 1)] = {"max": 9999, "used": 0}
+	GameState.state["sheet"].merge({"cls": "Cleric", "level": 9, "features": [], "spells": known, "slots": slots, "conditions": [], "hpMax": 24}, true)
+	var fresh := func(foes: Dictionary, friend: Array):
+		_stage([4, 5], foes)
+		Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 5, "hpMax": 20, "ac": 12, "init": 5, "side": "ally", "conditions": []})
+		var pos := Combat.positions()
+		pos["cmp0"] = friend
+		Combat.save_positions(pos)
+	var put := func(key: String, v):
+		var c := Combat.data()
+		c[key] = v
+		Combat.save(c)
+	var turn := func(): put.call("_pcb", {"round": 1, "attacksLeft": 1, "attacksMax": 1})
+	# Mending: the dice shown, the reach shown, and nothing spent on a refusal.
+	fresh.call({"Goblin": [5, 5], "Ogre": [14, 6]}, [4, 6])
+	var d := Combat.heal_dice("Cure Wounds")
+	var r := Combat.player_aid("Cure Wounds", "cmp0")
+	var got := int(Combat.combatant("cmp0")["hp"]) - 5
+	assert(bool(r["spent"]) and got >= int(d[0]) + int(d[2]) and got <= int(d[0]) * int(d[1]) + int(d[2]), "a touch mends what its dice say: " + str(r["msg"]))
+	assert(Combat.spent("Cure Wounds") and not Combat.spent("Healing Word"), "a word of healing is a bonus action, a touch is not")
+	turn.call()
+	assert(not bool(Combat.player_aid("Cure Wounds", "pc")["spent"]) and not Combat.spent(""), "mending the unhurt costs nothing")
+	Combat._hurt_pc(10)
+	Combat.player_aid("Healing Word", "pc")
+	assert(int(GameState.sheet()["hp"]) > 14 and int(Combat.combatant("pc")["hp"]) == int(GameState.sheet()["hp"]), "the hero's sheet and the board agree")
+	# A friend who fell gets up, and not inside whoever is standing there now.
+	fresh.call({"Goblin": [8, 5]}, [8, 5])
+	Combat.combatant("cmp0")["hp"] = 0
+	assert(not bool(Combat.player_aid("Cure Wounds", "cmp0")["spent"]), "a touch does not reach 20 ft")
+	Combat.player_aid("Healing Word", "cmp0")
+	assert(int(Combat.combatant("cmp0")["hp"]) > 0 and Combat.gap(Combat.cells_of("cmp0"), Combat.cells_of("Goblin")) >= 1, "raised beside the foe, not in it")
+	# Bless: the odds shown count the die, and are the odds rolled.
+	fresh.call({"Goblin": [5, 5], "Ogre": [14, 6]}, [4, 6])
+	Combat.combatant("Goblin")["ac"] = 16
+	var plain := float(Combat.forecast("pc", "Goblin")["chance"])
+	Combat.player_aid("Bless")
+	var f := Combat.forecast("pc", "Goblin")
+	assert(is_equal_approx(float(f["chance"]), plain + 0.125) and Combat.has_cond("cmp0", "bless"), "a d4 is worth 12.5%% to hit, for you and yours: %s to %s" % [plain, f["chance"]])
+	var hits := 0
+	for i in 4000:
+		hits += int(Combat._roll(f)["hit"])
+	assert(absf(hits / 4000.0 - float(f["chance"])) < 0.04, "...and that is what the dice do")
+	# One such spell at a time, and pain can end it.
+	turn.call()
+	while not Combat.has_cond("Goblin", "paralyzed"):
+		turn.call()
+		assert(bool(Combat.player_spell("Goblin", "Hold Person")["spent"]), "a goblin can be held")
+	assert(Combat.holding() == "Hold Person" and not Combat.has_cond("pc", "bless"), "a second such spell ends the first")
+	f = Combat.forecast("pc", "Goblin")
+	assert(str(f["mode"]) == "adv" and bool(f["sure_crit"]), "held: advantage, and a blow from beside it is critical")
+	for i in 200:
+		var hit := Combat._roll(f)
+		assert(not bool(hit["hit"]) or (bool(hit["crit"]) and int(hit["dmg"]) >= int(f["lo"]) and int(hit["dmg"]) <= int(f["hi"])), "the blow on a held foe is not the one shown")
+	assert(int(Combat.body(Combat.combatant("Goblin"))["speed"]) == 0 and Combat.threat("Goblin").is_empty() and Combat.provokers("pc", [[4, 5], [3, 5], [2, 5]]).is_empty(), "held, it goes nowhere and strikes nobody")
+	assert(int(Combat.traits_of("Goblin")["speed"]) > 0, "...and the next goblin still can")
+	turn.call()
+	GameState.state["sheet"]["spells"].append({"name": "Call Lightning", "level": 3})
+	assert(str(Combat.player_spell("Ogre", "Call Lightning")["msg"]).contains("Your Hold Person ends") and not Combat.has_cond("Goblin", "paralyzed"), "the log says what a new spell cost you")
+	Combat._inflict("Goblin", "paralyzed", "Hold Person")
+	turn.call()
+	assert(not bool(Combat.player_spell("Ogre", "Hold Person")["spent"]), "an ogre is no person")
+	var said := ""
+	for i in 11:
+		said += Combat.shake_off("Goblin")
+	assert(not Combat.has_cond("Goblin", "paralyzed") and said.contains("no longer held") and Combat.holding() == "", "it tears free in the end")
+	Combat._inflict("Goblin", "paralyzed", "Hold Person")
+	put.call("_conc", "Hold Person")
+	assert(str(Combat._hurt_pc(999)["lost"]).contains("Hold Person") and not Combat.has_cond("Goblin", "paralyzed"), "down, you let go of it")
+	# Sleep: weakest first, at the odds shown, until something hurts.
+	var slept := {"Goblin": 0, "Ogre": 0}
+	var odds := {}
+	for i in 400:
+		_stage([4, 5], {"Goblin": [12, 5], "Ogre": [14, 6]})
+		Combat.combatant("Goblin")["hp"] = 10
+		Combat.combatant("Ogre")["hp"] = 14
+		if odds.is_empty():
+			odds = Combat.sleep_odds(Combat.blast("Sleep", [13, 5])["hit"])
+		Combat.player_blast("Sleep", [13, 5])
+		for nm in slept:
+			slept[nm] += int(Combat.has_cond(nm, "unconscious"))
+	for nm in slept:
+		assert(absf(slept[nm] / 400.0 - float(odds[nm])) < 0.1, "%s: shown %.2f to sleep, slept %.2f" % [nm, odds[nm], slept[nm] / 400.0])
+	Combat._inflict("Ogre", "unconscious", "Sleep")
+	assert(str(Combat._hurt("Ogre", 1)["left"]).contains("no longer asleep") and not Combat.has_cond("Ogre", "unconscious"), "a blow wakes it")
+	# Weeds hold the feet, not the hands; nobody is caught in their own.
+	_stage([12, 6], {"Goblin": [12, 5]})
+	assert(Combat.blast("Entangle", [12, 5])["hit"] == ["Goblin"], "your own weeds let you be")
+	Combat._inflict("Goblin", "restrained", "Entangle")
+	assert(str(Combat.forecast("Goblin", "pc")["mode"]) == "dis" and not Combat._incapable(Combat.combatant("Goblin")) and Combat.shown(Combat.combatant("Goblin")) == "tangled", "tangled, it still fights, badly")
+	assert(str(Combat.forecast("pc", "Goblin", "Fireball", [12, 5])["mode"]) == "dis", "...and dodges badly")
+	# The step: open ground in sight, and no parting blow.
+	for y in Combat.MAP_ROWS:
+		Combat.set_edge([14, y], [15, y], "wall")
+	turn.call()
+	assert(not bool(Combat.player_blast("Misty Step", [16, 6])["spent"]) and not bool(Combat.player_blast("Misty Step", [12, 5])["spent"]), "no stepping through what you cannot see past, or into somebody")
+	assert(bool(Combat.player_blast("Misty Step", [8, 6])["spent"]) and Combat.cell_of("pc") == [8, 6] and not Combat.spent(""), "a step, and your action is still yours")
 	GameState.state["sheet"] = was
 
 

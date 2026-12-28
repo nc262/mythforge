@@ -148,6 +148,10 @@
   {
    "slug": "sleep",
    "name": "Sleep",
+   "does": "unconscious",
+   "shape": "ball",
+   "size": 20,
+   "range": 90,
    "level": 1,
    "school": "Enchantment",
    "classes": [
@@ -159,6 +163,7 @@
   {
    "slug": "cure-wounds",
    "name": "Cure Wounds",
+   "does": "heal",
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -173,6 +178,9 @@
   {
    "slug": "healing-word",
    "name": "Healing Word",
+   "does": "heal",
+   "range": 60,
+   "bonus": true,
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -184,6 +192,9 @@
   {
    "slug": "bless",
    "name": "Bless",
+   "does": "bless",
+   "range": 30,
+   "many": 3,
    "conc": true,
    "level": 1,
    "school": "Enchantment",
@@ -219,13 +230,17 @@
   {
    "slug": "entangle",
    "name": "Entangle",
+   "does": "restrained",
+   "shape": "ball",
+   "size": 10,
+   "range": 90,
    "conc": true,
    "level": 1,
    "school": "Conjuration",
    "classes": [
     "Druid"
    ],
-   "desc": "Grasping weeds erupt across the ground, restraining everything that fails to pull free. Control the field."
+   "desc": "Grasping weeds erupt across the ground, restraining everything that fails a STR save. Control the field."
   },
   {
    "slug": "charm-person",
@@ -297,6 +312,10 @@
   {
    "slug": "misty-step",
    "name": "Misty Step",
+   "does": "step",
+   "shape": "spot",
+   "range": 30,
+   "bonus": true,
    "level": 2,
    "school": "Conjuration",
    "classes": [
@@ -309,6 +328,9 @@
   {
    "slug": "hold-person",
    "name": "Hold Person",
+   "does": "paralyzed",
+   "range": 60,
+   "people": true,
    "conc": true,
    "level": 2,
    "school": "Enchantment",
@@ -317,7 +339,7 @@
     "Cleric",
     "Wizard"
    ],
-   "desc": "A humanoid freezes mid-step, paralyzed. Every melee hit against them is a critical. Brutal when it lands."
+   "desc": "WIS save, or a creature no bigger than a person freezes mid-step, paralyzed. Every melee hit against them is a critical. Brutal when it lands."
   },
   {
    "slug": "scorching-ray",
@@ -485,6 +507,10 @@
   {
    "slug": "hypnotic-pattern",
    "name": "Hypnotic Pattern",
+   "does": "incapacitated",
+   "shape": "ball",
+   "size": 15,
+   "range": 120,
    "level": 3,
    "school": "Illusion",
    "classes": [
@@ -494,7 +520,7 @@
     "Bard"
    ],
    "conc": true,
-   "desc": "A twisting figure of light charms a whole area into staring, incapacitated, until someone shakes them."
+   "desc": "A twisting figure of light: WIS save, or a whole area stands staring, incapacitated, until something hurts them."
   },
   {
    "slug": "polymorph",
@@ -619,6 +645,8 @@
   {
    "slug": "hold-monster",
    "name": "Hold Monster",
+   "does": "paralyzed",
+   "range": 90,
    "level": 5,
    "school": "Enchantment",
    "classes": [
@@ -633,6 +661,9 @@
   {
    "slug": "mass-cure-wounds",
    "name": "Mass Cure Wounds",
+   "does": "heal",
+   "range": 60,
+   "many": 6,
    "level": 5,
    "school": "Evocation",
    "classes": [
