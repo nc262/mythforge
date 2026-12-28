@@ -1,140 +1,103 @@
 ---
 name: next
-description: Take the next item off Mythforge's backlog and carry it all the way to a green gate and a commit, without asking what to do next. Use when the user says "next", "/next", "keep going", "continue", "what's next", or asks for the development loop to run itself. Also the body of `/loop /next` for unattended runs.
+description: Work a batch of Mythforge items toward the current goal, building features to be played and fixing bugs with proof, then bring back one list of questions. Use when the user says "next", "/next", "keep going", "continue", "what's next", or asks for the development loop to run itself. Also the body of `/loop /next` for unattended runs.
 ---
 
-# /next — pull one item, finish it, prove it
+# /next: a batch of work toward the current goal
 
-**The point of this skill is that it does not ask.** The user does not want to
-be a scheduler. Pick the work, do the work, prove the work, record the work,
-pick again. Stop only for the short list in *When to actually ask* below.
+The goal is a game worth playing again. A batch is **3-5 items**. Do not stop to
+ask between them, not even "shall I continue?". Questions are collected and asked
+once, at the end.
 
-## 0. Am I on the live branch?
+## 1. Start
 
-Before reading the backlog, `git worktree list`, and for every other local
-branch `git rev-list --left-right --count HEAD...<branch>`. **If another branch
-is ahead, stop and say so** — its Backlog is the real one. On 2026-11-02 a
-session on `master` re-fixed PL-7 and re-ran the PL-10 bisection, both solved
-in August on a worktree branch 111 commits ahead and unpushed since Aug 6.
-After merging one in, run the gate with `-Import`: the class cache predates the
-merge and cannot see the new `class_name`s.
+- `git worktree list`, and check that no branch other than the known-old `wip/`
+  one is ahead of `master`. If one is, say so and stop: its backlog is the real one.
+- Read [Roadmap.md](../../../godot/docs/Roadmap.md) for the goal and
+  [Backlog.md](../../../godot/docs/Backlog.md) for the rows. Do not read the other
+  docs up front. Look up what an item touches when you get to it.
+- Sort anything under **From play** into the tables first. If that section is
+  empty and features have shipped since the last session, ask for a
+  half-hour of play in the end-of-batch list.
 
-## 1. Pick
+## 2. Pick
 
-The queue is [godot/docs/Backlog.md](../../../godot/docs/Backlog.md) — the one
-list of open work. Take the highest **P**, breaking ties with the smaller **E**.
-Skip anything whose blocker is named and still true.
+"Now" rows first, in the order that most helps the goal. Then "Next".
 
-If the backlog is empty of P1–P3, do not invent a feature. In order:
-`KnownIssues.md` → `TechnicalDebt.md` → the coverage gaps in `Testing.md`.
-Those three are stocked, and each item already carries its own reason.
+- **At most one item in four is tooling**: tests, gate, docs, refactors. The
+  exception is something broken that stops the game being built or played.
+- A bug that loses a save, crashes, or blocks play goes ahead of everything.
+- If the open rows do not serve the goal, **propose a feature that does** and
+  build its rough version. Do not fill the batch with small repairs instead.
+- Skip a row waiting on the user. If it has a default, take the default.
 
-Say in one line which item you took and why it was next. Then go.
+## 3. Work it, by kind
 
-## 2. Work it
+### Feature or feel: build it rough, then play it
 
-`DISCOVER → PLAN → CHALLENGE → EXECUTE → VERIFY → REVIEW → IMPROVE`, and the
-repo's own standards apply — read the relevant `godot/docs/*.md` first, follow
-[docs/code-style.md](../../../docs/code-style.md), reuse the pattern that is
-already there.
+1. Say in one line what the player will notice.
+2. Build the smallest version that can be played, reusing what exists.
+3. Look at it. Headless proves it runs, not that it is good.
+4. Leave one test for the part that would break silently. No mutation test, no
+   invariant row, no write-up. It may be cut tomorrow.
+5. Ask **keep, change or cut** in the end-of-batch list. When it is kept, finish
+   it: edge cases, every world family, tests for its rules.
 
-**CHALLENGE is not decoration.** Before writing anything, state the one way this
-change could be the wrong fix. This repo's history is mostly bugs whose filed
-mechanism was wrong — eight of the last audit's rows were mis-reported, and the
-only ones caught were rendered or measured rather than reasoned about.
+"This felt slow" or "I got bored here" is a valid reason to change something. It
+needs no number.
 
-## 3. Answer your own questions
+### Bug: measure, fix, prove
 
-When you hit an unknown, the default is **research, not ask**. The user has said
-plainly: nineteen times out of twenty you already know, and the twentieth a
-search answers better than they could.
+1. **Name the measurement that shows the cause** before writing a fix. If there
+   is none, getting one is the task. Check that the instrument itself runs.
+2. Fix the cause. If the number does not move, revert.
+3. Leave a test that fails if the bug returns.
 
-- **Unknown about the codebase** → `Explore` agent, or just read it.
-- **Unknown about the world** — an API, a format, a Blender operator, what other
-  people did about this exact failure → the `researcher` agent.
-- **Unknown about behaviour** → *measure it*. Render it, print it, count pixels.
-  Reading the code told the wrong story five of the last dozen times.
+**Go further only for lost saves, crashes, model calls, or a bug that has come
+back before:** break the fix on purpose and watch the test fail, write the cause
+in [troubleshooting.md](../../../docs/troubleshooting.md), and add a row to
+[Invariants.md](../../../godot/docs/Invariants.md) if the rule reaches past one file.
 
-**MEASURE FIRST — this is the one rule that is not negotiable.** Before you write
-a fix, say the measurement that identifies the cause: the number, the log line,
-the printed value. If you cannot name one, **getting the instrument is the task**
-and the fix comes after. Then:
+After three failed attempts, note what was ruled out in the row and move on.
 
-- **Prove the instrument runs before trusting it.** A `print()` inside a hook
-  that never fires reads exactly like a hook that fires and finds nothing.
-- **A fix that does not move the number is not a fix.** Revert it. Never leave it
-  behind a comment claiming otherwise.
-- **Do not reason from the same weak evidence twice.** One inference from a
-  screenshot is a guess; two is a habit, and the second is the real mistake.
-- **Write the negative result into the backlog row** before moving on.
+### Unknowns
 
-Write the answer down where it will be found again: an RCA in
-[docs/troubleshooting.md](../../../docs/troubleshooting.md) for a
-symptom → cause → fix, a comment at the code for a negative result. A negative
-result is worth keeping — "PROJECT produced a byte-identical .bin" saves the
-next person the same afternoon.
+Read the code, measure it, or send an outside question to the `researcher` agent.
+Do not ask the user something a search can answer.
 
-## 4. Prove it
+## 4. Prove and commit, per item
 
 ```bash
 pwsh scripts/verify.ps1
 ```
 
-That runs the offline gate, exports, and puts the exe on the Desktop. **Run it
-with the sandbox disabled** — the Desktop copy writes outside the repo, and a
-sandboxed run fails at the last step with the gate otherwise green. Add
-`-Full` when the change touches a model call, `-Audit` when it touches anything
-that renders a body. **Never** hand-run a subset and call it green.
+About 35 s, plus the export. Run it with the sandbox disabled, because it writes to
+the Desktop. Add `-Full` when a model call or prompt changed, `-Audit` when a body
+render changed. A docs-only change needs only `-NoExport`.
 
-**Leave a check behind that fails if the bug returns**, and prove it fails by
-reverting the fix and watching it go red. A fix without that is not finished.
-Assert what the *failure* looks like — three metrics in this repo's history
-scored broken output as fine.
+One commit per item, saying what changed for the player and what was not checked.
+Delete the finished row. **Do not push**; that is asked once, at the end.
 
-## 5. Record and go again
+If the gate is red for a reason that is not yours, that comes next, ahead of the
+batch.
 
-- Commit. The message says what changed and *what it now proves*, in the voice
-  the log already uses.
-- Update `Backlog.md`: delete the finished row (the code is the record of what
-  shipped), or rewrite it with what was actually learned if it survived.
-- Then **take the next item without being asked**. Keep going until a stop
-  condition below fires.
+## 5. End of batch: one message
 
-## Stop conditions
+- **What to try:** what is new in the Desktop build and where to find it.
+- **Keep, change or cut:** each rough feature.
+- **Your calls:** open questions, each with a recommended answer.
+- **Push?** the commits, listed.
 
-Stop the loop — do not keep pulling — when any of these is true:
+## What always waits for a yes
 
-1. **Three failed attempts on one item.** Do not chase a fourth. Write what was
-   ruled out into the backlog row and move to the next item.
-2. **The gate is red and the cause is not the current change.** A pre-existing
-   failure is its own item; file it and stop rather than fixing two things at
-   once.
-3. **The next item needs one of the answers below.**
-4. Nothing left in Backlog, KnownIssues, TechnicalDebt, or the Testing gaps.
+- Publishing, pushing, changing a release, or deleting anything in the save folder
+- Money, a new dependency, a multi-GB download
+- A windowed GPU render, asked once per batch and never alongside another heavy
+  job: this machine has frozen doing both
+- Killing a process you did not start
 
-## When to actually ask
+Whether something is *good* is also the user's call, but it is not a reason to
+stop: build it and ask at the end. Work that needs one of the yeses above is
+parked, and the batch carries on with the next item.
 
-The whole list. Anything not on it, decide yourself and say what you decided.
-
-- **Taste that cannot be measured.** Whether a silhouette, a colour, or a line
-  of GM prose is *good*. A pixel count is not an opinion about art direction.
-- **Anything irreversible or outward-facing** — publishing or modifying a
-  release, a force-push, deleting saves, anything a stranger downloads.
-- **Money, or a new dependency** — a paid service, a new runtime, a multi-GB
-  model download, anything that adds a process to the machine.
-- **Scope that is not on any list**, or an item whose real cost turns out to be
-  many times its filed effort. Ship the small honest version and say so.
-- **A windowed GPU render, and any second heavy job.** llama.cpp fixes its
-  GPU/CPU split at load time and this machine has frozen once already under a
-  windowed render plus a headless harness plus a Blender bake. One heavy job at
-  a time, and ask before the windowed ones.
-- **Killing a process you did not start.** Ever.
-
-Ambiguity that is *not* on this list is yours to resolve: pick the reading a
-careful colleague would, state the assumption in one line, and build it.
-
-## Unattended
-
-`/loop /next` runs this on a self-paced timer. Under `/loop`, treat every "ask"
-above as a **stop** instead: park the item, write down the question, and end the
-loop cleanly rather than guessing at a decision that was the user's to make.
+Under `/loop /next`, end the loop after one batch and leave the message waiting.

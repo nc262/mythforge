@@ -36,3 +36,12 @@ Backlog row (with priority) → Roadmap milestone.
 - Co-op party play over the existing polling protocol; voice via WebRTC.
 - One-click installer that fetches the models and the image engine for a
   machine that has neither.
+
+## Wanted, with the reason they are not built
+- **A voice for the narrator.** The client wiring exists; no local voice engine is
+  in the stack. One has to be chosen and shipped the way whisper was.
+- **Non-fantasy clothes on the figurine.** The only CC0 outfits on this rig are
+  Peasant and Ranger. New geometry is the only real answer, and the image-to-3D
+  models worth using need CUDA, which this machine does not have.
+- **Co-op.** There is no networking design, and local-first may not suit one.
+- **A photo or share mode, a camp mode, a finale slideshow, festivals and seasons.**

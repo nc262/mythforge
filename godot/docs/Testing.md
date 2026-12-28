@@ -1,18 +1,22 @@
 # Testing
 
-Five headless harnesses over the game, plus one over the *published download*.
-The first three are offline and deterministic; the next two drive the real model
-on the real GPU and are the only ones that can tell you an answer is *good*
-rather than merely well-shaped.
+The offline harnesses are deterministic and take about 35 s together. `local_stack`
+and `bench_gm` drive the real model on the real GPU, and are the only ones that
+can tell you an answer is *good* rather than merely well-shaped. `clean-room` tests
+the *published download*. **None of them can tell you the game is fun; only playing
+it does.**
 
 **One command runs the gate and refuses to export when anything is red** —
 `pwsh scripts/verify.ps1` (`-Full` adds the two that drive the real model,
-`-Audit` adds the windowed body audit). Underneath, it is these:
+`-Audit` adds the windowed body audit). The main ones, run by hand (add
+`--log-file <path>` or the run pushes a player's log out of `user://logs`):
 
 ```bash
 GODOT=".../Godot_v4.7-stable_win64_console.exe"
 
 $GODOT --headless --path godot res://tests/self_check.tscn      # SELF-CHECK OK
+$GODOT --headless --path godot res://tests/town_probe.tscn      # TOWN-PROBE OK
+$GODOT --headless --path godot res://tests/site_probe.tscn      # SITE-PROBE OK
 $GODOT --headless --path godot res://tests/click_driver.tscn    # CLICKDRIVE OK
 $GODOT --headless --path godot res://tests/ui_playthrough.tscn  # PLAYTHROUGH OK
 $GODOT --headless --path godot res://tests/local_stack.tscn     # real models
@@ -277,6 +281,9 @@ now driven in `ui_playthrough`:
 | Tone knobs at their extremes | All five knobs at 0 and 100, silence at 50, five clauses composing into one line, and a named style leading it |
 
 ### Every one was verified by mutation
+
+That was right for these five. As a habit it is kept for lost saves, crashes, model
+calls and bugs that have come back; see [/next](../../.claude/skills/next/SKILL.md).
 
 Passing on the first run proves nothing. Each feature was deliberately broken —
 the slot guard removed, the affordability check bypassed, lore dedup disabled,

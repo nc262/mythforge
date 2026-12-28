@@ -64,7 +64,7 @@ lines out while the play screen grew by more than twice that.
 So the old table is deleted rather than kept. It listed six rows that were all
 complete and a target that had been missed by 4×, which reads as a plan when it
 is a record — and this project has already thrown away one drifting tracker for
-exactly that reason (see [Backlog.md](Backlog.md), the 107-row matrix).
+exactly that reason (a 107-row feature matrix).
 
 ### What is actually inline now (measured 2026-08-14, top of the file by size)
 

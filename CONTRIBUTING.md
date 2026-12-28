@@ -21,21 +21,14 @@ exists only for the tooling in `scripts/`, which a player never runs.
 
 ## Running checks
 
-The five harnesses are in [godot/docs/Testing.md](godot/docs/Testing.md). The
-minimum for any change under `godot/`:
+For any change under `godot/`:
 
-```bash
-godot --headless --path godot res://tests/self_check.tscn
-godot --headless --path godot res://tests/click_driver.tscn
-godot --headless --path godot res://tests/ui_playthrough.tscn
+```powershell
+pwsh scripts/verify.ps1          # offline checks, then exports the build
+pwsh scripts/verify.ps1 -Full    # also the real model; use if you touched a prompt or model call
 ```
 
-If you touched a model call, also run `local_stack` and `bench_gm` — they are
-the only harnesses that can tell you the answer is *good* rather than merely
-well-shaped.
-
-**Re-export after any `godot/**` change** before playtesting, or you are testing
-a stale exe.
+What each check proves is in [godot/docs/Testing.md](godot/docs/Testing.md).
 
 Say in the PR what you ran. If you could not run something, say that too.
 
@@ -88,10 +81,8 @@ If you are unsure whether a change is visual, it is.
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org):
-`type(scope): summary` — `fix`, `feat`, `refactor`, `docs`, `test`, `chore`,
-`ci`. Short, imperative subject; the "why" goes in the body when it is not
-obvious.
+One change per commit. The subject says what is different for the player, with the
+backlog id if there is one; the "why", and anything not checked, goes in the body.
 
 ## Issue reports
 

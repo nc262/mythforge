@@ -17,6 +17,10 @@ Match the surrounding code. This captures the conventions already in the repo.
   UI; they do not hold rules.
 - **Formulas live in `Rules`.** If a number is computed, it is computed there and
   asserted in `self_check`.
+- Type `var x: bool = …` when the right side is a Variant: inferring from one is a
+  parse error. `char` is a built-in, not an identifier, and an autoload must not
+  share a Godot class name (`Skin` broke; hence `Ui`).
+- **Escape model text into BBCode** (`_bb`: `[` → `[lb]`), or it can inject markup.
 - **No colour, spacing or radius literals in a scene script.** They come from
   `Ui`. No emoji anywhere that renders — functional glyphs come from
   `ui/myth_icon.gd`.
@@ -47,6 +51,8 @@ saves.
 - Type hints on signatures. `snake_case`, private helpers prefixed `_`.
 - Absolute paths, or paths derived from the script's own location — never the
   caller's cwd.
+
+- Scripts that edit the codebase run with `-X utf8`, or em dashes get corrupted.
 
 ## PowerShell (`scripts/`, `installer/`)
 

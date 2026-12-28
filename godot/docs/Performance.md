@@ -50,7 +50,7 @@ and by the sixth concurrent turn, **6.1 s**. Peak VRAM in that run was 15310 MB 
 The cost is the two processes contending for the same shaders, not for memory.
 
 So a resident-but-idle engine is free (**127 MB** until its first image, 6.6 GB
-after, and it never gives that back — see CLAUDE.md), and what actually costs a
+after, and it never gives that back), and what actually costs a
 turn is generating during one. `Art.hold` in `game.gd:952` already prevents
 exactly that, and this table is what it is worth: 3.5 s held against 6.1 s not.
 
@@ -59,6 +59,23 @@ call took 95.8 s and failed; split into a prose call plus a schema call it takes
 1.5 s. The reason is in [LocalLLM-Tuning.md](LocalLLM-Tuning.md) and it is not a
 speed trick — a grammar and a sampler chain replace each other, so the slow path
 was also the bad one.
+
+**What costs the card is the first image, not the engine.** Dedicated VRAM, read
+from `\GPU Adapter Memory(*)\Dedicated Usage`:
+
+| moment | dedicated VRAM |
+|---|---|
+| nothing running | 2271 MB |
+| sd-server listening, never asked for an image | 2398 MB |
+| immediately after its first image | 8989 MB |
+| 20 s idle after that image | 8977 MB |
+| after killing sd-server | 2264 MB |
+
+Two wrong answers were written before anyone read that counter. sd-server logs
+`total params memory size = 6624.11MB` *before* `listening on:`, but that line is
+an allocation plan; the tensors load during the first request. So the order that
+matters is narrator loads before the first image, and `_open_the_adventure`
+starts the engine after `LocalGM.warm()` returns.
 
 ## Prefill is not the bottleneck
 

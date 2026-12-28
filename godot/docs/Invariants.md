@@ -1,60 +1,20 @@
 # Invariants
 
-Rules that must hold across the WHOLE repo, each with the check that enforces it.
+Rules that hold across the whole repo, each with the check that enforces it.
 
-**Why this file exists.** The codebase carries **147** references to past incidents
-(`RCA`, `R6-…`, `PY-…`, `BLANK-…`) and, before this file, **21** structural checks.
-The knowledge was written down every time and enforced almost never — so the same
-root cause kept reappearing somewhere new, five times in one day:
+**Look things up here; do not read it end to end.** Before changing a system,
+search this file for its name (`grep -i town`, `grep -i art`) and read the rows
+that come back.
 
-- `env_resolved` scoped env art keys by world family. `race-`, `item-`, `beast-`
-  and `map-` did not, so one world was served another's paintings.
-- `item_tex` asked the compiled package before the cache. Five other sites spelled
-  that fallback by hand in three different ways, two of them wrong in opposite
-  directions.
-- `roster_art`'s own comment calls itself *"the fourth appearance of this session's
-  root cause"*. The fifth was found the same afternoon.
-- The character screen's re-strike reported progress. The forge's copy did not.
-- `item_flavor()` already trimmed a style anchor to its medium clause. The world
-  backdrop prompt did not, and painted a signboard instead of a fjord.
+**Add a row only for a rule that reaches beyond one file** and whose breaking
+would lose a save, crash the game, corrupt a model call, or bring back a bug that
+has already returned once. A one-off fix needs a test, not a row. Every row names
+a check that exists: `self_check` parses the table below and fails otherwise.
 
-Every one of those was **already documented at the site of the fix**, and a comment
-is only discoverable if you are already reading that file.
-
-## THE RULE THIS FILE IMPOSES — READ THIS ONE FIRST
-
-**A check on your MECHANISM is not a check on the BUG.** This is the failure that
-produced two wrong "fixed" commits in one day, both of them mutation-tested.
-
-PY-14 was diagnosed from source as "self-drawn controls never repaint on a skin
-change". A fix was written, a check asserted the fix was called, the check went
-red under mutation — every step rigorous, all of it applied to the wrong cause.
-The real one (a compiled world overlays its primary accent and leaves the
-secondary behind) was found only when someone finally took a SCREENSHOT. PY-26
-went the same way: the check proved the prompt describes rather than forbids,
-which is true and irrelevant, because the screen draws the BAKED pack chart and
-never reads the prompt at all.
-
-So, before a commit says a row is fixed:
-
-1. **Measure the SYMPTOM, not the mechanism.** "Turns went 6.1 s to 3.5 s" and
-   "the button border is teal, not magenta" are symptoms. "`repaint_on_skin` is
-   called" is a mechanism, and a green mechanism check next to a live bug is
-   worse than no check, because it reads as proof.
-2. **Confirm which PATH the screen actually reads.** Package or cache? Baked or
-   generated? A prompt fix changes nothing for a world that ships a baked image.
-3. **If it renders, look at it.** `tests/screen_shots.tscn` exists for this and
-   has already overturned two conclusions that source-reading called certain.
-4. **If the symptom was not measured, do not title the commit "fixed".** Say what
-   was verified and what was not. "Not verified visually" in a commit BODY under
-   a title saying FIXED is still overstating it.
-
-## THE RULE THIS FILE IMPOSES
-
-**An RCA comment without a check is unfinished work.** When you write "this cost us
-X", you write the assertion in the same commit, and you add the row here. A row
-with no check in the Check column belongs in *Not yet enforced* below, where it is
-visibly a gap rather than invisibly a comment.
+**A check on the mechanism is not a check on the bug.** Two "fixed" commits in one
+day were mutation-tested and still wrong, because each check proved the fix was
+called, not that the screen had changed. Measure the symptom. If it renders, look
+at it. If the symptom was not checked, do not title the commit "fixed".
 
 ## Enforced
 
@@ -192,42 +152,3 @@ the check comes first.
 *It cannot verify the reverse:* that a rule under "Not yet enforced" really has no
 check. Moving a row up when you write its check is still a human step, and it is
 the step that failed within the hour.
-
-## PL-5 — SOLVED 2026-08-24, and how
-
-Nine wrong diagnoses over a year, four more disproven in one day. It was never a
-leaked signal connection. It was **the only deferred lambda in the codebase**:
-`skin.gd:_cap_panel_content` ended with `apply.call_deferred()`, and `apply`
-captured `dlg` and `content` — the index-0/index-1 PAIR every report described.
-Free the dialog before the next idle and both captures are dead when Godot
-rebinds them.
-
-**Why nine people looked straight at it and saw nothing.** `apply` opens with
-`if not is_instance_valid(dlg) or not is_instance_valid(content): return`. That
-guard reads as correct and is useless here: Godot validates captures when the
-Callable is INVOKED, before any body runs. A guard inside the lambda can never
-prevent this error. The fix had to move to the call site, into a method taking
-the nodes as ARGUMENTS — arguments are checkable, captures are not.
-
-**What found it, after four theories that could not:** elimination by
-measurement, in this order.
-
-1. Count every autoload signal's connections at the start and end of a
-   playthrough. **None grew** — so the whole "an unowned lambda stays connected
-   and later fires" family is false, not merely unproven.
-2. Add the root `Window`, which outlives every scene and is not an autoload.
-   **Still none.**
-3. Therefore the lambda is invoked by something that is NOT a connection.
-   `grep` for deferred lambdas returned exactly one line.
-4. Build the scenario on purpose: dress five dialogs, free each in the frame it
-   was dressed. **10 errors, 10/10 runs, indices alternating 0,1** — the first
-   deterministic reproduction in the bug's life. Zero after the fix.
-
-**The lesson worth more than the fix.** Every earlier attempt, mine included,
-proposed a mechanism and then looked for agreement. Twenty-plus clean runs were
-read as evidence on both sides of every theory. What worked was ruling mechanisms
-OUT with a census that could not lie, until only one candidate remained — and
-then making it fail on demand before fixing it.
-
-`pl5_probe` stays in the gate. It exists to fail.
-
