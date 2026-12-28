@@ -26,6 +26,7 @@ var _press_cell: Array = [-1, -1]
 var _pv := {}                  # what pointing here would do: {path, to, ok, title, rows}
 var _reach := {}               # squares the hero can still walk to, "x,y" -> cost
 var _reach_stale := true
+var _threat := {}              # foe id -> squares it can strike next turn
 var _card: Control = null
 # The camera. A field is bigger than the page, so the board shows part of it.
 const ACROSS := 32.0           # squares across the view when a fight opens
@@ -70,6 +71,7 @@ func _ready() -> void:
 func _on_combat_changed() -> void:
 	var c := Combat.data()
 	_reach_stale = true
+	_threat = {}
 	_look.call_deferred()
 	if not bool(c.get("active", false)):
 		_disp.clear()
@@ -322,19 +324,40 @@ func _look() -> void:
 		_card = MythTooltip.build(str(_pv["title"]), _pv["rows"])
 		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_card)
-		# Beside the square, on whichever side has room, never over it.
 		_card.reset_size()
-		var cs := _cell_size()
-		# ...nor over a big body: its edge counts, not the square you point at.
-		var on := str(_pv.get("to", ""))
-		var span := int(Combat.body(Combat.combatant(on))["span"]) if on != "" else 1
-		var sq: Array = Combat.cell_of(on) if on != "" else _hover
-		var at := Vector2(int(sq[0]), int(sq[1])) * cs + _origin()
-		var x := at.x + cs.x * (span + 0.6)
-		if x + _card.size.x > size.x:
-			x = at.x - cs.x * 0.6 - _card.size.x
-		_card.position = Vector2(maxf(0.0, x), clampf(at.y - _card.size.y * 0.5, 0.0, maxf(0.0, size.y - _card.size.y)))
+		_card.position = _card_spot(_card.size)
 	queue_redraw()
+
+
+## Where the card goes: beside what you point at, wherever it hides the least of
+## anyone else, and never over the thing itself.
+func _card_spot(card: Vector2) -> Vector2:
+	var cs := _cell_size()
+	var on := str(_pv.get("to", _who_at(_hover)))
+	var span := int(Combat.body(Combat.combatant(on))["span"]) if on != "" else 1
+	var sq: Array = Combat.cell_of(on) if on != "" else _hover
+	var me := Rect2(Vector2(int(sq[0]), int(sq[1])) * cs + _origin(), cs * span).grow(cs.x * 0.5)
+	var others: Array[Rect2] = []
+	for m in Combat.data().get("combatants", []):
+		if str(m["id"]) != on and int(m.get("hp", 0)) > 0:
+			var r := _token_r(Combat.body(m))
+			others.append(Rect2(_seat(str(m["id"])) + _origin(), Vector2.ZERO).grow_individual(r, r * 1.5, r, r + 20.0))
+	var best := Vector2.ZERO
+	var least := INF
+	var right := me.end.x
+	var left := me.position.x - card.x
+	var mid := me.get_center() - card * 0.5
+	for at: Vector2 in [Vector2(right, mid.y), Vector2(left, mid.y), Vector2(right, me.position.y - card.y), Vector2(right, me.end.y),
+			Vector2(left, me.position.y - card.y), Vector2(left, me.end.y), Vector2(mid.x, me.position.y - card.y), Vector2(mid.x, me.end.y)]:
+		var spot := at.clamp(Vector2.ZERO, (size - card).max(Vector2.ZERO))
+		var box := Rect2(spot, card)
+		var hides := box.intersection(me).get_area() * 4.0
+		for o in others:
+			hides += box.intersection(o).get_area()
+		if hides < least:
+			least = hides
+			best = spot
+	return best
 
 
 func _preview() -> Dictionary:
@@ -374,6 +397,8 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	var b := Combat.body(m)
 	var traits := "%s · moves %d ft · %s" % [str(b["size"]).capitalize(), int(b["speed"]) * Combat.FEET_PER_CELL,
 		("shoots %d ft" % (int(b["range"]) * Combat.FEET_PER_CELL)) if int(b["range"]) > 0 else ("reaches %d ft" % (int(b["reach"]) * Combat.FEET_PER_CELL))]
+	if m.get("side") == "enemy":
+		traits += "\nRed: where it can %s next turn" % ("walk" if int(b["range"]) > 0 else "strike")
 	if m.get("side") != "enemy" or not mine:
 		return {"title": nm, "rows": [[traits, "ink_dim"]]}
 	if int(Combat._budget(Combat.data())["attacksLeft"]) <= 0:
@@ -451,10 +476,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 ## Bring the table up to date, and re-render it only if something on it changed.
-func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary) -> void:
+func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color) -> void:
 	var cs := _cell_size()
 	var who: Array = []
-	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), reach.hash()]
+	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), hash([reach, ink])]
 	sig += str(_origin()) + str(cs.x)
 	var pos := Combat.positions()
 	for m in c.get("combatants", []):
@@ -473,10 +498,10 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary) -> void:
 	_shown = sig
 	_table.aim(size, _origin(), cs.x, clampf(get_screen_transform().get_scale().x, 1.0, 2.0))
 	_table.build(laid, Combat.edges(), str(c.get("stencil", "")))
-	if reach.hash() != _reach_sig or _table.fresh:
-		_reach_sig = reach.hash()
+	if hash([reach, ink]) != _reach_sig or _table.fresh:
+		_reach_sig = hash([reach, ink])
 		_table.fresh = false
-		_table.show_reach(reach)
+		_table.show_reach(reach, ink)
 	_table.stand(who)
 
 
@@ -534,9 +559,17 @@ func _draw() -> void:
 			_reach = Combat.reachable(pc_cell, left)
 			_reach_stale = false
 		reach = _reach
+	# Pointing at a foe asks the other question: what can IT get to?
+	var tone: Color = Ui.c("gold")
+	var foe := _who_at(_hover) if _hover[0] >= 0 and not _drag_pc else ""
+	if foe != "" and Combat.combatant(foe).get("side") == "enemy" and int(Combat.combatant(foe).get("hp", 0)) > 0:
+		if not _threat.has(foe):
+			_threat[foe] = Combat.threat(foe)
+		reach = _threat[foe]
+		tone = Ui.c("danger")
 	var laid: Dictionary = c.get("cells", {}) if c.get("cells") is Dictionary else {}
 	if not laid.is_empty():
-		_set_table(c, laid, reach)
+		_set_table(c, laid, reach, tone)
 		draw_texture_rect(_table.get_texture(), Rect2(_shake, size), false)
 	# The origin rides in the transform so everything below is board space.
 	draw_set_transform(_shake + _origin(), 0.0, Vector2.ONE)  # the whole field shudders

@@ -36,6 +36,16 @@ Creature size, speed and range are closed lists (`SIZES`, `SPEEDS`) read from th
 words of its bestiary entry, so a forged creature works without numbers. Name
 `size`, `speed` or `range` (feet) in the entry when the words mislead.
 
+Pointing at a foe tints in red every square it can strike next turn (`Combat.threat`);
+for a shooter, every square it can walk to. The rest of the time the tint is gold and
+is where you can walk.
+
+## Pace
+Measured with both sides playing `Combat.plan`, 30 fights on each of four layouts
+against a goblin, a wolf, an ogre and a bandit: the first blow lands in round 1 and a
+foe gets its own first blow in round 2 or 3 on average. A big body is seated where it
+can walk to you; before that rule 5 ogres in 120 could never reach the hero.
+
 ## A round
 Clicking a foe walks up to it and strikes, if the preview says so. End turn runs
 `_sweep`: each other combatant plans, walks, strikes, with a short pause between.

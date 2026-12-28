@@ -424,7 +424,8 @@ func offhand_followup(target_id: String, budget: Dictionary) -> Dictionary:
 
 ## The nearest square to `cell` this body fits on, clear of everyone in `pos`,
 ## and — when `home` is given — one the hero can walk to, `least` squares' walk away.
-func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0) -> Array:
+## Nowhere at all: `cell` itself, or [] when the caller has somewhere else to try.
+func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0, or_none := false) -> Array:
 	# R10 — search the whole board in rings, not just this column. A column-only
 	# scan strands a combatant on rock whenever its own column is solid, which
 	# is most of them in a cave.
@@ -448,7 +449,7 @@ func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0)
 				if footprint(cand, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
 					continue
 				return cand
-	return cell
+	return [] if or_none else cell
 
 
 ## ✦ Cast a damaging spell at a foe: a spell attack against AC, or a save against
@@ -1698,7 +1699,13 @@ func ensure_positions() -> Dictionary:
 		var from: Array = start["ally"]
 		if side == "enemy" and pos.has("pc"):
 			from = start["enemy"][int(row[side]) % start["enemy"].size()]
-			pos[id] = _free_seat(from, pos, int(b["span"]), home, NEAR + (4 if int(b["range"]) > 0 else 0))
+			# A big one is seated where it can WALK to you, not where a goblin could.
+			var least := NEAR + (4 if int(b["range"]) > 0 else 0)
+			var ways: Dictionary = home if int(b["span"]) == 1 else _walk_from(pos["pc"], 999, int(b["span"]))["cost"]
+			var seat := _free_seat(from, pos, int(b["span"]), ways, least, true)
+			if seat.is_empty():
+				seat = _free_seat(from, pos, int(b["span"]), home, least)     # you are somewhere it does not fit
+			pos[id] = seat
 		else:
 			pos[id] = _free_seat(from, pos, int(b["span"]), home)
 		row[side] = int(row[side]) + 1
@@ -1831,6 +1838,28 @@ func reachable(from: Array, budget: int, id := "pc") -> Dictionary:
 	for k in fl["cost"]:
 		if int(fl["cost"][k]) > 0:
 			out["%d,%d" % [k.x, k.y]] = fl["cost"][k]
+	return out
+
+
+## Every square a foe can strike on its next turn: where it can walk, and as far from
+## there as its weapon goes. A shooter's is only where it can walk, since its shot
+## covers most of a field and the card says how far. → {"x,y": true}
+func threat(id: String) -> Dictionary:
+	var b := body(combatant(id))
+	var out := {}
+	var far := int(b["reach"])
+	var span := int(b["span"])
+	for sq in _flood(cell_of(id), int(b["speed"]), id)["cost"]:
+		var from := footprint([sq.x, sq.y], span)
+		for c in from:
+			out["%d,%d" % [int(c[0]), int(c[1])]] = true
+		if int(b["range"]) > 0:
+			continue
+		for x in range(sq.x - far, sq.x + span + far):
+			for y in range(sq.y - far, sq.y + span + far):
+				var k := "%d,%d" % [x, y]
+				if not out.has(k) and can_stand([x, y], 1) and touches(from, [[x, y]], far):
+					out[k] = true
 	return out
 
 

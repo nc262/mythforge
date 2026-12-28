@@ -367,7 +367,8 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 # ── What the player is being asked about ────────────────────────────────────
 
 ## Tint the squares the hero can walk to (`cost` from Combat.reachable).
-func show_reach(cost: Dictionary) -> void:
+func show_reach(cost: Dictionary, ink: Color) -> void:
+	_ground.set_shader_parameter("line", ink)
 	if _ground == null:
 		return
 	var img := Image.create(cols, rows, false, Image.FORMAT_L8)

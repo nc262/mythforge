@@ -3325,6 +3325,13 @@ func _battle_rules() -> void:
 			Combat.set_edge([6, y], [7, y], "wall")
 	assert(Combat.reachable([10, 5], 99, "pc").has("5,5"), "a man fits a one-square door")
 	assert(not Combat.reachable([10, 5], 99, "Ogre").has("4,5"), "an ogre does not")
+	# What a foe threatens is what it can walk to and strike, and not through a wall.
+	_stage([4, 5], {"Bandit": [10, 5]})
+	var red := Combat.threat("Bandit")
+	assert(red.has("3,5") and not red.has("2,5"), "a 30 ft foe with 5 ft of reach threatens 35 ft")
+	for y in Combat.MAP_ROWS:
+		Combat.set_edge([6, y], [7, y], "wall")
+	assert(not Combat.threat("Bandit").has("6,5"), "...and nothing behind a wall")
 	# Leaving a foe's reach is struck, once a round, unless you break away.
 	_stage([4, 5], {"Bandit": [5, 5], "Orc": [20, 1]})
 	var flee := [[4, 5], [3, 5], [2, 5]]
@@ -3356,6 +3363,7 @@ func _battle_rules() -> void:
 	# Every ground, many ways: everyone seated on their feet, apart, with a way to meet.
 	var slowest := 0
 	var slow_who := ""
+	var stuck := 0
 	var sizes := {}
 	for stencil in Combat.STENCILS:
 		for sd in 12:
@@ -3377,6 +3385,10 @@ func _battle_rules() -> void:
 				if id == "pc":
 					continue
 				assert(Combat.gap(Combat.cells_of("pc"), Combat.cells_of(id)) >= 5, "%s: %s starts on top of you" % [at, id])
+				if id == "Ogre":       # it does not fit where you do: seat it on YOUR side of a narrow door
+					var wide: Dictionary = Combat._walk_from(Combat.cell_of("pc"), 999, 2)["cost"]
+					var its := Combat.cell_of(id)
+					stuck += int(not wide.has(Vector2i(int(its[0]), int(its[1]))))
 				var theirs := Combat.cells_of(id)
 				assert(ways["cost"].keys().any(func(k): return Combat.gap([[k.x, k.y]], theirs) <= 1 and Combat.touches([[k.x, k.y]], theirs, 1)),
 					"%s: no way to reach %s" % [at, id])
@@ -3390,12 +3402,13 @@ func _battle_rules() -> void:
 			for x in Combat.field_size().x:
 				for y in Combat.field_size().y:
 					assert(Combat._impassable([x, y]) or walk.has(Vector2i(x, y)), "%s: nobody can get to %d,%d" % [at, x, y])
+	assert(stuck <= 2, "an ogre is seated where it can never reach you in %d of 84 fights" % stuck)
 	assert(sizes.size() > 60, "two fights in a row should not be on the same size of field (%d sizes)" % sizes.size())
 	for said in [["The Old Tavern", "", "", "hall"], ["Frosthold", "settlement", "", "street"], ["Frosthold", "settlement", "The Cellar", "dungeon"],
 			["Whispering Wood", "wilds", "", "clearing"], ["The Sunken Mines", "landmark", "", "cave"], ["Vael", "", "", "clearing"]]:
 		var got := Combat.stencil_for(str(said[0]), str(said[1]), str(said[2]))
 		assert(got == said[3], "a fight at %s is laid as a %s" % [said, got])
-	print("  battle rules: 84 fields seated; slowest enemy plan %d ms (%s)" % [slowest, slow_who])
+	print("  battle rules: 84 fields seated; slowest enemy plan %d ms (%s); %d ogres that cannot reach you" % [slowest, slow_who, stuck])
 	Combat.save(held[0])
 	Combat.save_positions(held[1])
 	GameState.state["inv"] = held[2]
