@@ -10,13 +10,20 @@ signal changed  # combat state mutated — panels re-render
 var _incap_re := RegEx.create_from_string("(?i)stunned|paralyz|unconscious|incapacitat|frozen|petrif")
 
 
+## True while a list of foes is still arriving. Drawing the board lays the field, and
+## a field laid for the first goblin is the wrong size for the ogres behind it.
+var mustering := false
+
+
 func data() -> Dictionary:
 	return GameState._merged("combat", {"active": false, "round": 1, "turn": 0, "combatants": []})
 
 
 func save(c: Dictionary) -> void:
+	_grid_stale = true
 	GameState.save_kind("combat", c)
-	changed.emit()
+	if not mustering:
+		changed.emit()
 
 
 func active() -> bool:
@@ -416,22 +423,27 @@ func offhand_followup(target_id: String, budget: Dictionary) -> Dictionary:
 
 
 ## The nearest square to `cell` this body fits on, clear of everyone in `pos`,
-## and — when `home` is given — one the hero can walk to.
-func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}) -> Array:
+## and — when `home` is given — one the hero can walk to, `least` squares' walk away.
+func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0) -> Array:
 	# R10 — search the whole board in rings, not just this column. A column-only
 	# scan strands a combatant on rock whenever its own column is solid, which
 	# is most of them in a cave.
 	var taken := {}
 	for id in pos:
-		for c in footprint(pos[id], int(body(combatant(str(id))).get("span", 1))):
+		var wide := int(body(combatant(str(id))).get("span", 1))
+		# A side comes on in loose order: shoulder to shoulder, an ogre hides a wolf.
+		var loose := int(least > 0)
+		for c in footprint([int(pos[id][0]) - loose, int(pos[id][1]) - loose], wide + loose * 2):
 			taken[Vector2i(c[0], c[1])] = true
-	for r in range(0, maxi(MAP_COLS, MAP_ROWS)):
+	for r in range(0, maxi(field_size().x, field_size().y)):
 		for dx in range(-r, r + 1):
 			for dy in range(-r, r + 1):
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var cand := [int(cell[0]) + dx, int(cell[1]) + dy]
-				if not can_stand(cand, span) or (not home.is_empty() and not home.has(Vector2i(cand[0], cand[1]))):
+				if not can_stand(cand, span) or (not home.is_empty() and int(home.get(Vector2i(cand[0], cand[1]), -1)) < least):
+					continue
+				if least > 0 and distance(cand, pos["pc"]) < 5 + span:   # a long walk round, but only a wall away
 					continue
 				if footprint(cand, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
 					continue
@@ -1025,6 +1037,8 @@ func pc_down() -> Dictionary:
 
 
 # ── The battle grid (bmap kind): positions matter — 5 ft per cell ───────────
+## Every fight has its own size, kept beside its squares. This is the size of one
+## that never recorded any: a fight saved before fields could differ.
 const MAP_COLS := 24
 const MAP_ROWS := 12
 const FEET_PER_CELL := 5
@@ -1086,6 +1100,9 @@ const ROLES := {
 	"bridge":     {"move": 1, "cover": "none", "los": true,  "tint": Color(0.77, 0.61, 0.44)},
 	"shore_edge": {"move": 1, "cover": "none", "los": true,  "tint": Color(0.83, 0.77, 0.63)},
 	"firepit":    {"move": 0, "cover": "none", "los": true,  "tint": Color(0.77, 0.47, 0.34)},
+	# what a place is cut out of: the rock round a dungeon, the houses round a street
+	"solid":      {"move": 0, "cover": "none", "los": false, "tint": Color(0.20, 0.19, 0.22)},
+	"building":   {"move": 0, "cover": "none", "los": false, "tint": Color(0.30, 0.28, 0.30)},
 }
 
 
@@ -1095,6 +1112,129 @@ func _field(key: String) -> Dictionary:
 	var c = GameState.state.get("combat")
 	var v = c.get(key) if c is Dictionary else null
 	return v if v is Dictionary else {}
+
+
+func field_size() -> Vector2i:
+	var c = GameState.state.get("combat")
+	var v = c.get("size") if c is Dictionary else null
+	return Vector2i(int(v[0]), int(v[1])) if v is Array and v.size() == 2 else Vector2i(MAP_COLS, MAP_ROWS)
+
+
+# ── The field in numbers ────────────────────────────────────────────────────
+## The same squares and borders as `cells` and `edges`, packed so a flood or a line
+## of sight over a 50x35 field does not spell out "12,7" fifty thousand times.
+## Rebuilt when a save changed them; nothing else may keep a copy.
+const DIRS: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1)]
+const NO_WALK := 1
+const NO_SIGHT := 2
+const VAULT := 4
+var _gr := {}
+var _grid_stale := true
+
+
+func _grid() -> Dictionary:
+	var cells := _field("cells")
+	var edg := _field("edges")
+	if not _grid_stale and not _gr.is_empty() and is_same(cells, _gr["cells"]) and is_same(edg, _gr["edges"]):
+		return _gr
+	var size := field_size()
+	var sig := [cells.hash(), edg.hash(), size]
+	_grid_stale = false
+	if not _gr.is_empty() and _gr["sig"] == sig:
+		_gr["cells"] = cells
+		_gr["edges"] = edg
+		return _gr
+	var n := size.x * size.y
+	var g := {"cells": cells, "edges": edg, "sig": sig, "w": size.x, "h": size.y, "steps": {}}
+	for part in ["move", "see", "north", "west"]:
+		var a := PackedByteArray()
+		a.resize(n)
+		if part == "move" or part == "see":
+			a.fill(1)       # an unlaid square is open ground
+		g[part] = a
+	for k in cells:
+		var spec: Dictionary = ROLES.get(str(cells[k]), {})
+		var x := int(str(k).get_slice(",", 0))
+		var y := int(str(k).get_slice(",", 1))
+		if not spec.is_empty() and x < size.x and y < size.y:
+			g["move"][y * size.x + x] = int(spec["move"])
+			g["see"][y * size.x + x] = int(spec["los"])
+	for k in edg:
+		var kind := str(edg[k])
+		var spec: Dictionary = EDGE_KINDS.get(kind, {})
+		var x := int(str(k).get_slice(",", 0))
+		var y := int(str(k).get_slice(",", 1))
+		if x < size.x and y < size.y:
+			g["north" if str(k).ends_with("N") else "west"][y * size.x + x] = (0 if bool(spec.get("move", true)) else NO_WALK) \
+				| (0 if bool(spec.get("sight", true)) else NO_SIGHT) | (VAULT if kind in EDGE_VAULT else 0)
+	_gr = g
+	return g
+
+
+## What it costs a body this wide to step from each square in each of the 8 `DIRS`;
+## 0 = it cannot. Worked out once per field and size.
+func _steps(span: int) -> PackedByteArray:
+	var g := _grid()
+	if g["steps"].has(span):
+		return g["steps"][span]
+	var w: int = g["w"]
+	var h: int = g["h"]
+	var move: PackedByteArray = g["move"]
+	var north: PackedByteArray = g["north"]
+	var west: PackedByteArray = g["west"]
+	var out := PackedByteArray()
+	out.resize(w * h * 8)
+	if span == 1:
+		for y in h:
+			for x in w:
+				var i := y * w + x
+				for d in 8:
+					var tx := x + DIRS[d].x
+					var ty := y + DIRS[d].y
+					if tx < 0 or ty < 0 or tx >= w or ty >= h or move[ty * w + tx] == 0:
+						continue
+					var add := 0
+					if tx == x or ty == y:
+						var border: int = north[maxi(y, ty) * w + x] if tx == x else west[y * w + maxi(x, tx)]
+						if border & NO_WALK:
+							continue
+						add = 1 if border & VAULT else 0
+					elif not _corner(g, x, y, tx, ty, NO_WALK):
+						continue
+					out[i * 8 + d] = (2 if move[ty * w + tx] == 2 else 1) + add
+	else:
+		var one := _steps(1)
+		var fits := PackedByteArray()
+		fits.resize(w * h)
+		for y in h - span + 1:
+			for x in w - span + 1:
+				fits[y * w + x] = int(can_stand([x, y], span))
+		for y in h - span + 1:
+			for x in w - span + 1:
+				for d in 8:
+					var tx := x + DIRS[d].x
+					var ty := y + DIRS[d].y
+					if tx < 0 or ty < 0 or tx >= w or ty >= h or fits[ty * w + tx] == 0:
+						continue
+					var worst := 1
+					for oy in span:
+						for ox in span:
+							var c := one[((y + oy) * w + x + ox) * 8 + d]
+							worst = 0 if c == 0 or worst == 0 else maxi(worst, c)
+					out[(y * w + x) * 8 + d] = worst
+	g["steps"][span] = out
+	return out
+
+
+## A diagonal cuts a corner. 5e forbids it when BOTH ways round that corner are
+## shut — otherwise walls leak at every corner.
+func _corner(g: Dictionary, ax: int, ay: int, bx: int, by: int, what: int) -> bool:
+	var w: int = g["w"]
+	var north: PackedByteArray = g["north"]
+	var west: PackedByteArray = g["west"]
+	var ex := maxi(ax, bx)
+	var ey := maxi(ay, by)
+	return ((west[ay * w + ex] | north[ey * w + bx]) & what) == 0 or ((north[ey * w + ax] | west[by * w + ex]) & what) == 0
 
 
 func role_at(cell: Array) -> String:
@@ -1134,7 +1274,7 @@ func edges() -> Dictionary:
 
 
 ## The edge key shared by two orthogonally adjacent cells, or "" if they are not
-## orthogonal neighbours (diagonals cross no single border — see _corner_open).
+## orthogonal neighbours (diagonals cross no single border — see _corner).
 func edge_key(a: Array, b: Array) -> String:
 	var ax := int(a[0])
 	var ay := int(a[1])
@@ -1177,16 +1317,6 @@ func _edge_allows(a: Array, b: Array, what: String) -> bool:
 	return bool(EDGE_KINDS.get(kind, {}).get(what, true))
 
 
-## A diagonal step cuts a corner. 5e forbids it when BOTH orthogonal borders of
-## that corner are shut — otherwise walls leak diagonally at every corner.
-func _corner_open(a: Array, b: Array, what: String) -> bool:
-	var via1 := [int(b[0]), int(a[1])]
-	var via2 := [int(a[0]), int(b[1])]
-	var p1: bool = _edge_allows(a, via1, what) and _edge_allows(via1, b, what)
-	var p2: bool = _edge_allows(a, via2, what) and _edge_allows(via2, b, what)
-	return p1 or p2
-
-
 ## Cell facts, answered from the laid role. An unlaid cell — a fight saved
 ## before R10 — is open ground: passable, plain, and see-through.
 func _impassable(c: Array) -> bool:
@@ -1204,29 +1334,20 @@ func _sees_through(c: Array) -> bool:
 	return r == "" or bool(ROLES[r]["los"])
 
 
-## Can a body of this span step from `a` to `b`? Destination passable, border
-## passable, and (for diagonals) the corner not pinched between two walls. A wide
-## body asks it of every square it fills, so it does not fit through a door.
+## Can a body of this span step from `a` to `b`, the square beside it? Destination
+## passable, border passable, and (for diagonals) the corner not pinched between two
+## walls. A wide body asks it of every square it fills, so a door can be too small.
 func can_step(a: Array, b: Array, span := 1) -> bool:
-	if span > 1:
-		if not can_stand(b, span):
-			return false
-		for c in footprint(a, span):
-			if not can_step(c, [c[0] + int(b[0]) - int(a[0]), c[1] + int(b[1]) - int(a[1])]):
-				return false
-		return true
-	if int(b[0]) < 0 or int(b[0]) >= MAP_COLS or int(b[1]) < 0 or int(b[1]) >= MAP_ROWS:
-		return false
-	return not _impassable(b) and _open_between(a, b)
+	return step_cost(a, b, span) > 0
 
 
 ## Movement cost of one step: difficult ground doubles, a vaulted border adds.
 func step_cost(a: Array, b: Array, span := 1) -> int:
-	var worst := 1
-	for c in footprint(a, span):
-		var n := [c[0] + int(b[0]) - int(a[0]), c[1] + int(b[1]) - int(a[1])]
-		worst = maxi(worst, (2 if _difficult(n) else 1) + (1 if edge_between(c, n) in EDGE_VAULT else 0))
-	return worst
+	var size := field_size()
+	var d := DIRS.find(Vector2i(int(b[0]) - int(a[0]), int(b[1]) - int(a[1])))
+	if d < 0 or int(a[0]) < 0 or int(a[1]) < 0 or int(a[0]) >= size.x or int(a[1]) >= size.y:
+		return 0
+	return _steps(span)[(int(a[1]) * size.x + int(a[0])) * 8 + d]
 
 
 ## Line of sight. Walks the segment between cell centres and stops at the first
@@ -1238,23 +1359,49 @@ func has_los(a: Array, b: Array) -> bool:
 
 
 func _los_pt(pa: Vector2, pb: Vector2, ca: Array, cb: Array) -> bool:
-	var steps := int(maxf(8.0, pa.distance_to(pb) * 12.0))
-	var prev := [int(floor(pa.x)), int(floor(pa.y))]
-	for i in range(1, steps + 1):
-		var p := pa.lerp(pb, float(i) / float(steps))
-		var cur := [int(floor(p.x)), int(floor(p.y))]
-		if cur == prev:
-			continue
-		var diagonal: bool = cur[0] != prev[0] and cur[1] != prev[1]
-		if diagonal:
-			if not _corner_open(prev, cur, "sight"):
+	var g := _grid()
+	var w: int = g["w"]
+	var h: int = g["h"]
+	var see: PackedByteArray = g["see"]
+	var x := floori(pa.x)
+	var y := floori(pa.y)
+	var tx := floori(pb.x)
+	var ty := floori(pb.y)
+	var to := pb - pa
+	var long := maxf(to.length(), 0.001)
+	var sx := signi(tx - x)
+	var sy := signi(ty - y)
+	# How far along the line the next border lies, across and down.
+	var nx := ((x + maxi(sx, 0)) - pa.x) / to.x if sx != 0 else INF
+	var ny := ((y + maxi(sy, 0)) - pa.y) / to.y if sy != 0 else INF
+	var ax: int = ca[0]
+	var ay: int = ca[1]
+	var bx: int = cb[0]
+	var by: int = cb[1]
+	while x != tx or y != ty:
+		var px := x
+		var py := y
+		if sx != 0 and sy != 0 and absf(nx - ny) * long < 0.05:      # through the corner itself
+			x += sx
+			y += sy
+			nx += absf(1.0 / to.x)
+			ny += absf(1.0 / to.y)
+		elif nx < ny:
+			x += sx
+			nx += absf(1.0 / to.x)
+		else:
+			y += sy
+			ny += absf(1.0 / to.y)
+		if x < 0 or y < 0 or x >= w or y >= h:
+			return false
+		if x != px and y != py:
+			if not _corner(g, px, py, x, y, NO_SIGHT):
 				return false
-		elif not _edge_allows(prev, cur, "sight"):
+		elif ((g["north"][maxi(y, py) * w + x] if x == px else g["west"][y * w + maxi(x, px)]) & NO_SIGHT) != 0:
 			return false
 		# A pillar or dense thicket fills its square and the sight line with it.
-		if cur != ca and cur != cb and not _sees_through(cur):
+		if see[y * w + x] == 0 and (x != ax or y != ay) and (x != bx or y != by):
 			return false
-		prev = cur
 	return true
 
 
@@ -1340,26 +1487,32 @@ func touches(from: Array, to: Array, reach: int) -> bool:
 
 func _open_between(a: Array, b: Array) -> bool:
 	if int(a[0]) != int(b[0]) and int(a[1]) != int(b[1]):
-		return _corner_open(a, b, "move")
+		return _corner(_grid(), int(a[0]), int(a[1]), int(b[0]), int(b[1]), NO_WALK)
 	return _edge_allows(a, b, "move")
 
 
 func can_stand(at: Array, span: int) -> bool:
-	for c in footprint(at, span):
-		if c[0] < 0 or c[0] >= MAP_COLS or c[1] < 0 or c[1] >= MAP_ROWS or _impassable(c):
-			return false
-		if (c[0] > int(at[0]) and not _edge_allows(c, [c[0] - 1, c[1]], "move")) \
-				or (c[1] > int(at[1]) and not _edge_allows(c, [c[0], c[1] - 1], "move")):
-			return false
+	var g := _grid()
+	var w: int = g["w"]
+	var x := int(at[0])
+	var y := int(at[1])
+	if x < 0 or y < 0 or x + span > w or y + span > int(g["h"]):
+		return false
+	for oy in span:
+		for ox in span:
+			var i := (y + oy) * w + x + ox
+			if g["move"][i] == 0 or (ox > 0 and g["west"][i] & NO_WALK) or (oy > 0 and g["north"][i] & NO_WALK):
+				return false
 	return true
 
 
 # ── R10: laying the battlefield from a stencil ──────────────────────────────
-## A fight is built, not sampled. Each stencil is an archetype — a hall, a cave
-## mouth, a shore — that places ground, obstacles and BORDERS. The world only
-## decides which tiles dress it, so a cave in Fimbulreach and a cave in
-## Brasshaven share a shape and share nothing else. See docs/Terrain.md.
-const STENCILS := ["hall", "cave", "shore", "ridge", "street", "clearing"]
+## A fight is built, not sampled. Each stencil is a kind of place, and
+## `field_layout.gd` grows a new one every time: its size, its rooms, its lanes. The
+## world only decides what it is dressed in, so a cave in Fimbulreach and a cave in
+## Brasshaven follow the same rules and share nothing else. See docs/Terrain.md.
+const Layout := preload("res://scenes/combat/field_layout.gd")
+const STENCILS := ["hall", "dungeon", "cave", "shore", "ridge", "street", "clearing"]
 
 ## Which ground a world lays under each stencil. Falls back to the first entry.
 const WORLD_GROUND := {
@@ -1397,161 +1550,51 @@ func kin(world: String) -> String:
 	return str(of) if of != null else "embervale"
 
 
-## Pick the stencil that matches where the fiction says we are.
-func stencil_for(place: String) -> String:
-	var p := place.to_lower()
-	for pair in [["hall", "hall|inn|tavern|keep|house|room|chamber|longhouse|mead"],
-			["cave", "cave|barrow|tomb|crypt|mine|tunnel|cellar|vault|deep"],
-			["shore", "shore|fjord|coast|beach|dock|harbou?r|river|lake|marsh"],
-			["ridge", "ridge|mountain|hill|cliff|pass|peak|crag|moor"],
-			["street", "street|market|square|town|city|quarter|road|bridge"]]:
-		if RegEx.create_from_string("(?i)" + str(pair[1])).search(p) != null:
-			return str(pair[0])
-	return "clearing"
+## Pick the stencil that matches where the fiction says we are: the room, if the
+## party is in one, then the place, then what sort of place the world says it is.
+## Names that say nothing get the usual ground of that kind of world.
+const PLACE_WORDS := [
+	["dungeon", "dungeon|crypt|tomb|barrow|catacomb|vault|cellar|sewer|ruin|temple|prison|bunker|station|ship\\b|deck|lab\\b|laborator|facility|reactor|corridor|undercroft"],
+	["cave", "cave|cavern|mine\\b|mines|tunnel|grotto|lair|\\bden\\b|deep"],
+	["hall", "hall|\\binn\\b|tavern|keep|house|\\broom|chamber|lodge|mead\\b|castle|manor|mansion|office|school|library|hospital|shop|\\bbar\\b|club|home"],
+	["shore", "shore|fjord|coast|beach|dock|harbou?r|river|\\blake|marsh|quay|pier\\b|island|cove\\b"],
+	["ridge", "ridge|mountain|\\bhill|cliff|\\bpass\\b|peak|crag|moor\\b|canyon|crater"],
+	["street", "street|market|square|town|city|quarter|\\broad\\b|bridge|alley|district|plaza|block|settlement|village"],
+	["clearing", "wood|forest|grove|glade|clearing|field|meadow|wild|park\\b|garden|jungle"]]
+
+func stencil_for(place: String, kind := "", room := "") -> String:
+	for said in [room, place, kind]:
+		for pair in PLACE_WORDS:
+			if RegEx.create_from_string(str(pair[1])).search(said.to_lower()) != null:
+				return str(pair[0])
+	return str({"cyber": "street", "everyday": "street", "steam": "street", "space": "dungeon", "pirate": "shore"} \
+		.get(WorldSkin.family_for_id(GameState.world_id()), "clearing"))
 
 
-func _set_cell(t: Dictionary, x: int, y: int, role: String) -> void:
-	if x >= 0 and x < MAP_COLS and y >= 0 and y < MAP_ROWS:
-		t["%d,%d" % [x, y]] = role
-
-
-## Drop `n` of something on open squares inside an area, never on top of anything.
-## A wreck (a cart, a car, a boat) fills two squares side by side.
-func _scatter(cells: Dictionary, rng: RandomNumberGenerator, role: String, n: int, area: Rect2i, on: String) -> void:
-	for i in n * 6:
-		if n <= 0:
-			return
-		var x := rng.randi_range(area.position.x, area.end.x - 1)
-		var y := rng.randi_range(area.position.y, area.end.y - 1)
-		var spots := ["%d,%d" % [x, y]] + (["%d,%d" % [x + 1, y]] if role == "wreck" else [])
-		if spots.all(func(k): return str(cells.get(k, "")) == on):
-			for k in spots:
-				cells[k] = role
-			n -= 1
-
-
-## Lay a battlefield: fills every cell with a role and hangs walls on borders.
-## Deterministic per (stencil, world, seed) so a reload rebuilds the same field.
-##
-## Each one has something to stand behind between the two sides, open flanks, and a
-## way through wide enough for a large body (halls and caves apart: a door is
-## supposed to stop an ogre).
+## Lay a battlefield: its size, a role for every square, walls on the borders, and
+## where the two sides start. Deterministic per (stencil, world, seed, crowd).
 func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%s|%d" % [stencil, world, seed_val])
-	var g := _ground_for(world)
-	var open := str(g["open"])
-	var cells := {}
-	var edg := {}
-	for x in MAP_COLS:
-		for y in MAP_ROWS:
-			cells["%d,%d" % [x, y]] = open
-	match stencil:
-		"hall":
-			# A long room: four walls, a door on each long side, two rows of
-			# pillars, a counter to duck behind, furniture knocked over.
-			var floor_role := str(g["floor"])
-			for x in range(2, 22):
-				for y in range(1, 11):
-					cells["%d,%d" % [x, y]] = floor_role
-				edg["%d,1,N" % x] = "wall"
-				edg["%d,11,N" % x] = "wall"
-			for y in range(1, 11):
-				edg["2,%d,W" % y] = "wall"
-				edg["22,%d,W" % y] = "wall"
-			edg["8,1,N"] = "door_shut"
-			edg["15,11,N"] = "door_open"
-			edg["2,6,W"] = "window"
-			edg["22,5,W"] = "window"
-			for x in [5, 10, 14, 19]:
-				_set_cell(cells, x, 3, "pillar")
-				_set_cell(cells, x, 8, "pillar")
-			_set_cell(cells, 12, 5, "firepit")
-			for x in range(7, 10):
-				edg["%d,10,N" % x] = "low_wall"
-			_scatter(cells, rng, "table", 7, Rect2i(8, 2, 8, 8), floor_role)
-			_scatter(cells, rng, "table", 3, Rect2i(3, 2, 18, 8), floor_role)
-			_scatter(cells, rng, "crates", 3, Rect2i(10, 1, 11, 1), floor_role)   # stores along the back wall
-			_scatter(cells, rng, "crates", 4, Rect2i(8, 3, 8, 6), floor_role)
-		"cave":
-			# Rock everywhere, then CARVE — two chambers, a wide passage between
-			# them, and a crawl along the top that only a small body can use.
-			for k in cells:
-				cells[k] = "outcrop"
-			for r in [Rect2i(2, 2, 8, 9), Rect2i(14, 2, 8, 9), Rect2i(9, 5, 6, 3), Rect2i(9, 2, 6, 1), Rect2i(0, 5, 3, 2)]:
-				for x in range(r.position.x, r.end.x):
-					for y in range(r.position.y, r.end.y):
-						_set_cell(cells, x, y, "stone_floor")
-			for spur in [[5, 4], [5, 8], [18, 3], [17, 8]]:
-				_set_cell(cells, spur[0], spur[1], "boulder")
-			_scatter(cells, rng, "rubble", 9, Rect2i(3, 2, 18, 9), "stone_floor")
-			_scatter(cells, rng, str(g["rough"]), 5, Rect2i(14, 6, 8, 5), "stone_floor")
-		"shore":
-			var waterline := rng.randi_range(8, 9)
-			for x in MAP_COLS:
-				var wobble: int = waterline - int(rng.randf() < 0.35)
-				for y in range(wobble, MAP_ROWS):
-					cells["%d,%d" % [x, y]] = "shore_edge" if y == wobble else ("shallows" if y <= wobble + 1 else "deep_water")
-			for x in range(10, 14):    # a jetty out over the water
-				for y in range(waterline + 1, MAP_ROWS):
-					_set_cell(cells, x, y, "bridge")
-			_scatter(cells, rng, "boulder", 6, Rect2i(3, 1, 18, 6), open)
-			_scatter(cells, rng, "wreck", 2, Rect2i(8, 2, 7, 5), open)
-			_scatter(cells, rng, "crates", 4, Rect2i(7, 2, 10, 6), open)
-			_scatter(cells, rng, "rubble", 7, Rect2i(5, 1, 14, 7), open)
-		"ridge":
-			for x in MAP_COLS:
-				for y in 3:
-					if y < 1 or (y < 2 and rng.randf() < 0.5):
-						cells["%d,%d" % [x, y]] = "outcrop"
-				if x > 2 and x < MAP_COLS - 3 and rng.randf() < 0.75:
-					edg["%d,6,N" % x] = "cliff"   # a lip to crouch at, and to climb
-			_scatter(cells, rng, "boulder", 7, Rect2i(4, 2, 16, 9), open)
-			_scatter(cells, rng, "rubble", 6, Rect2i(6, 2, 12, 9), open)
-			_scatter(cells, rng, "scree", 22, Rect2i(0, 2, MAP_COLS, 10), open)
-		"street":
-			# Buildings along the top, a paved street, and yards behind low fences.
-			for x in MAP_COLS:
-				for y in range(2, 9):
-					cells["%d,%d" % [x, y]] = "cobble"
-			for bx in [1, 9, 17]:
-				for x in range(bx, bx + 6):
-					for y in [0, 1]:
-						cells["%d,%d" % [x, y]] = str(g["floor"])
-					edg["%d,2,N" % x] = "wall"
-				for y in [0, 1]:
-					edg["%d,%d,W" % [bx, y]] = "wall"
-					edg["%d,%d,W" % [bx + 6, y]] = "wall"
-			edg["11,2,N"] = "door_open"
-			for x in range(3, 21):
-				if x % 6 != 0:
-					edg["%d,10,N" % x] = "fence"
-			_scatter(cells, rng, "wreck", 3, Rect2i(8, 4, 8, 4), "cobble")
-			_scatter(cells, rng, "crates", 8, Rect2i(5, 3, 14, 6), "cobble")
-			_scatter(cells, rng, "table", 4, Rect2i(8, 3, 8, 6), "cobble")
-			_scatter(cells, rng, "rubble", 3, Rect2i(5, 3, 14, 6), "cobble")
-		_:
-			# clearing — open ground, a treeline, trunks and scrub between
-			for x in MAP_COLS:
-				if rng.randf() < 0.7:
-					cells["%d,0" % x] = "thicket"
-				if rng.randf() < 0.5:
-					cells["%d,%d" % [x, MAP_ROWS - 1]] = "thicket"
-			for i in 4:                        # scrub grows in patches, not in dots
-				var px := rng.randi_range(4, 18)
-				var py := rng.randi_range(1, 9)
-				for d in [[0, 0], [1, 0], [0, 1], [1, 1], [2, 0]]:
-					if rng.randf() < 0.8:
-						_set_cell(cells, px + d[0], py + d[1], str(g["rough"]))
-			_scatter(cells, rng, "boulder", 5, Rect2i(5, 2, 14, 8), open)
-			_scatter(cells, rng, "thicket", 5, Rect2i(5, 2, 14, 8), open)
-			_scatter(cells, rng, "rubble", 3, Rect2i(8, 2, 8, 8), open)
-			_scatter(cells, rng, "debris", 4, Rect2i(7, 2, 10, 8), open)
 	var c := data()
-	c["cells"] = cells
-	c["edges"] = edg
+	# More and bigger bodies need more ground.
+	var bulk := 0
+	var widest := 1
+	for m in c.get("combatants", []):
+		var span := int(body(m).get("span", 1))
+		bulk += span * span
+		widest = maxi(widest, span)
+	var f := Layout.lay(stencil, _ground_for(world), rng, clampf((bulk - 2) / 14.0, 0.0, 1.0))
+	for k in ["size", "cells", "edges"]:
+		c[k] = f[k]
 	c["stencil"] = stencil
 	c.erase("terrain")   # the laid field replaces anything the old sampler left
+	# Quietly until the starts are known: `changed` draws the board, drawing seats
+	# whoever lacks a square, and they would all sit down before there is a place to.
+	c.erase("start")
+	_grid_stale = true
+	GameState.state["combat"] = c
+	c["start"] = _starts(rng, widest, stencil)
 	save(c)
 	# Nobody starts inside a rock: shove any seated combatant to open ground.
 	var pos := positions()
@@ -1567,16 +1610,52 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 		save_positions(pos)
 
 
-## Is the board this fight is on the size boards are now? A fight saved before the
-## field grew carries a smaller one, and has to be laid and seated again.
+## Where the fight begins: your square, and one or two for them, a walk of 8 to 13
+## squares away by a road the biggest of them fits down. Two, so a crowd comes from
+## more than one side when the place has more than one way in.
+const NEAR := 8
+const FAR := 13
+
+func _starts(rng: RandomNumberGenerator, widest: int, stencil: String) -> Dictionary:
+	var size := field_size()
+	var best := {}
+	var best_score := -1.0
+	for i in 40:
+		var at := [rng.randi_range(1, size.x - 1 - widest), rng.randi_range(1, size.y - 1 - widest)]
+		if not can_stand(at, widest):
+			continue
+		var ways: Dictionary = _walk_from(at, FAR, widest)["cost"]
+		var ring: Array = ways.keys().filter(func(k): return int(ways[k]) >= NEAR and distance(at, [k.x, k.y]) >= 6)
+		if ring.is_empty():
+			continue
+		var one: Vector2i = ring[rng.randi() % ring.size()]
+		var two: Vector2i = one      # the way in furthest from the first
+		for k in ring:
+			if (k - one).length_squared() > (two - one).length_squared():
+				two = k
+		# Room to fight in, a second way in, and something to look at: not a corner.
+		var inside: bool = stencil == "hall" and role_at(at) == str(_ground_for(GameState.world_id())["floor"])
+		var score := (200.0 if inside else 0.0) + minf(ring.size(), 70.0) + (two - one).length() * 3.0 + (25.0 if has_los(at, [one.x, one.y]) else 0.0)
+		if score > best_score:
+			best_score = score
+			best = {"ally": at, "enemy": [[one.x, one.y], [two.x, two.y]]}
+		if i > 20 and best_score > (200.0 if stencil == "hall" else 0.0):
+			break
+	if best.is_empty() and widest > 1:
+		return _starts(rng, widest - 1, stencil)      # nowhere this big fits: it waits at the door
+	return best
+
+
+## Is this fight's field whole? One saved before fields were laid has none, and one
+## from before they grew has too few squares; both are laid and seated again.
 func field_fits() -> bool:
-	return _field("cells").size() == MAP_COLS * MAP_ROWS
+	return _field("cells").size() == field_size().x * field_size().y
 
 
-func set_the_field(place: String) -> void:
+func set_the_field(place: String, kind := "", room := "") -> void:
 	if not field_fits():
 		save_positions_quietly({})
-		lay_battlefield(stencil_for(place), GameState.world_id(), randi() % 100000)
+		lay_battlefield(stencil_for(place, kind, room), GameState.world_id(), randi() % 100000)
 	ensure_positions()
 
 
@@ -1589,22 +1668,21 @@ func save_positions(pos: Dictionary) -> void:
 	changed.emit()
 
 
-## Seat everyone who lacks a square. The two sides open 40 ft apart: nobody is
-## struck before they have moved, and nobody spends three turns walking. Shooters
-## start behind their own line. Every foe is seated where the hero can walk to it.
+## Seat everyone who lacks a square. The two sides open 40 to 65 ft of walking
+## apart: nobody is struck before they have moved, and nobody spends three turns
+## walking. Shooters start behind their own line, and every other foe comes from the
+## second way in. Every foe is seated where the hero can walk to it.
 ## Saves ONLY when seating changed — save emits `changed`, and an
 ## unconditional save here recursed through every render. (RCA'd live.)
-const FRONT := {"ally": 7, "enemy": 15}
-const BACK := {"ally": 4, "enemy": 19}
-const SEAT_ROWS := [5, 7, 3, 9, 6, 4, 8, 2]
-
-
 func ensure_positions() -> Dictionary:
 	var pos := positions()
 	var c := data()
 	var dirty := false
 	var row := {"ally": 0, "enemy": 0}
 	var home := {}
+	var start: Dictionary = c.get("start", {})
+	if start.is_empty():      # an old field: the seats it was laid for
+		start = {"ally": [7, 5], "enemy": [[15, 5], [15, 7]]}
 	# The hero first: everyone else is seated within reach of them.
 	var roster: Array = c.get("combatants", []).filter(func(m): return str(m.get("id", "")) == "pc") \
 		+ order(c).filter(func(m): return str(m.get("id", "")) != "pc")
@@ -1617,8 +1695,12 @@ func ensure_positions() -> Dictionary:
 			home = _flood(pos["pc"], 999, "pc")["cost"]
 		var side := str(m.get("side", "enemy"))
 		var b := body(m)
-		var col := int(BACK[side]) if int(b["range"]) > 0 and id != "pc" else int(FRONT[side])
-		pos[id] = _free_seat([col, SEAT_ROWS[int(row[side]) % SEAT_ROWS.size()]], pos, int(b["span"]), home)
+		var from: Array = start["ally"]
+		if side == "enemy" and pos.has("pc"):
+			from = start["enemy"][int(row[side]) % start["enemy"].size()]
+			pos[id] = _free_seat(from, pos, int(b["span"]), home, NEAR + (4 if int(b["range"]) > 0 else 0))
+		else:
+			pos[id] = _free_seat(from, pos, int(b["span"]), home)
 		row[side] = int(row[side]) + 1
 		dirty = true
 	# Sweep the seats of the fallen-and-removed.
@@ -1692,33 +1774,45 @@ func _taken(except := "") -> Dictionary:
 ## Obeys borders, difficult ground, bodies and its own size. → {cost, prev}, both
 ## keyed by Vector2i. Every question about movement is answered here.
 func _flood(from: Array, budget: int, id: String) -> Dictionary:
-	var span := int(body(combatant(id)).get("span", 1))
-	var taken := _taken(id)
+	return _walk_from(from, budget, int(body(combatant(id)).get("span", 1)), _taken(id))
+
+
+func _walk_from(from: Array, budget: int, span: int, taken := {}) -> Dictionary:
+	var g := _grid()
+	var w: int = g["w"]
+	var steps := _steps(span)
+	var spent := PackedInt32Array()
+	spent.resize(w * int(g["h"]))
+	spent.fill(budget + 1)
+	for t in taken:       # every square this body cannot have its corner on
+		for ox in span:
+			for oy in span:
+				if t.x - ox >= 0 and t.y - oy >= 0 and t.x < w and t.y < int(g["h"]):
+					spent[(t.y - oy) * w + t.x - ox] = -1
 	var start := Vector2i(int(from[0]), int(from[1]))
 	var cost := {start: 0}
 	var prev := {}
-	var queue: Array = [start]
+	if start.x < 0 or start.y < 0 or start.x >= w or start.y >= int(g["h"]):
+		return {"cost": cost, "prev": prev}
+	spent[start.y * w + start.x] = 0
+	var queue: Array[Vector2i] = [start]
 	var head := 0
 	while head < queue.size():
-		var cur: Vector2i = queue[head]
+		var cur := queue[head]
 		head += 1
-		for dx in [-1, 0, 1]:
-			for dy in [-1, 0, 1]:
-				if dx == 0 and dy == 0:
-					continue
-				var nxt := cur + Vector2i(dx, dy)
-				var a := [cur.x, cur.y]
-				var b := [nxt.x, nxt.y]
-				if not can_step(a, b, span):
-					continue
-				var spent: int = int(cost[cur]) + step_cost(a, b, span)
-				if spent > budget or (cost.has(nxt) and int(cost[nxt]) <= spent):
-					continue
-				if footprint(b, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
-					continue
-				cost[nxt] = spent
-				prev[nxt] = cur
-				queue.append(nxt)
+		var i := cur.y * w + cur.x
+		for d in 8:
+			var step := steps[i * 8 + d]
+			if step == 0:
+				continue
+			var nxt := cur + DIRS[d]
+			var j := nxt.y * w + nxt.x
+			if spent[i] + step >= spent[j]:
+				continue
+			spent[j] = spent[i] + step
+			cost[nxt] = spent[j]
+			prev[nxt] = cur
+			queue.append(nxt)
 	return {"cost": cost, "prev": prev}
 
 

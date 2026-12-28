@@ -29,7 +29,7 @@ BT-1 to BT-8 are the battle overhaul in order; the rules so far are in
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| BT-1 | **A fight where position matters.** Rough and playable: bigger field, creature sizes and speeds, cover, sight, range, free strikes, Dash / Break away / Guard, odds shown before the click. Seen on screen in three worlds. If kept: tune the numbers, show each foe's reach on hover, and keep the preview card off other foes | feature | L |
+| BT-1 | **A fight where position matters.** Rough and playable: a new field every fight with its own size and shape (buildings with hallways, dungeons, winding caves, streets with alleys), a camera that moves over it, real objects to hide behind, creature sizes and speeds, cover, sight, range, free strikes, Dash / Break away / Guard, odds shown before the click. Seen on screen in eight kinds of world. If kept: tune the numbers, show each foe's reach on hover, and keep the preview card off other foes | feature | L |
 | BT-2 | **Spells with a shape.** Fireball and Lightning Bolt hit one target today. Show the blast, cone or line on the board before casting, and hit everyone in it, friends too | feature | M |
 | BT-3 | **Healing and control in a fight.** Cure Wounds, Bless, Misty Step, Sleep and Hold Person cannot be cast in combat. Needs BT-5's conditions for the control half | feature | M |
 | BT-4 | **Mana and stamina.** One mana pool replaces the spell slot table; one stamina pool, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Same two pools everywhere, named per world family (cyber: charge) | feature | L |

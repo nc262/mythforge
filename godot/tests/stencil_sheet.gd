@@ -9,7 +9,7 @@ const OUT := "user://stencils"
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	var grid := preload("res://scenes/combat/battle_grid.gd").new()
-	grid.custom_minimum_size = Vector2(Combat.MAP_COLS * 64, Combat.MAP_ROWS * 64)
+	grid.custom_minimum_size = Vector2(1536, 900)
 	grid.size = grid.custom_minimum_size
 	add_child(grid)
 	# A fight must be live or the grid draws nothing.
@@ -37,7 +37,8 @@ func _ready() -> void:
 		c.erase("cells")
 		Combat.save(c)
 		Combat.lay_battlefield(stencil, world, 1)
-		grid.queue_redraw()
+		grid._framed()
+		grid._zoom_to(1.0)      # the whole field
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -47,13 +48,13 @@ func _ready() -> void:
 		# the hero have anywhere to go?
 		var blocked := 0
 		var rough := 0
-		for x in Combat.MAP_COLS:
-			for y in Combat.MAP_ROWS:
+		for x in Combat.field_size().x:
+			for y in Combat.field_size().y:
 				if Combat._impassable([x, y]):
 					blocked += 1
 				elif Combat._difficult([x, y]):
 					rough += 1
-		var total: int = Combat.MAP_COLS * Combat.MAP_ROWS
+		var total: int = Combat.field_size().x * Combat.field_size().y
 		var reach: int = Combat.reachable(Combat.cell_of("pc"), 6).size()
 		print("%-9s blocked %2d%%  difficult %2d%%  edges %3d  reachable-in-6 %d" % [
 			stencil, blocked * 100 / total, rough * 100 / total, Combat.edges().size(), reach])

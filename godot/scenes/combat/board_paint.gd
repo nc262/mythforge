@@ -25,7 +25,7 @@ extends RefCounted
 ##
 ## CPU work, once, at lay time — a fight lasts minutes and the field never moves.
 
-const CELL_PX := 96                       # composite resolution per grid square
+const CELL_PX := 64                       # composite resolution per grid square
 const KEY_TOLERANCE := 0.13               # how close to the corner colour reads as background
 
 ## What feathers over what. Higher rank is drawn later, so it laps onto its

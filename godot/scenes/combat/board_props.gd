@@ -586,34 +586,101 @@ func wall(kind: String, x: float, y: float, along: bool, h: float, metal: bool) 
 	at = Transform3D.IDENTITY
 
 
-## A building nobody can enter: it stands at the top of the field with its front
-## to the street. `x`..`x + wide` squares, front wall at `y`.
-func building(x: float, y: float, wide: int, metal: bool) -> void:
-	rng.seed = hash("b%.0f" % x)
-	var h := rng.randf_range(2.3, 2.9)
-	at = Transform3D(Basis(), Vector3(x + wide * 0.5, 0, y - 3.0))
-	var w: Color = _shade(look["wall"], 0.16)
-	box(Vector3.ZERO, Vector3(wide, h, 6.0), w)
-	box(Vector3(0, 0, 0.04), Vector3(wide + 0.04, 0.18, 6.0), look["stone"])
-	if not metal:
-		for i in wide + 1:
-			box(Vector3(-wide * 0.5 + i, 0, 3.0), Vector3(0.12, h, 0.08), look["trim"])
-		box(Vector3(0, 1.28, 3.0), Vector3(wide, 0.12, 0.1), look["trim"])
-	box(Vector3(0, h, 0), Vector3(wide + 0.3, 0.16, 6.4), look["cloth"].darkened(0.3) if not metal else look["trim"])
-	var door := rng.randi_range(1, wide - 2)
-	for i in wide:
+## Rock, or bulkhead, that rooms are cut out of: a low dark mass with a lit face.
+## Low, because whoever stands behind it must still be seen.
+const TORCH := 6      # squares of wall to a torch
+
+func mass(x: float, y: float, wide: int, face: bool, metal: bool) -> void:
+	at = Transform3D(Basis(), Vector3(x + wide * 0.5, 0, y + 0.5))
+	rng.seed = hash("m%.0f%.0f" % [x, y])
+	box(Vector3.ZERO, Vector3(wide, 0.6, 1.0), Color("17151c") if not metal else Color("12161e"))
+	if face:
+		for i in wide:
+			var cx := -wide * 0.5 + i + 0.5
+			if metal:
+				box(Vector3(cx, 0, 0.5), Vector3(0.96, 0.58, 0.06), look["wall"])
+				box(Vector3(cx, 0.46, 0.54), Vector3(0.7, 0.04, 0.03), look["glow"].darkened(0.2), 0.0, i % 2 == 0)
+			else:
+				for row in 3:
+					var off := 0.25 if row % 2 else 0.0
+					for half in 2:
+						box(Vector3(cx - 0.25 + half * 0.5 - off * 0.5, row * 0.19, 0.5), Vector3(0.47, 0.18, rng.randf_range(0.06, 0.12)), _shade(look["stone"].darkened(0.12), 0.1))
+				if (int(x) + i + int(y) * 2) % TORCH == 0:
+					box(Vector3(cx, 0.24, 0.6), Vector3(0.07, 0.26, 0.07), look["wood"])
+					_flame(Vector3(cx, 0.48, 0.62), 0.6)
+					lights.append([at.origin + Vector3(cx, 0.8, 1.1), look["glow"], 4.2])
+	at = Transform3D.IDENTITY
+
+
+## A house, or part of a block of them, filling squares nobody can enter. The far
+## eave is low and the roof climbs toward us, so the street behind it stays in view.
+func house(r: Rect2i, metal: bool, flat: bool) -> void:
+	rng.seed = hash("h%s" % r)
+	var wide := float(r.size.x)
+	var deep := float(r.size.y)
+	at = Transform3D(Basis(), Vector3(r.position.x + wide * 0.5, 0, r.position.y))
+	var w: Color = _shade(look["wall"], 0.2)
+	var front := 0.8
+	if flat:
+		var deck := w.darkened(0.15) if metal else _shade((look["stone"] as Color).darkened(0.35), 0.12)
+		front = rng.randf_range(0.7, 0.95)
+		box(Vector3(0, 0, deep * 0.5), Vector3(wide - 0.04, front - 0.02, deep), w.darkened(0.15))
+		box(Vector3(0, front - 0.04, deep * 0.5), Vector3(wide - 0.06, 0.04, deep - 0.02), deck)
+		var rim: Color = look["trim"]
+		for z in [0.08, deep - 0.08]:
+			box(Vector3(0, front, z), Vector3(wide, 0.1, 0.14), rim)
+		for sx in [-0.5, 0.5]:
+			box(Vector3(sx * (wide - 0.14), front, deep * 0.5), Vector3(0.14, 0.1, deep), rim)
+		for i in int(wide * deep / 7.0):
+			var p := Vector3(rng.randf_range(-0.36, 0.36) * wide, front, rng.randf_range(0.25, 0.8) * deep)
+			if rng.randf() < 0.6:
+				box(p, Vector3(0.55, 0.24, 0.45), look["metal"].darkened(0.1))
+				cyl(p + Vector3(0, 0.24, 0), 0.16, 0.16, 0.04, look["trim"])
+			else:
+				cyl(p, 0.05, 0.05, 0.55, look["metal"])
+	else:
+		var top := minf(0.5 + deep * 0.3, 1.7)
+		var ridge := deep * 0.6
+		front = clampf(top - 0.3, 0.45, 1.05)
+		var x := wide * 0.5 - 0.02
+		# Clay, slate or thatch: a street of one roof is a barracks.
+		var tile := _shade([(look["cloth"] as Color).darkened(0.35).lerp(look["wood"], 0.45), (look["stone"] as Color).darkened(0.42), \
+			(look["wood"] as Color).lerp(Color("b59a5e"), 0.45).darkened(0.12), (look["wood"] as Color).darkened(0.3)][rng.randi() % 4], 0.1)
+		box(Vector3(0, 0, deep - 0.1), Vector3(wide - 0.06, front, 0.14), w)
+		# The roof, in courses, so it reads as tiles and not as a tent.
+		for side in 2:
+			var z0 := -0.05 if side == 0 else deep + 0.12
+			var h0 := 0.42 if side == 0 else front - 0.02
+			var rows := maxi(2, roundi(absf(ridge - z0) / 0.4))
+			for i in rows:
+				var a := Vector2(lerpf(z0, ridge, float(i) / rows), lerpf(h0, top, float(i) / rows))
+				var b := Vector2(lerpf(z0, ridge, float(i + 1) / rows), lerpf(h0, top, float(i + 1) / rows))
+				var col := _shade(tile, 0.09)
+				var under := Vector3(0, 0, ridge)
+				tri(Vector3(-x, a.y + 0.05, a.x), Vector3(x, a.y + 0.05, a.x), Vector3(x, b.y, b.x), col, under)
+				tri(Vector3(-x, a.y + 0.05, a.x), Vector3(x, b.y, b.x), Vector3(-x, b.y, b.x), col, under)
+				tri(Vector3(-x, a.y - 0.03, a.x), Vector3(x, a.y - 0.03, a.x), Vector3(x, a.y + 0.05, a.x), col.darkened(0.45), under)
+				tri(Vector3(-x, a.y - 0.03, a.x), Vector3(x, a.y + 0.05, a.x), Vector3(-x, a.y + 0.05, a.x), col.darkened(0.45), under)
+		box(Vector3(0, top - 0.03, ridge), Vector3(wide, 0.08, 0.16), tile.darkened(0.3))
+		for sx in [-1.0, 1.0]:      # gables
+			for t in [[Vector3(sx * x, 0, 0), Vector3(sx * x, 0.42, 0), Vector3(sx * x, top, ridge)], [Vector3(sx * x, 0, 0), Vector3(sx * x, top, ridge), Vector3(sx * x, 0, deep)],
+					[Vector3(sx * x, 0, deep), Vector3(sx * x, top, ridge), Vector3(sx * x, front, deep)]]:
+				tri(t[0], t[1], t[2], w.darkened(0.2), Vector3(0, 0.2, ridge))
+		if deep > 2.0:
+			box(Vector3(rng.randf_range(-0.3, 0.3) * wide, 0.5, ridge - 0.5), Vector3(0.36, top - 0.1, 0.36), look["stone"])
+	# The street side: windows, some lit, and a door.
+	var z := deep + (0.0 if flat else -0.02)
+	var door := rng.randi() % maxi(1, r.size.x)
+	for i in r.size.x:
 		var cx := -wide * 0.5 + i + 0.5
 		if i == door:
-			box(Vector3(cx, 0, 3.02), Vector3(0.62, 1.1, 0.08), look["wood"])
-			box(Vector3(cx, 1.12, 3.2), Vector3(1.0, 0.06, 0.45), look["cloth"])
-			lights.append([at.origin + Vector3(cx, 1.0, 3.7), look["glow2"], 3.0])
-		elif rng.randf() < 0.75:
-			box(Vector3(cx, 0.42, 3.02), Vector3(0.56, 0.58, 0.05), look["trim"])
-			box(Vector3(cx, 0.47, 3.04), Vector3(0.46, 0.48, 0.05), (look["glow2"] if rng.randf() < 0.6 else look["glow"]).darkened(0.25), 0.0, true)
-		if rng.randf() < 0.7:
-			box(Vector3(cx, 1.6, 3.02), Vector3(0.46, 0.5, 0.05), look["glow2"].darkened(rng.randf_range(0.2, 0.7)), 0.0, true)
-	if metal:
-		box(Vector3(rng.randf_range(-1.0, 1.0), 1.3, 3.1), Vector3(1.7, 0.3, 0.1), look["trim"])
-		box(Vector3(0.0, 1.38, 3.17), Vector3(1.3, 0.14, 0.04), look["glow2"], 0.0, true)
-		lights.append([at.origin + Vector3(0, 1.2, 3.8), look["glow2"], 4.0])
+			box(Vector3(cx, 0, z), Vector3(0.5, minf(0.72, front - 0.05), 0.07), look["wood"] if not metal else look["metal"])
+			if rng.randf() < 0.5:
+				lights.append([at.origin + Vector3(cx, 0.7, deep + 0.5), look["glow2"], 2.6])
+		elif rng.randf() < 0.7 and front > 0.6:
+			box(Vector3(cx, front * 0.36, z), Vector3(0.46, front * 0.42, 0.04), look["trim"])
+			box(Vector3(cx, front * 0.4, z + 0.015), Vector3(0.36, front * 0.34, 0.04), (look["glow2"] if rng.randf() < 0.6 else look["glow"]).darkened(rng.randf_range(0.15, 0.7)), 0.0, true)
+	if metal and wide > 2.0:
+		box(Vector3(0, front - 0.06, deep + 0.03), Vector3(wide * 0.7, 0.05, 0.04), look["glow"], 0.0, true)
+		lights.append([at.origin + Vector3(0, front, deep + 0.6), look["glow"], 3.4])
 	at = Transform3D.IDENTITY

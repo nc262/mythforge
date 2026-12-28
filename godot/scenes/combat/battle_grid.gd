@@ -27,6 +27,17 @@ var _pv := {}                  # what pointing here would do: {path, to, ok, tit
 var _reach := {}               # squares the hero can still walk to, "x,y" -> cost
 var _reach_stale := true
 var _card: Control = null
+# The camera. A field is bigger than the page, so the board shows part of it.
+const ACROSS := 32.0           # squares across the view when a fight opens
+const CLOSEST := 12.0          # ...and at the nearest zoom
+var _px := 0.0                 # pixels a square is wide; 0 = not chosen yet
+var _eye := Vector2.ZERO       # the square in the middle of the view
+var _goal := Vector2.ZERO      # where the camera is gliding to
+var _field_sig := ""           # which field the camera was last set up for
+var _panning := false
+var _zoomed := false           # the player chose the zoom; keep it when the page changes
+var _followed := ""            # whose turn the camera last went to
+var _reach_sig := 0
 var armed := "":               # a spell waiting for its target
 	set(v):
 		armed = v
@@ -84,6 +95,7 @@ func _on_combat_changed() -> void:
 				if id == "pc":
 					_shudder()
 		_hp_seen[id] = hp
+	_follow(c, cur_id)
 	queue_redraw()
 
 
@@ -101,8 +113,74 @@ func _seat(id: String) -> Vector2:
 	return _cell_center(Combat.cell_of(id), int(Combat.body(Combat.combatant(id)).get("span", 1)))
 
 
+# ── The camera ──────────────────────────────────────────────────────────────
+
+## Go to whoever's turn it is; then only when they walk out of the middle of the view.
+func _follow(c: Dictionary, who: String) -> void:
+	if not Combat.positions().has(who) or not _framed():
+		return
+	var turn := "%s|%s" % [Combat._turn_key(c), _field_sig]
+	var span := float(Combat.body(Combat.combatant(who))["span"])
+	var at := Vector2(int(Combat.cell_of(who)[0]), int(Combat.cell_of(who)[1])) + Vector2.ONE * span * 0.5
+	var cs := _cell_size()
+	var off := ((at - _goal) * cs).abs()
+	if turn != _followed or off.x > size.x * 0.3 or off.y > size.y * 0.28:
+		_look_to(at, _followed == "")
+	_followed = turn
+
+
+func _look_to(at: Vector2, at_once := false) -> void:
+	_goal = at
+	if at_once or Ui.reduce_motion or not is_processing():
+		_eye = at
+	queue_redraw()
+
+
+## Set the camera up for this field and this page. False while there is no page yet.
+func _framed() -> bool:
+	if size.x < 8.0 or size.y < 8.0:
+		return false
+	var n := Combat.field_size()
+	var sig := "%s|%s|%d" % [n, size, Combat._field("cells").size()]
+	if sig != _field_sig:
+		if _field_sig.get_slice("|", 0) != str(n):
+			_zoomed = false
+			_followed = ""
+		_field_sig = sig
+		_zoom_to(_px if _zoomed else size.x / ACROSS)
+	return true
+
+
+## The zoom at which the whole field is on the page.
+func _whole() -> float:
+	var n := Combat.field_size()
+	return minf(size.x / n.x, size.y / (n.y * Board3D.TILT + Board3D.HEADROOM))
+
+
+func _zoom_to(px: float) -> void:
+	var was := _px
+	_px = clampf(px, _whole(), maxf(_whole(), size.x / CLOSEST))
+	if was > 0.0:
+		for id in _disp:
+			_disp[id] *= _px / was
+	queue_redraw()
+
+
+## The wheel: closer or further, holding still the square under the cursor.
+func _wheel(by: float, at: Vector2) -> void:
+	var under := (at - _origin()) / _cell_size()
+	_zoomed = true
+	_zoom_to(_px * by)
+	_eye = under - (at - size * 0.5) / _cell_size()
+	_goal = _eye
+	_look()
+
+
 func _process(delta: float) -> void:
 	var moving := false
+	if _eye.distance_to(_goal) > 0.02:
+		_eye = _eye.lerp(_goal, 1.0 - exp(-6.0 * delta))
+		moving = true
 	var pos := Combat.positions()
 	for id in pos:
 		var target := _seat(id)
@@ -162,20 +240,28 @@ func _shudder() -> void:
 ## width, and a Chebyshev grid — where a diagonal step costs what an orthogonal
 ## one costs — drawn in a shape where it visibly does not.
 func _cell_size() -> Vector2:
-	var s := minf(size.x / Combat.MAP_COLS, size.y / (Combat.MAP_ROWS * Board3D.TILT + Board3D.HEADROOM))
+	_framed()
+	var s := _px if _px > 0.0 else 24.0
 	return Vector2(s, s * Board3D.TILT)   # square on the table, seen from an angle
 
 
 func _board_size() -> Vector2:
-	var cs := _cell_size()
-	return Vector2(cs.x * Combat.MAP_COLS, cs.y * Combat.MAP_ROWS)
+	return _cell_size() * Vector2(Combat.field_size())
 
 
-## Square cells rarely fill the control, so the board is centred in it. `_draw`
-## applies this once as a transform; everything inside it works in board space.
+## Where square (0,0) starts on the page. The view stops at the edge of the field; a
+## field smaller than the page sits in the middle. `_draw` applies this once as a
+## transform; everything inside it works in board space.
 func _origin() -> Vector2:
-	var room := size - _board_size()
-	return Vector2(room.x * 0.5, maxf(room.y * 0.5, room.y - _cell_size().x * 0.25)).floor()
+	var cs := _cell_size()
+	var board := _board_size()
+	var o := size * 0.5 - _eye * cs
+	var room := size - board
+	o.x = room.x * 0.5 if room.x >= 0.0 else clampf(o.x, room.x, 0.0)
+	var top := Board3D.HEADROOM * cs.x * 0.8         # tall things on the top row need it
+	var low := room.y - cs.x * 0.25
+	o.y = maxf(room.y * 0.5, low) if low >= 0.0 else clampf(o.y, low, top)
+	return o.floor()
 
 
 func _cell_at(p: Vector2) -> Array:
@@ -191,18 +277,22 @@ func _cell_at(p: Vector2) -> Array:
 			var span := float(Combat.body(m)["span"])
 			if absf(b.x - at.x) < cs.x * 0.42 * span and b.y <= at.y and b.y > at.y - cs.x * 0.66 * span:
 				return Combat.cell_of(str(m["id"])).duplicate()
-	return [clampi(int(b.x / cs.x), 0, Combat.MAP_COLS - 1), clampi(int(b.y / cs.y), 0, Combat.MAP_ROWS - 1)]
+	var n := Combat.field_size()
+	return [clampi(int(b.x / cs.x), 0, n.x - 1), clampi(int(b.y / cs.y), 0, n.y - 1)]
 
 
 ## Pad cursor (controller): the d-pad steers the hover cell; accept clicks it —
 ## the same signals a mouse click emits, so the engine can't tell them apart.
 func pad_move(dx: int, dy: int) -> void:
-	if _hover[0] < 0:
-		@warning_ignore("integer_division")
-		_hover = [Combat.MAP_COLS / 2, Combat.MAP_ROWS / 2]
+	var n := Combat.field_size()
+	if _hover[0] < 0:      # start from yourself, not from the middle of nowhere
+		_hover = Combat.cell_of("pc").duplicate()
 	else:
-		_hover = [clampi(int(_hover[0]) + dx, 0, Combat.MAP_COLS - 1),
-			clampi(int(_hover[1]) + dy, 0, Combat.MAP_ROWS - 1)]
+		_hover = [clampi(int(_hover[0]) + dx, 0, n.x - 1), clampi(int(_hover[1]) + dy, 0, n.y - 1)]
+	var at := Vector2(int(_hover[0]) + 0.5, int(_hover[1]) + 0.5)
+	var off := ((at - _goal) * _cell_size()).abs()
+	if off.x > size.x * 0.34 or off.y > size.y * 0.3:
+		_look_to(_goal.lerp(at, 0.5))
 	_look()
 
 
@@ -309,6 +399,22 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		_panning = event.pressed
+		mouse_default_cursor_shape = Control.CURSOR_DRAG if _panning else Control.CURSOR_ARROW
+		accept_event()
+		return
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			_wheel(1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12, event.position)
+		accept_event()
+		return
+	if event is InputEventMouseMotion and _panning:
+		# From where the view really is, or dragging back from an edge has slack in it.
+		_eye = (size * 0.5 - _origin() - event.relative) / _cell_size()
+		_goal = _eye
+		queue_redraw()
+		return
 	if event is InputEventMouseMotion:
 		var c := _cell_at(event.position)
 		if _drag_pc:
@@ -349,6 +455,7 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary) -> void:
 	var cs := _cell_size()
 	var who: Array = []
 	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), reach.hash()]
+	sig += str(_origin()) + str(cs.x)
 	var pos := Combat.positions()
 	for m in c.get("combatants", []):
 		var id := str(m.get("id", ""))
@@ -366,8 +473,49 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary) -> void:
 	_shown = sig
 	_table.aim(size, _origin(), cs.x, clampf(get_screen_transform().get_scale().x, 1.0, 2.0))
 	_table.build(laid, Combat.edges(), str(c.get("stencil", "")))
-	_table.show_reach(reach)
+	if reach.hash() != _reach_sig or _table.fresh:
+		_reach_sig = reach.hash()
+		_table.fresh = false
+		_table.show_reach(reach)
 	_table.stand(who)
+
+
+## Whoever is off the page gets a marker at its edge, so nobody is simply missing.
+func _point_out(c: Dictionary, pos: Dictionary, cs: Vector2) -> void:
+	var font := get_theme_default_font()
+	var o := _origin()
+	var view := Rect2(-o, size)
+	var tags: Array[Rect2] = []
+	var more := _board_size().x > size.x + 1.0 or _board_size().y > size.y + 1.0
+	for m in c.get("combatants", []):
+		var id := str(m.get("id", ""))
+		if not pos.has(id) or int(m.get("hp", 0)) <= 0:
+			continue
+		var at: Vector2 = _disp.get(id, _seat(id))
+		if view.has_point(at):
+			continue
+		var p := at.clamp(view.position + Vector2(18, 18), view.end - Vector2(18, 18))
+		var way := (at - p).normalized() if at.distance_to(p) > 1.0 else Vector2.RIGHT
+		var col: Color = Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger")
+		var side := way.orthogonal()
+		draw_circle(p, 15.0, Color(Ui.c("night"), 0.8))
+		draw_colored_polygon(PackedVector2Array([p + way * 12.0, p - way * 6.0 + side * 8.0, p - way * 6.0 - side * 8.0]), col)
+		var nm := "%s · %d ft" % [str(m.get("name", "?")), Combat.distance(Combat.cell_of("pc"), Combat.cell_of(id)) * Combat.FEET_PER_CELL]
+		var wide := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var np := Vector2(clampf(p.x - wide * 0.5, view.position.x + 6.0, view.end.x - wide - 6.0), p.y + (30.0 if p.y < view.get_center().y else -20.0))
+		var tag := Rect2(np + Vector2(-4, -11), Vector2(wide + 8, 15))
+		while tags.any(func(t): return t.intersects(tag)):      # two at one edge: one name under the other
+			np.y += 16.0 if p.y < view.get_center().y else -16.0
+			tag.position.y = np.y - 11.0
+		tags.append(tag)
+		draw_rect(tag, Color(Ui.c("night"), 0.75))
+		draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink"))
+	if more and int(c.get("round", 1)) == 1:
+		var tip := "Drag with the right button to look around · wheel to zoom"
+		var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var tp := Vector2(view.end.x - tw - 12.0, view.position.y + 20.0)
+		draw_rect(Rect2(tp + Vector2(-5, -12), Vector2(tw + 10, 17)), Color(Ui.c("night"), 0.7))
+		draw_string(font, tp, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink_dim"))
 
 
 func _draw() -> void:
@@ -443,6 +591,7 @@ func _draw() -> void:
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger"))
 		draw_rect(Rect2(np + Vector2(-4, -11), Vector2(nsz.x + 8, 15)), Color(Ui.c("night"), 0.72 if alive else 0.5))
 		draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Ui.c("ink") if alive else Ui.c("ink_dim"))
+	_point_out(c, pos, cs)
 	# The lifted token rides the cursor as a ghost until it's dropped.
 	if _drag_pc:
 		var gr := minf(cs.x, cs.y) * 0.46

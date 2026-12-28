@@ -2,9 +2,9 @@ shader_type spatial;
 // The battlefield's floor: the painted tiles, broken up so they stop repeating,
 // with relief from their own light and dark, water that shines, and the grid and
 // the squares you can walk to painted ON it, under everything that stands there.
-uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D tint_map : source_color, filter_linear;   // the colour each kind of ground should be
-uniform sampler2D wet_map : filter_linear;      // r = water, g = a hole
+uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D tint_map : source_color, filter_linear, repeat_disable;   // the colour each kind of ground should be
+uniform sampler2D wet_map : filter_linear, repeat_disable;      // r = water, g = a hole
 uniform sampler2D reach : filter_nearest, hint_default_black;
 uniform vec4 area;                               // x, z, width, depth of the painted floor
 uniform vec2 field;                              // the squares that count

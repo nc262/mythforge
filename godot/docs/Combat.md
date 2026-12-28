@@ -13,7 +13,9 @@ have it; add it to one caller and the other two lie.** `self_check` rolls 4,000
 forecasts and compares.
 
 ## The rules
-- **Field** 24×12 squares of 5 ft. The sides open 40 ft apart, shooters behind.
+- **Field** a new one each fight, 22 to 67 squares of 5 ft across: buildings, dungeons,
+  caves, streets, wild country ([Terrain.md](Terrain.md#layouts)). The sides open 40 to
+  65 ft of walking apart, shooters behind, and a crowd comes from two directions.
   The seed is random, so the same place is not the same map twice.
 - **Size** small and medium fill 1 square, large 2×2, huge 3×3. A body that does
   not fit through a gap cannot use it.
@@ -48,6 +50,6 @@ Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
 laid again at the new size when it opens.
 
 ## Checks
-`self_check` → `_battle_rules` (each rule, and 72 seated fields).
+`self_check` → `_battle_rules` (each rule, and 84 seated fields).
 `ui_playthrough` → `_fight_it_out` (a whole fight by clicking).
 Neither says how it looks or whether it is fun.

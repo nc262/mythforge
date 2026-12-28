@@ -1459,6 +1459,7 @@ func _sfx_for_cue(cue: String) -> String:
 
 func _start_combat(foes: String) -> void:
 	var first := true
+	Combat.mustering = true
 	for part in foes.split(","):
 		var nm := part.strip_edges()
 		var count := 1
@@ -1482,6 +1483,8 @@ func _start_combat(foes: String) -> void:
 				first = false
 			else:
 				Combat.add_foe(label)
+	Combat.mustering = false
+	Combat.changed.emit()
 	# THE MODE CHANGES HERE, AT THE CAUSE. It used to change only inside
 	# `_render_combat`, which made entering Combat a side effect of DRAWING —
 	# so the FSM's own map never described how a fight begins, and every
@@ -2315,7 +2318,13 @@ func _render_combat() -> void:
 		# the fiction says we are places ground, obstacles and walls; the world
 		# only decides which tiles dress it. Deterministic per fight, so a reload
 		# rebuilds the same field.
-		Combat.set_the_field(here)
+		var kind := ""
+		for l in GameState.places():
+			if l is Dictionary and str(l.get("name", "")) == here:
+				kind = str(l.get("kind", ""))
+		var inside = GameState.state["world"].get("inside", {}) if here != "" else {}
+		var rec = inside.get(here, {}) if inside is Dictionary else {}
+		Combat.set_the_field(here, kind, str(rec.get("here", "")) if rec is Dictionary else "")
 		_battle_grid.map_key = ""
 	# The room darkens toward ember-red while steel is out — ONCE per state
 	# change. (This fired on every combat save: stacked tint tweens pumped

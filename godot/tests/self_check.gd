@@ -633,8 +633,8 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# ROLES says it means.
 	Combat.lay_battlefield("shore", "fimbulreach", 7)
 	var every_cell_laid := true
-	for x in Combat.MAP_COLS:
-		for y in Combat.MAP_ROWS:
+	for x in Combat.field_size().x:
+		for y in Combat.field_size().y:
 			if Combat.role_at([x, y]) == "":
 				every_cell_laid = false
 	assert(every_cell_laid, "a laid battlefield leaves no square without a role")
@@ -709,6 +709,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 		fc["%d,8" % x] = "undergrowth"
 		fc["%d,9" % x] = "undergrowth"
 	flat["cells"] = fc
+	flat["size"] = [Combat.MAP_COLS, Combat.MAP_ROWS]
 	Combat.save(flat)
 
 	# ── R10: walls are borders, not squares ──────────────────────────────────
@@ -3266,7 +3267,7 @@ func _board_objects() -> void:
 	for fam in WorldSkin.FAMILIES:
 		for role in Combat.ROLES:
 			var r: Dictionary = Combat.ROLES[role]
-			if role in ["deep_water", "chasm"] or (int(r["move"]) > 0 and str(r["cover"]) == "none"):
+			if role in ["deep_water", "chasm", "solid", "building"] or (int(r["move"]) > 0 and str(r["cover"]) == "none"):
 				continue
 			assert(Props.KIT.has(role), "board: %s blocks or hides and has no object" % role)
 			for what in Props.KIT[role].get(fam, Props.KIT[role]["_"]) + Props.KIT[role].get(fam + "_in", []):
@@ -3355,14 +3356,17 @@ func _battle_rules() -> void:
 	# Every ground, many ways: everyone seated on their feet, apart, with a way to meet.
 	var slowest := 0
 	var slow_who := ""
-	for stencil in ["hall", "cave", "shore", "ridge", "street", "clearing"]:
+	var sizes := {}
+	for stencil in Combat.STENCILS:
 		for sd in 12:
 			_stage([0, 0], {"Ogre": [0, 0], "Bandit": [0, 0], "Combat Drone": [0, 0], "Hydra": [0, 0]})
 			Combat.save_positions({})
 			Combat.lay_battlefield(stencil, "embervale", sd)
 			Combat.ensure_positions()
 			var at := "%s %d" % [stencil, sd]
-			var ways := Combat._flood(Combat.cell_of("pc"), 999, "pc")
+			sizes[Combat.field_size()] = true
+			assert(Combat.field_fits(), "%s: a square without a role" % at)
+			var ways := Combat._walk_from(Combat.cell_of("pc"), 999, 1)     # past bodies: an ogre in a corridor moves on
 			var seen := {}
 			for m in Combat.data()["combatants"]:
 				var id := str(m["id"])
@@ -3373,14 +3377,25 @@ func _battle_rules() -> void:
 				if id == "pc":
 					continue
 				assert(Combat.gap(Combat.cells_of("pc"), Combat.cells_of(id)) >= 5, "%s: %s starts on top of you" % [at, id])
-				assert(ways["cost"].keys().any(func(k): return Combat.touches([[k.x, k.y]], Combat.cells_of(id), 1)),
+				var theirs := Combat.cells_of(id)
+				assert(ways["cost"].keys().any(func(k): return Combat.gap([[k.x, k.y]], theirs) <= 1 and Combat.touches([[k.x, k.y]], theirs, 1)),
 					"%s: no way to reach %s" % [at, id])
 				var t0 := Time.get_ticks_msec()
 				Combat.plan(id)
 				if Time.get_ticks_msec() - t0 > slowest:
 					slowest = Time.get_ticks_msec() - t0
 					slow_who = "%s, %s" % [id, at]
-	print("  battle rules: 72 fields seated; slowest enemy plan %d ms (%s)" % [slowest, slow_who])
+			# No square you could stand on is walled off from the rest.
+			var walk: Dictionary = Combat._walk_from(Combat.cell_of("pc"), 9999, 1)["cost"]
+			for x in Combat.field_size().x:
+				for y in Combat.field_size().y:
+					assert(Combat._impassable([x, y]) or walk.has(Vector2i(x, y)), "%s: nobody can get to %d,%d" % [at, x, y])
+	assert(sizes.size() > 60, "two fights in a row should not be on the same size of field (%d sizes)" % sizes.size())
+	for said in [["The Old Tavern", "", "", "hall"], ["Frosthold", "settlement", "", "street"], ["Frosthold", "settlement", "The Cellar", "dungeon"],
+			["Whispering Wood", "wilds", "", "clearing"], ["The Sunken Mines", "landmark", "", "cave"], ["Vael", "", "", "clearing"]]:
+		var got := Combat.stencil_for(str(said[0]), str(said[1]), str(said[2]))
+		assert(got == said[3], "a fight at %s is laid as a %s" % [said, got])
+	print("  battle rules: 84 fields seated; slowest enemy plan %d ms (%s)" % [slowest, slow_who])
 	Combat.save(held[0])
 	Combat.save_positions(held[1])
 	GameState.state["inv"] = held[2]

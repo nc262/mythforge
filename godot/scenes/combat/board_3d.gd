@@ -15,11 +15,13 @@ const TILT := 0.788                 # sin(PITCH): how tall a square looks beside
 const HEADROOM := 1.35              # squares of picture kept above the field for tall things
 const SKIRT := 3                    # squares of ground drawn past the edge of the field
 const WET := {"deep_water": 1.0, "shallows": 0.6, "bog": 0.45, "ice": 0.35, "shore_edge": 0.15}
-## Things that lie flat enough to leave the ground's own picture showing.
-const COLS := Combat.MAP_COLS
-const ROWS := Combat.MAP_ROWS
+const ROCK := {"outcrop": 2, "thicket": 3}   # how far in from the open the rock, or the wood, is still drawn
+
+var cols := 0
+var rows := 0
 
 var things := {}                    # "x,y" -> what stands there, in words
+var fresh := true                  # a new floor, with nothing marked on it yet
 var _cam := Camera3D.new()
 var _field := Node3D.new()
 var _minis := {}                    # id -> Node3D
@@ -92,19 +94,18 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 	for n in _field.get_children():
 		n.queue_free()
 	things.clear()
+	fresh = true
 	var fam := WorldSkin.family_for_id(world)
 	var metal: bool = fam in ["cyber", "space"]
 	var p := Props.new(fam)
-	var shut := _sealed(cells)
-	var indoors: bool = stencil in ["hall", "cave"]
+	var indoors: bool = stencil in ["hall", "cave", "dungeon"]
+	cols = Combat.field_size().x
+	rows = Combat.field_size().y
+	_far_in(cells)
 	_lay_ground(cells, world, p.look)
-	_stand_objects(cells, fam, p, shut, indoors)
-	_raise_walls(edges, stencil, p, shut, metal)
-	if stencil == "hall":
-		var hang: Array = Props.HANG.get(fam, [])
-		for x in range(3, 21, 2):
-			if not hang.is_empty() and str(edges.get("%d,1,N" % x, "")) == "wall":
-				p.put(str(hang[(x / 2) % hang.size()]), Vector3(x + 0.5, 0.5, 1.2), 0.8, 0.85)
+	_stand_objects(cells, fam, p, indoors, stencil == "street")
+	_fill_solid(cells, fam, p, metal)
+	_raise_walls(cells, edges, fam, p, metal)
 	_dress_edges(cells, stencil, fam, p)
 	var inst := MeshInstance3D.new()
 	inst.mesh = p.mesh()
@@ -125,45 +126,59 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 	repaint()
 
 
-## Floor nobody can walk to is the inside of a building with no way in.
-func _sealed(cells: Dictionary) -> Dictionary:
-	var out := {}
-	if Combat.combatant("pc").is_empty():
-		return out
-	var ways: Dictionary = Combat._flood(Combat.cell_of("pc"), 999, "pc")["cost"]
-	var bodies: Dictionary = Combat._taken()
-	for k in cells:
-		var c := Vector2i(int(str(k).get_slice(",", 0)), int(str(k).get_slice(",", 1)))
-		if c.y < 2 and str(cells[k]) in ["wood_floor", "stone_floor"] and not ways.has(c) and not bodies.has(c):
-			out[c] = true
-	return out
+## How many squares each piece of rock or wood stands from open ground. Past a
+## couple of them there is only the dark.
+var _depth := {}
+
+func _far_in(cells: Dictionary) -> void:
+	_depth.clear()
+	var edge: Array[Vector2i] = []
+	for x in cols:
+		for y in rows:
+			if not str(cells.get("%d,%d" % [x, y], "")) in ["outcrop", "thicket", "solid"]:
+				edge.append(Vector2i(x, y))
+				_depth[Vector2i(x, y)] = 0
+	var i := 0
+	while i < edge.size():
+		for d in Combat.DIRS:
+			var q: Vector2i = edge[i] + d
+			if not _depth.has(q) and q.x >= -1 and q.y >= -SKIRT and q.x <= cols and q.y <= rows:
+				_depth[q] = int(_depth[edge[i]]) + 1
+				edge.append(q)
+		i += 1
+
+
+func _dark(cells: Dictionary, x: int, y: int) -> bool:
+	var role := str(cells.get("%d,%d" % [clampi(x, 0, cols - 1), clampi(y, 0, rows - 1)], ""))
+	return ROCK.has(role) and int(_depth.get(Vector2i(x, y), 9)) > int(ROCK[role])
 
 
 func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 	# The painted ground, carried on past the edge so the field is part of somewhere.
 	var wide := {}
-	for x in range(-1, COLS + 1):
-		for y in range(-SKIRT, ROWS + 1):
-			wide["%d,%d" % [x + 1, y + SKIRT]] = _under(cells, clampi(x, 0, COLS - 1), clampi(y, 0, ROWS - 1))
-	var w := COLS + 2
-	var h := ROWS + SKIRT + 1
+	for x in range(-1, cols + 1):
+		for y in range(-SKIRT, rows + 1):
+			wide["%d,%d" % [x + 1, y + SKIRT]] = "solid" if _dark(cells, x, y) else _under(cells, clampi(x, 0, cols - 1), clampi(y, 0, rows - 1))
+	var w := cols + 2
+	var h := rows + SKIRT + 1
 	# One painted variant each: four of them side by side read as a chequerboard, and
 	# the shader already breaks up the repeats.
 	var tex: Texture2D = BoardPaint.compose(world if Compiler.tile_art(world, "dirt", 1) != null else Combat.kin(world), wide, w, h, 1)
 	var wet := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var flat := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var steel: bool = WorldSkin.family_for_id(world) in ["space", "cyber"]     # decks, not flagstones
 	for x in w:
 		for y in h:
 			var role := str(wide["%d,%d" % [x, y]])
 			wet.set_pixel(x, y, Color(float(WET.get(role, 0.0)), 1.0 if role == "chasm" else 0.0, 0.0))
-			flat.set_pixel(x, y, Combat.ROLES.get(role, {}).get("tint", Color(0.4, 0.4, 0.4)))
+			flat.set_pixel(x, y, Color(0.60, 0.66, 0.74) if steel and role == "stone_floor" else Combat.ROLES.get(role, {}).get("tint", Color(0.4, 0.4, 0.4)))
 	_ground = ShaderMaterial.new()
 	_ground.shader = GROUND
 	_ground.set_shader_parameter("paint", tex if tex != null else ImageTexture.create_from_image(flat))
 	_ground.set_shader_parameter("tint_map", ImageTexture.create_from_image(flat))
 	_ground.set_shader_parameter("wet_map", ImageTexture.create_from_image(wet))
 	_ground.set_shader_parameter("area", Vector4(-1, -SKIRT, w, h))
-	_ground.set_shader_parameter("field", Vector2(COLS, ROWS))
+	_ground.set_shader_parameter("field", Vector2(cols, rows))
 	_ground.set_shader_parameter("line", Ui.c("gold"))
 	_ground.set_shader_parameter("lamp", look["glow"])
 	var m := MeshInstance3D.new()
@@ -196,13 +211,13 @@ func _under(cells: Dictionary, x: int, y: int) -> String:
 	return best
 
 
-func _stand_objects(cells: Dictionary, fam: String, p: Props, shut: Dictionary, indoors: bool) -> void:
+func _stand_objects(cells: Dictionary, fam: String, p: Props, indoors: bool, homely: bool) -> void:
 	var done := {}
-	for y in ROWS:
-		for x in COLS:
+	for y in rows:
+		for x in cols:
 			var k := "%d,%d" % [x, y]
 			var role := str(cells.get(k, ""))
-			if done.has(k) or shut.has(Vector2i(x, y)):
+			if done.has(k) or _dark(cells, x, y):
 				continue
 			if role in ["grass", "grass_wild"] and hash(k) % 3 == 0:
 				p.at = Transform3D(Basis(), Vector3(x + 0.5, 0, y + 0.5))
@@ -210,7 +225,7 @@ func _stand_objects(cells: Dictionary, fam: String, p: Props, shut: Dictionary, 
 				for i in 5:
 					p.blade(Vector3(p.rng.randf_range(-0.45, 0.45), 0, p.rng.randf_range(-0.45, 0.45)), p.rng.randf_range(0.1, 0.22), 0.03, p.look["leaf"].lightened(0.1))
 				p.at = Transform3D.IDENTITY
-			var what := Props.pick(fam, role, x, y, indoors)
+			var what := Props.pick(fam, role, x, y, indoors or (homely and _under(cells, x, y) in ["wood_floor", "stone_floor"]))
 			if what == "":
 				continue
 			# A car or a boat fills the pair of squares the field laid for it.
@@ -221,47 +236,88 @@ func _stand_objects(cells: Dictionary, fam: String, p: Props, shut: Dictionary, 
 				done[next] = true
 				things[next] = Props.WORDS[what]
 			things[k] = Props.WORDS[what]
-			p.place(what, x, y, wide)
+			# Trees and rocks grow where they like, or a wood looks like an orchard.
+			var off := Vector2.ZERO
+			if role in ["thicket", "outcrop", "undergrowth"]:
+				var deep := 0.3 if int(_depth.get(Vector2i(x, y), 0)) > 1 else 0.13
+				off = Vector2(hash(k + "a") % 200 / 100.0 - 1.0, hash(k + "b") % 200 / 100.0 - 1.0) * deep
+			p.place(what, x + off.x, y + off.y, wide)
 
 
-func _raise_walls(edges: Dictionary, stencil: String, p: Props, shut: Dictionary, metal: bool) -> void:
-	var seen := {}
-	for c in shut:
-		if seen.has(c.x) or c.y != 0:
-			continue
-		var wide := 0
-		while shut.has(Vector2i(c.x + wide, 0)) and not edges.get("%d,0,W" % (c.x + wide), "") == ("wall" if wide > 0 else "none"):
-			seen[c.x + wide] = true
-			wide += 1
-		if wide > 0:
-			p.building(c.x, 2.0, wide, metal)
+## What the place is cut out of: rock round the rooms, houses between the streets.
+func _fill_solid(cells: Dictionary, fam: String, p: Props, metal: bool) -> void:
+	for y in rows:
+		var x := 0
+		while x < cols:
+			var from := x
+			var face := false
+			while x < cols and str(cells.get("%d,%d" % [x, y], "")) == "solid" and int(_depth.get(Vector2i(x, y), 9)) <= 2:
+				things["%d,%d" % [x, y]] = "Bulkhead" if metal else "Solid rock"
+				var here := str(cells.get("%d,%d" % [x, y + 1], "solid")) != "solid"
+				if x > from and here != face:
+					break
+				face = here
+				x += 1
+			if x > from:
+				p.mass(from, y, x - from, face, metal)
+			else:
+				x += 1
+	# Houses: the biggest plain rectangles that fit, none wider than a house is.
+	var done := {}
+	var flat: bool = fam in ["cyber", "space", "everyday"]
+	for y in rows:
+		for x in cols:
+			var free := func(a: int, b: int) -> bool:
+				return not done.has(Vector2i(a, b)) and str(cells.get("%d,%d" % [a, b], "")) == "building"
+			if not free.call(x, y):
+				continue
+			var w := 1
+			var most := 3 + absi(hash(Vector2i(x, y))) % 4
+			while w < most and free.call(x + w, y):
+				w += 1
+			var h := 1
+			while h < 7 and range(w).all(func(i): return free.call(x + i, y + h)):
+				h += 1
+			for i in w:
+				for j in h:
+					done[Vector2i(x + i, y + j)] = true
+					things["%d,%d" % [x + i, y + j]] = "Building"
+			p.house(Rect2i(x, y, w, h), metal, flat)
+
+
+## A wall with the outside behind it stands and carries things. One between two rooms
+## is cut to waist height, and the near one lower still, or it would hide who is there.
+func _raise_walls(cells: Dictionary, edges: Dictionary, fam: String, p: Props, metal: bool) -> void:
+	var hang: Array = Props.HANG.get(fam, [])
+	var inside := func(x: int, y: int) -> bool:
+		return cells.has("%d,%d" % [x, y]) and _under(cells, x, y) in ["wood_floor", "stone_floor"]
 	for key in edges:
 		var s := str(key).split(",")
 		var x := int(s[0])
 		var y := int(s[1])
 		var along: bool = s[2] == "N"
-		if along and (shut.has(Vector2i(x, y)) or shut.has(Vector2i(x, y - 1))):
-			continue
-		if not along and (shut.has(Vector2i(x, y)) or shut.has(Vector2i(x - 1, y))):
-			continue
-		# The far wall stands; the near one is cut down so you can see over it.
-		var h := 1.5 if along and y < 2 and stencil == "hall" else (0.9 if not along else 0.34)
+		var here: bool = inside.call(x, y)
+		var past: bool = inside.call(x, y - 1) if along else inside.call(x - 1, y)
+		var h := 0.5
+		if along and here and not past:
+			h = 1.3
+			if not hang.is_empty() and str(edges[key]) == "wall" and x % 2 == 0:
+				p.put(str(hang[(x / 2) % hang.size()]), Vector3(x + 0.5, 0.42, y + 0.2), 0.8, 0.8)
+		elif along and not here:
+			h = 0.34
+		elif not along and here != past:
+			h = 0.8
 		p.wall(str(edges[key]), x, y, along, h, metal)
 
 
 ## Scenery past the edge of the field, where nobody can stand.
 func _dress_edges(cells: Dictionary, stencil: String, fam: String, p: Props) -> void:
-	if stencil == "street":
-		for x in COLS:   # a back wall for the shop you can walk into
-			if str(cells.get("%d,0" % x, "")) in ["wood_floor", "stone_floor"]:
-				p.wall("window" if x % 3 == 1 else "wall", x, 0, true, 1.4, fam in ["cyber", "space"])
-		return
-	var role := str({"cave": "outcrop", "ridge": "outcrop", "clearing": "thicket", "shore": "thicket", "hall": ""}.get(stencil, "thicket"))
+	var role := str({"cave": "outcrop", "ridge": "outcrop", "clearing": "thicket", "shore": "thicket"}.get(stencil, ""))
 	if role == "":
 		return
-	for x in range(-1, COLS + 1):
+	for x in range(-1, cols + 1):
 		for y in [-1, -2]:
-			if hash("%d|%d" % [x * 31, y]) % 10 < (9 if role == "outcrop" else 6):
+			if not _dark(cells, x, y) and hash("%d|%d" % [x * 31, y]) % 10 < (9 if role == "outcrop" else 6):
 				p.place(Props.pick(fam, role, x, y), x, y)
 
 
@@ -296,7 +352,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	_field.add_child(sun)
 	var n := 0
 	for l in p.lights:
-		if n >= 14:      # the renderer's own limit for one mesh is near this
+		if n >= 48:
 			break
 		var o := OmniLight3D.new()
 		o.position = l[0]
@@ -314,7 +370,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 func show_reach(cost: Dictionary) -> void:
 	if _ground == null:
 		return
-	var img := Image.create(COLS, ROWS, false, Image.FORMAT_L8)
+	var img := Image.create(cols, rows, false, Image.FORMAT_L8)
 	for k in cost:
 		img.set_pixel(int(str(k).get_slice(",", 0)), int(str(k).get_slice(",", 1)), Color.WHITE)
 	_ground.set_shader_parameter("reach", ImageTexture.create_from_image(img))

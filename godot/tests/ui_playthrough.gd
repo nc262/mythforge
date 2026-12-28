@@ -144,6 +144,8 @@ func _fight_it_out() -> void:
 	# are pushed off it, which is how this board first shipped.
 	var needs: Vector2 = _game.get_node("Margin").get_combined_minimum_size()
 	_ck(needs.y <= 720.0 and needs.x <= 1280.0, "fight: the page needs %s and a 16:9 screen has 1280x720" % needs)
+	var start: Dictionary = Combat.data().get("start", {})
+	_ck(Combat.cell_of("pc") == start.get("ally"), "fight: the hero stands on %s and the field was laid for %s" % [Combat.cell_of("pc"), start.get("ally")])
 	var asked := [0]
 	var began := Combat.cell_of("pc")
 	var foe_began := Combat.positions().duplicate(true)
@@ -164,6 +166,14 @@ func _fight_it_out() -> void:
 			# The miniature stands taller than its square: pointing at its middle is pointing at it.
 			var chest: Vector2 = board._origin() + board._seat(id) - Vector2(0, board._cell_size().x * 0.5)
 			_ck(board._who_at(board._cell_at(chest)) != "", "fight: pointing at the figure of %s finds nobody" % id)
+			# The camera moves and zooms; the square under the cursor must stay the square you mean.
+			board._wheel(1.4, board.size * 0.7)
+			board._look_to(Vector2(Combat.field_size()), true)
+			var far := [Combat.field_size().x - 2, Combat.field_size().y - 2]
+			_ck(board._drag_pc or Combat._taken().has(Vector2i(far[0], far[1])) or board._cell_at(board._origin() + board._cell_center(far)) == far, "fight: looking at the far corner, a click lands on another square")
+			board._look_to(Vector2(int(Combat.cell_of(id)[0]), int(Combat.cell_of(id)[1])), true)
+			board._zoom_to(board.size.x / board.ACROSS)
+			board._look()
 			if bool(pv.get("ok", false)):
 				previews += 1
 				_ck(str(pv["title"]).contains("%"), "fight: a legal attack shows no odds: " + str(pv["title"]))

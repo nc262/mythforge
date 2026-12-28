@@ -61,8 +61,7 @@ allowed there for reasons that do **not** generalise back to the board:
 ### Edges — what is *between* two squares
 
 Stored on the **north** and **west** edge of each cell only, so every border has
-exactly one owner. A 24×12 grid therefore has 24×13 horizontal + 25×12 vertical
-= **612** addressable edges, with no duplicates to keep in sync.
+exactly one owner, with no duplicates to keep in sync.
 
 Key form: `"x,y,N"` and `"x,y,W"`.
 
@@ -123,6 +122,12 @@ perspective: a square stays a rectangle on screen and clicks need no 3D maths.
   CC0 models in `assets3d/battlefield/`. A few with no good model are drawn in code.
 - **Edges** have a body too. The far wall of a hall stands full height; near walls
   are cut low so nobody is hidden behind one.
+- **What a place is cut out of** is `solid` (low dark rock or bulkhead) and `building`
+  (houses whose far eave is low, so the alley behind stays in view). Rock and woods are
+  drawn two or three squares deep; past that there is only the dark.
+- **The camera** shows 32 squares across and glides to whoever's turn it is. Right-drag
+  looks around, the wheel zooms, the pad cursor pulls the view along, and an arrow at the
+  edge names anyone off the page.
 - **The board must not lie.** `self_check` holds every object, in every world, to
   its rule: what blocks sight is tall, and everything stays inside its square.
 
@@ -153,15 +158,27 @@ well · pit_trap · rune_circle
 **Edge materials (10 × 6 worlds)** — stone · timber · ice · brass · low_wall ·
 railing · door · window · curtain · cliff
 
-## Layout templates
+## Layouts
 
-Cells and edges are assembled from a **stencil**, not scattered randomly, or
-fights read as noise. A dozen archetypes — hall interior, cave mouth, shore,
-ridge, street, courtyard, bridge, clearing, cellar, deck, crossroads, ruin —
-each a 24×12 pattern of roles and edges. At fight time the engine picks the
-stencil matching the scene and fills it with tiles skinned to the current world.
-A cave in Fimbulreach and a cave in Brasshaven share a stencil and share nothing
-else.
+`field_layout.gd` grows a new field for every fight; no two have the same size or
+outline. 22 to 67 squares wide, 20 to 48 deep, more ground for more and bigger bodies. A
+fight keeps its own `size` beside its `cells`; one saved without it is 24×12.
+
+| Stencil | How it is grown |
+|---|---|
+| `hall` | a great hall, a hallway, side rooms of different depths, a yard round it |
+| `dungeon` | rooms of four shapes cut into `solid`, each joined to the nearest, two loops |
+| `cave` | cellular rock, a few chambers, winding ways dug between them |
+| `street` | uneven blocks of `building`, alleys (half are dead ends), courtyards, shops to enter |
+| `clearing` `ridge` `shore` | open ground eaten into by woods, by crags with ledges, by a noise coastline |
+
+Two promises, both held by `self_check` on 84 fields: nobody can stand anywhere that
+is cut off from the rest, and the two sides start 8 or more squares' walk apart with a
+way between them. `_scatter` asks `_spare` before it puts anything solid down, and
+leaves the squares at a door alone.
+
+The place is read from the room, then the name, then the kind of place
+(`Combat.stencil_for`); a name that says nothing gets that world's usual ground.
 
 The narrator does not lay ground: the `[[terrain]]` tag is gone from the engine and
 from the prompt. Narration, not adjudication.
