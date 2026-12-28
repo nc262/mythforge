@@ -10,11 +10,14 @@ extends SubViewport
 const Props := preload("res://scenes/combat/board_props.gd")
 const BoardPaint := preload("res://scenes/combat/board_paint.gd")
 const GROUND := preload("res://scenes/combat/board_ground.gdshader")
-const PITCH := deg_to_rad(52.0)
-const TILT := 0.788                 # sin(PITCH): how tall a square looks beside its width
-const HEADROOM := 1.35              # squares of picture kept above the field for tall things
+const PITCH := deg_to_rad(42.0)     # any steeper and a figure is the top of a head
+const TILT := 0.669                 # sin(PITCH): how tall a square looks beside its width
+const HEADROOM := 1.5               # squares of picture kept above the field for tall things
 const SKIRT := 3                    # squares of ground drawn past the edge of the field
 const WET := {"deep_water": 1.0, "shallows": 0.6, "bog": 0.45, "ice": 0.35, "shore_edge": 0.15}
+const SCULPT := "res://assets3d/sculpts/%s.res"   # named as its painting is: goblin, goblin-cyber
+const LEAN := deg_to_rad(-14.0)     # figures lean back a little, to be looked in the face
+const FIGURES := 2                  # the light layer only the miniatures are on
 const ROCK := {"outcrop": 2, "thicket": 3}   # how far in from the open the rock, or the wood, is still drawn
 
 var cols := 0
@@ -350,6 +353,17 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	sun.directional_shadow_max_distance = 70.0
 	sun.shadow_blur = 1.4
 	_field.add_child(sun)
+	# The miniatures get a lamp of their own, from the reader's side, so a face is
+	# never lost to the dark; and a sky to mirror, without which steel is black.
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees = Vector3(-28, 24, 0)
+	lamp.light_color = Color("ffe9cc")
+	lamp.light_energy = 0.9
+	lamp.light_cull_mask = FIGURES
+	_field.add_child(lamp)
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var n := 0
 	for l in p.lights:
 		if n >= 48:
@@ -381,7 +395,7 @@ func show_reach(cost: Dictionary, ink: Color, fill: float) -> void:
 
 # ── The miniatures ──────────────────────────────────────────────────────────
 
-## `who` = [{id, at: Vector2 (squares), span, small, ally, up, now, art}]
+## `who` = [{id, name, at: Vector2 (squares), face: radians, span, small, ally, up, now, art}]
 func stand(who: Array) -> void:
 	var seen := {}
 	for w in who:
@@ -395,9 +409,10 @@ func stand(who: Array) -> void:
 			mini = _mini(w)
 			mini.set_meta("look", look)
 			_minis[id] = mini
-			add_child(mini)
 		mini.position = Vector3(w["at"].x, 0.0, w["at"].y)
 		mini.get_node("Now").visible = bool(w["now"])
+		if mini.has_node("Figure"):
+			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -1.0, 1.0)   # never a back to the reader
 	for id in _minis.keys():
 		if not seen.has(id):
 			_minis[id].queue_free()
@@ -407,6 +422,7 @@ func stand(who: Array) -> void:
 
 func _mini(w: Dictionary) -> Node3D:
 	var n := Node3D.new()
+	add_child(n)     # first: a doll takes its pose from the tree
 	var k := float(w["span"]) * (0.8 if bool(w["small"]) else 1.0)
 	var col: Color = Ui.c("gold") if bool(w["ally"]) else Ui.c("danger")
 	if not bool(w["up"]):
@@ -416,19 +432,85 @@ func _mini(w: Dictionary) -> Node3D:
 	disc.top_radius = 0.4 * k
 	disc.bottom_radius = 0.44 * k
 	disc.height = 0.09
-	disc.material = _paint(col.darkened(0.5), 0.08)
+	disc.material = _paint(Color("1b1922"), 0.0)
 	base.mesh = disc
 	base.position.y = 0.045
 	n.add_child(base)
+	_ring(n, 0.39 * k, 0.45 * k, col, 0.25).position.y = 0.05
+	var now := _ring(n, 0.47 * k, 0.54 * k, Ui.c("gold"), 0.8)
+	now.position.y = 0.04
+	now.name = "Now"
+	var figure := _figure(w, n)
+	if figure == null:
+		_card(w, n, k, col)
+		return n
+	figure.name = "Figure"
+	figure.position.y = 0.09
+	figure.rotation.x = LEAN
+	if not bool(w["up"]):       # knocked over, as a miniature is
+		figure.rotation = Vector3(0, 0, PI * 0.5)      # on its side: feet first, it looks as if it sat down
+		figure.position = Vector3(0.6, 0.3, 0.1) * k
+	for m in figure.find_children("*", "GeometryInstance3D", true, false):
+		m.layers = 1 | FIGURES
+		if not bool(w["up"]):
+			var dim := StandardMaterial3D.new()
+			dim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			dim.albedo_color = Color(0.05, 0.03, 0.06, 0.55)
+			m.material_overlay = dim
+	return n
+
+
+func _ring(n: Node3D, inner: float, outer: float, ink: Color, own: float) -> MeshInstance3D:
 	var ring := MeshInstance3D.new()
 	var tor := TorusMesh.new()
-	tor.inner_radius = 0.47 * k
-	tor.outer_radius = 0.54 * k
-	tor.material = _paint(Ui.c("gold"), 0.8)
+	tor.inner_radius = inner
+	tor.outer_radius = outer
+	tor.material = _paint(ink, own)
 	ring.mesh = tor
-	ring.position.y = 0.04
-	ring.name = "Now"
 	n.add_child(ring)
+	return ring
+
+
+## A foe's sculpt, for this world: a neon goblin is not the one from the greenwood.
+static func sculpt_of(nm: String) -> String:
+	return SCULPT % Art.beast_key(str(Combat.bestiary_for(nm).get("slug", ""))).trim_prefix("beast-")
+
+
+## The body itself, in the round: you as you are dressed, a foe as it was sculpted.
+## null when nobody has sculpted this one yet.
+func _figure(w: Dictionary, n: Node3D) -> Node3D:
+	var path := sculpt_of(str(w["name"]))
+	var you: bool = str(w["id"]) == "pc" and DisplayServer.get_name() != "headless"
+	if not you and (str(w["id"]) == "pc" or not ResourceLoader.exists(path)):
+		return null
+	var figure := Node3D.new()
+	var turn := Node3D.new()
+	turn.name = "Turn"
+	figure.add_child(turn)
+	n.add_child(figure)
+	if you:
+		var doll := preload("res://scenes/char3d/modular_doll.gd").new()
+		turn.add_child(doll)
+		doll.sex = str(GameState.sheet().get("sex", "male"))
+		doll.build(load(doll.body_path()))
+		doll.apply_build(Rules.hero_body(GameState.sheet()))
+		doll.apply_look(Art._look())
+		doll.wear_inventory(GameState.inv())
+		doll.scale = Vector3.ONE * 0.86
+		return figure
+	var body := MeshInstance3D.new()       # one unit tall, its feet at the origin (tools/slim_sculpt.gd)
+	body.mesh = load(path)
+	var wide: Vector3 = body.mesh.get_aabb().size
+	# As tall as its kind, unless that would spill it over its neighbours' squares. The
+	# big ones are cut down a little, or an ogre hides everyone behind it.
+	var tall := 1.15 if bool(w["small"]) else (1.55 if int(w["span"]) == 1 else 1.25 * int(w["span"]))
+	body.scale = Vector3.ONE * minf(tall, 1.3 * int(w["span"]) / maxf(wide.x, wide.z))
+	turn.add_child(body)
+	return figure
+
+
+## Somebody nobody has sculpted: their painting on a card.
+func _card(w: Dictionary, n: Node3D, k: float, col: Color) -> void:
 	var art: Texture2D = w["art"]
 	var card := Node3D.new()
 	card.position.y = 0.09
@@ -480,7 +562,6 @@ func _mini(w: Dictionary) -> Node3D:
 			l.modulate = Ui.c("ink")
 			l.position = Vector3(0, tall * 0.5, 0.05)
 			card.add_child(l)
-	return n
 
 
 func _paint(col: Color, own: float) -> StandardMaterial3D:

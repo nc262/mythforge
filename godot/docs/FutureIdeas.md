@@ -41,8 +41,8 @@ Backlog row (with priority) → Roadmap milestone.
 - **A voice for the narrator.** The client wiring exists; no local voice engine is
   in the stack. One has to be chosen and shipped the way whisper was.
 - **Non-fantasy clothes on the figurine.** The only CC0 outfits on this rig are
-  Peasant and Ranger. New geometry is the only real answer, and the image-to-3D
-  models worth using need CUDA, which this machine does not have.
+  Peasant and Ranger. New geometry is the only real answer. `scripts/sculpt.py` can make
+  it from a painting, but as a statue: it would still need cutting and fitting to the rig.
 - **Co-op.** Wanted, and on the [Roadmap](Roadmap.md). There is no networking design, and
   the kind is not chosen.
 - **A photo or share mode, a camp mode, a finale slideshow, festivals and seasons.**

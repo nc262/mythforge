@@ -29,6 +29,8 @@ BT-4 to BT-10 are the rest of the battle overhaul, in order; the rules so far ar
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
+| AT-24 | **Every foe a sculpted figure.** Two of 84 are done; the rest stand as painted cards. Needs the image painter installed for full-body paintings on a plain background, then 12 to 20 hours of GPU for `scripts/sculpt.py`. Foes a story or a forged world invents need it too, or the nearest one that exists | feature | L |
+| AT-25 | **The hero and companions as good as the foes.** The hero is a real body on the board now, but the paper doll looks plain beside a sculpt, and companions are still cards. The hard part is a sculpt that shows what you are wearing | feature | L |
 | BT-4 | **Stamina.** One pool for each fighter, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Built like mana (on the character's own sheet, size worked out, a word per world); mana is done, see [Combat.md](Combat.md#mana) | feature | M |
 | BT-5 | **Being hurt changes what you can do.** Prone, slowed and frightened join held, asleep and tangled in `condition_fx`, on the hero too, plus a shove that puts foes there, or off a ledge. Foes should wake a sleeping friend | feature | M |
 | BT-6 | **Class features that do what they say.** Sneak Attack, Rage's resistance, Reckless Attack, Arcane Ward, Cutting Words and Wild Shape do nothing in a fight today | bug | M |

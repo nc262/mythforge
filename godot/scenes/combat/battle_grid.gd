@@ -608,6 +608,22 @@ func _gui_input(event: InputEvent) -> void:
 				token_clicked.emit("pc")  # a tap in place selects, as before
 
 
+## Which way a figure looks: at the nearest one it is fighting.
+func _facing(m: Dictionary) -> float:
+	var id := str(m["id"])
+	if int(m.get("hp", 0)) <= 0:
+		return 0.6
+	var at := _seat(id)
+	var best := Vector2(0, 1)
+	var near := INF
+	for h in Combat.hostiles(id):
+		var d := _seat(str(h["id"])) - at
+		if d.length_squared() < near and Combat.positions().has(str(h["id"])):
+			near = d.length_squared()
+			best = d
+	return atan2(best.x, best.y)
+
+
 ## Bring the table up to date, and re-render it only if something on it changed.
 func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, fill: float) -> void:
 	var cs := _cell_size()
@@ -623,7 +639,7 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 		var w := {"id": id, "name": str(m.get("name", "?")), "span": int(bod["span"]), "small": str(bod["size"]) == "small",
 			"at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
 			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "now": id == str(Combat.current(c).get("id", "")),
-			"art": Art.combatant_tex(m)}
+			"face": _facing(m), "art": Art.combatant_tex(m)}
 		who.append(w)
 		sig += str(w)
 	if sig == _shown:

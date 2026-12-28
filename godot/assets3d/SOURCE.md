@@ -20,6 +20,18 @@ until 2026-08-17, which is one `git clean -xd` away from gone.
 | `horns/` | **none — grown here** | 4 horn pairs per sex, seeded off each skull, plus the tail |
 | `weapons/` | Fantasy RPG weapons | Rigid props for the hand bones — no skin weights needed |
 
+## `sculpts/`: foes, made here
+
+One solid figure per bestiary slug, sculpted from the game's own painting of that creature
+with `scripts/sculpt.py`. Not downloaded, and nobody else's work is in them.
+
+- **Program** trellis.cpp v0.8.1, Vulkan build (MIT), github.com/pwilkin/trellis.cpp
+- **Models** the ten `q8` files of huggingface.co/ilintar/trellis2-gguf, 10 GB:
+  TRELLIS.2 (MIT), BiRefNet (MIT), DINOv3 (Meta's DINOv3 License: free to use, puts no
+  limit on what comes out; the model itself may only be passed on with its licence)
+- Both live in `assets-cc0/trellis/` (`bin/`, `models/`), which git ignores. The game
+  ships neither.
+
 ## The MakeHuman base — a candidate, not yet the body
 
 `bodies/.../Superhero_Male_FullBody_makehuman.gltf` is **MakeHuman's base mesh**,

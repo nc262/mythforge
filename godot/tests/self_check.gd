@@ -806,6 +806,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
 	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
 	_battle_rules()
+	_sculpts()
 	_mana()
 	_aid_and_control()
 	_area_spells()
@@ -3327,6 +3328,30 @@ func _area_spells() -> void:
 	var last := Combat.player_blast("Fireball", [12, 5])
 	assert(bool(last["won"]) and not bool(last["down"]) and int(GameState.sheet()["hp"]) == 1, "the winning blow leaves you standing")
 	GameState.state["sheet"] = was
+
+
+## Every sculpted foe is somebody the game knows, wears its skin, and stands on the table.
+func _sculpts() -> void:
+	for e in Rules.bestiary:
+		assert(Combat.bestiary_for(str(e["name"])).get("name") == e["name"], "%s is taken for %s" % [e["name"], Combat.bestiary_for(str(e["name"])).get("name")])
+	assert(Combat.bestiary_for("Two Goblins").get("slug") == "goblin" and Combat.bestiary_for("Dock Enforcer").is_empty(), "a foe's name is read wrong")
+	var was = GameState.character.get("world_id", "")
+	var board := preload("res://scenes/combat/board_3d.gd")
+	for id in WorldSkin.BUILTIN:
+		GameState.character["world_id"] = id
+		var plain: bool = WorldSkin.BUILTIN[id] == "fantasy"
+		assert(ResourceLoader.exists(board.sculpt_of("Goblin Raider")) == plain, "%s has the wrong world's goblin" % id)
+	GameState.character["world_id"] = was
+	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", "")))
+	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
+	assert(files.has("goblin.res") and files.has("ogre.res"), "the sculpts are gone: %s" % [files])
+	for f in files:
+		assert(known.any(func(s): return s != "" and (f.get_basename() == s or f.begins_with(s + "-"))), "%s is nobody in the bestiary, so nobody will ever see it" % f)
+		var m: Mesh = load("res://assets3d/sculpts/" + f)
+		var box := m.get_aabb()
+		assert(absf(box.position.y) < 0.01 and absf(box.size.y - 1.0) < 0.01, "%s does not stand on the table: %s" % [f, box])
+		assert((m.surface_get_material(0) as BaseMaterial3D).albedo_texture.get_width() >= 512, "%s has no skin and will be bright pink" % f)
+		assert(FileAccess.get_file_as_bytes("res://assets3d/sculpts/" + f).size() < 4_000_000, "%s was never slimmed" % f)
 
 
 ## Mana: one pool a character, worked out from the sheet it is asked about.

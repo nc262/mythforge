@@ -652,9 +652,9 @@ a good texture only costs the detail painted into it.
 
 **This fixes the substance and not the silhouette**, and that is the honest
 limit: a Neon Spire hero is in grey technical weave, still in a sleeveless tunic
-with thigh straps. A real cut needs new geometry, and image-to-3D is not
-available here — this whole stack is Vulkan *because* there is no CUDA on this
-machine, and the image-to-3D models are CUDA-only.
+with thigh straps. A real cut needs new geometry. Image-to-3D runs on this machine since
+2026-12 (`scripts/sculpt.py`, Vulkan, no CUDA), but it makes one solid statue, not a
+garment that bends with a body.
 
 #### Pouring cloth, which is not like pouring a material
 

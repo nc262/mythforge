@@ -1,0 +1,86 @@
+extends Node
+## A raw sculpt (~290,000 faces, 11 MB) in, what a two-inch figure needs out: one Mesh
+## resource with its skin inside, standing on y = 0, one unit tall, facing +Z.
+## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res
+const FACES := 45000
+const SKIN := 1024
+
+
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	get_tree().quit(0 if a.size() == 2 and slim(a[0], a[1]) else 1)
+
+
+func slim(from: String, to: String) -> bool:
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED
+	if doc.append_from_file(from, state) != OK or state.get_meshes().size() != 1:
+		push_error("not one readable mesh: " + from)
+		return false
+	var raw: ImporterMesh = state.get_meshes()[0].mesh
+	var arrays := raw.get_surface_arrays(0)
+	var many: int = arrays[Mesh.ARRAY_INDEX].size() / 3
+	raw.generate_lods(60.0, 0.0, [])
+	var pick: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in raw.get_surface_lod_count(0):       # each about half the one before
+		pick = raw.get_surface_lod_indices(0, i)
+		if pick.size() / 3 <= FACES:
+			break
+	# Only the corners still in use, moved so it stands on the table.
+	var box := AABB(arrays[Mesh.ARRAY_VERTEX][0], Vector3.ZERO)
+	for v in arrays[Mesh.ARRAY_VERTEX]:
+		box = box.expand(v)
+	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	var at := {}
+	var idx := PackedInt32Array()
+	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for i in pick:
+		if not at.has(i):
+			at[i] = pos.size()
+			pos.append((arrays[Mesh.ARRAY_VERTEX][i] - foot) / box.size.y)
+			nor.append(arrays[Mesh.ARRAY_NORMAL][i])
+			uv.append(arrays[Mesh.ARRAY_TEX_UV][i])
+		idx.append(at[i])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = pos
+	out[Mesh.ARRAY_NORMAL] = nor
+	out[Mesh.ARRAY_TEX_UV] = uv
+	out[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	var was: BaseMaterial3D = raw.get_surface_material(0)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_texture = _pack(was.albedo_texture)
+	var orm := _pack(was.metallic_texture)
+	skin.metallic = 1.0
+	skin.metallic_texture = orm
+	skin.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	skin.roughness_texture = orm
+	skin.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	mesh.surface_set_material(0, skin)
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	if ResourceSaver.save(mesh, to, ResourceSaver.FLAG_COMPRESS) != OK:
+		return false
+	var back: Mesh = ResourceLoader.load(to, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if (back.surface_get_material(0) as StandardMaterial3D).albedo_texture.get_width() == 0:
+		push_error("saved without its skin: " + to)
+		return false
+	print("SLIM %d -> %d faces, %.1f MB" % [many, idx.size() / 3, FileAccess.get_file_as_bytes(to).size() / 1e6])
+	return true
+
+
+func _pack(t: Texture2D) -> Texture2D:
+	var img := t.get_image()
+	if img.is_compressed():
+		img.decompress()
+	if img.get_width() > SKIN:
+		img.resize(SKIN, SKIN, Image.INTERPOLATE_LANCZOS)
+	img.generate_mipmaps()
+	var p := PortableCompressedTexture2D.new()
+	p.keep_compressed_buffer = true      # or it saves empty, and the figure is bright pink
+	p.create_from_image(img, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSY, false, 0.9)
+	return p

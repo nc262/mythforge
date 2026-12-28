@@ -266,22 +266,29 @@ func _beast(nm: String) -> Dictionary:
 
 
 func bestiary_for(nm: String) -> Dictionary:
-	var n := nm.to_lower()
 	# The active world's own compiled creatures take precedence — a world monster
 	# should read as itself, not fall through to a generic global entry.
-	for e in Compiler.creatures_for(GameState.world_id()):
-		if _beast_matches(n, e):
-			return e
-	for e in Rules.bestiary:
-		if _beast_matches(n, e):
-			return e
+	for kin in [Compiler.creatures_for(GameState.world_id()), Rules.bestiary]:
+		var best := {}
+		var most := 0
+		for e in kin:
+			var n := _beast_match(nm.to_lower(), e)
+			if n > most:
+				most = n
+				best = e
+		if not best.is_empty():
+			return best
 	return {}
 
 
-func _beast_matches(name_lower: String, e: Dictionary) -> bool:
-	var slug := str(e.get("slug", "")).replace("-", " ").replace("_", " ")
-	return (slug != "" and name_lower.contains(slug)) \
-		or name_lower.contains(str(e.get("name", "")).to_lower())
+## How much of the name this creature accounts for; the most wins, or a Zombie Hound
+## is a Zombie. It must start a word: a Hobgoblin is no goblin, nor an enfORCer an orc.
+func _beast_match(name_lower: String, e: Dictionary) -> int:
+	var most := 0
+	for call_it in [str(e.get("slug", "")).replace("-", " ").replace("_", " "), str(e.get("name", "")).to_lower()]:
+		if call_it != "" and (" " + name_lower.replace("-", " ")).contains(" " + call_it.replace("-", " ")):
+			most = maxi(most, call_it.length())
+	return most
 
 
 func weapon_dmg_type(nm: String) -> String:
