@@ -467,7 +467,7 @@
   },
   "Wizard": {
    "1": [
-    "Arcane Recovery (regain slots on a short rest, once/day)"
+    "Arcane Recovery (a short rest gives back a quarter of your spell power)"
    ],
    "2": [
     "Arcane Tradition"
@@ -549,7 +549,7 @@
   "Warlock": {
    "1": [
     "Otherworldly Patron",
-    "Pact Magic (slots return on a short rest)"
+    "Pact Magic (a short rest gives back half of your spell power)"
    ],
    "2": [
     "Eldritch Invocations"
@@ -1038,7 +1038,7 @@
   "Druid": [
    {
     "name": "Circle of the Land",
-    "line": "Natural Recovery: regain spell slots on a short rest; the land grants bonus spells."
+    "line": "Natural Recovery: a short rest gives back a quarter of your spell power; the land grants bonus spells."
    },
    {
     "name": "Circle of the Moon",

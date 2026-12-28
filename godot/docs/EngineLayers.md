@@ -117,7 +117,7 @@ function headers and their docstrings bought a boot sequence you can read.
 ### 3b. The third seam: pure rules leave the screen entirely
 
 `_create_hero` mixed two jobs. Seventy-nine lines of it were **pure**: ability
-priority, heritage bonuses, skill dedup, class features, a caster's first slots —
+priority, heritage bonuses, skill dedup, class features, a caster's first mana —
 rules about what a hero *is*, reading `Rules` tables and returning a Dictionary.
 The rest is screen work: commit the sheet, hand out the kit, narrate.
 

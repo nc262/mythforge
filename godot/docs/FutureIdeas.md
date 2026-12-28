@@ -43,5 +43,6 @@ Backlog row (with priority) → Roadmap milestone.
 - **Non-fantasy clothes on the figurine.** The only CC0 outfits on this rig are
   Peasant and Ranger. New geometry is the only real answer, and the image-to-3D
   models worth using need CUDA, which this machine does not have.
-- **Co-op.** There is no networking design, and local-first may not suit one.
+- **Co-op.** Wanted, and on the [Roadmap](Roadmap.md). There is no networking design, and
+  the kind is not chosen.
 - **A photo or share mode, a camp mode, a finale slideshow, festivals and seasons.**

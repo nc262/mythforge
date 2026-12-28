@@ -327,7 +327,7 @@ func _world(idea: String, payload: Dictionary) -> Dictionary:
 		+ "language. Answer in exactly three parts.\n"
 		+ "PART 1 — one or two sentences on how supernatural power manifests in this "
 		+ "world. The GM will describe ALL casting this way.\n"
-		+ "PART 2 — a single 1-3 word term this world uses for spell slots.\n"
+		+ "PART 2 — a single 1-3 word term this world uses for the energy its spells use up.\n"
 		+ "PART 3 — all twelve classes, one per line as `Class: Title`, each title "
 		+ "1-3 words in this world's language, in this order and no other:\n%s\n\n%s"
 		% ["\n".join(CLASSES), world_line])

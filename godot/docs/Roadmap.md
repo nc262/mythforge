@@ -27,6 +27,9 @@ Its rows are under "Now" in [Backlog.md](Backlog.md).
 
 - **Worlds that own their gear:** icons, weapons and armour per world family.
 - **Screens that use their space:** chat, Record, Appearance.
+- **More than one player.** Wanted, said 2026-12-28; which kind (one PC, one house or
+  online) and how many are not chosen, so there is no networking yet. Until then every new
+  rule belongs to a character, never to "the hero", so a second player can have one too.
 - **A voice for the narrator.** Nothing speaks yet; it needs a local voice engine.
 
 Everything further out is in [FutureIdeas.md](FutureIdeas.md).

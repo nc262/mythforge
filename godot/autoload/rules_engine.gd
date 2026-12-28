@@ -926,6 +926,41 @@ func full_caster_slots(level: int) -> Dictionary:
 	return out
 
 
+# ── Mana ────────────────────────────────────────────────────────────────────
+## One pool a character, on that character's own sheet: every question here takes the
+## sheet it is about. The size is worked out from the caster levels, never stored.
+## Big spells cost far more than small ones, or a day is all Fireballs.
+const MANA_COST := [0, 2, 4, 8, 13, 20]
+
+
+func mana_cost(circle: int) -> int:
+	return MANA_COST[clampi(circle, 0, 5)]
+
+
+## Tuned on simulated days of three fights (2026-12-28): a caster wins as often as with
+## the spell slots this replaced, whether they spread it out or spend it all at once.
+func mana_max(s: Dictionary) -> int:
+	var lv := caster_level(s)
+	return ceili(lv * (lv + 6) / 2.0)
+
+
+## The highest circle this character can pay for at all.
+func top_circle(s: Dictionary) -> int:
+	return mini(5, ceili(caster_level(s) / 2.0))
+
+
+## A save from before mana: as full as its spell slots were.
+func mana_from_slots(s: Dictionary) -> int:
+	var had := 0.0
+	var left := 0.0
+	for l in s.get("slots", {}):
+		var sl = s["slots"][l]
+		if sl is Dictionary:
+			had += int(sl.get("max", 0)) * mana_cost(int(str(l)))
+			left += maxi(0, int(sl.get("max", 0)) - int(sl.get("used", 0))) * mana_cost(int(str(l)))
+	return mana_max(s) if had <= 0.0 else roundi(mana_max(s) * left / had)
+
+
 func ability_mod(score: int) -> int:
 	return floori((score - 10) / 2.0)
 

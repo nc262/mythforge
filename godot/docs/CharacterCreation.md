@@ -21,7 +21,7 @@ spells for casters. Then Session Zero (tone), then the GM's opening scene.
 
 ## Leveling
 XP curve: triangular ×100 (L2@100, L3@300…). Level-up today: auto — avg
-hit-die HP, full heal, auto class features, caster slot growth. **The
+hit-die HP, full heal, auto class features, caster mana growth. **The
 level-up ceremony** (M2): roll-vs-average HP choice, feat/ASI at milestone
 levels, subclass at 3, learnable-spell picks by class circle — data all
 present in `tables.json` (feats, subclasses, subclass_grants, class_spells).

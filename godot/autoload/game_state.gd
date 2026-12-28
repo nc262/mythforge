@@ -9,7 +9,7 @@ const DEFAULT_SHEET := {
 	"name": "", "cls": "Adventurer", "level": 1, "xp": 0, "hp": 10, "hpMax": 10,
 	"ac": 10, "gold": 0,
 	"abilities": {"STR": 10, "DEX": 10, "CON": 10, "INT": 10, "WIS": 10, "CHA": 10},
-	"inventory": [], "conditions": [], "notes": "", "spells": [], "slots": {},
+	"inventory": [], "conditions": [], "notes": "", "spells": [],
 	"profSkills": [], "profSaves": [], "hitDie": 8, "hitDiceUsed": 0, "exhaustion": 0,
 	# WHAT THIS HERO LOOKS LIKE — the words the player wrote at the forge, and the
 	# brush they chose. Carried on the SHEET rather than passed to the one
@@ -538,7 +538,7 @@ func new_hero_sheet(nm: String, race: String, cls: String, rolled: Array[int],
 	var brush := str(extra.get("style", "")).strip_edges()
 	s["brush"] = brush if brush != "" else "painted"
 	if bool(preset.get("caster", false)):
-		s["slots"] = Rules.full_caster_slots(1)
+		s["mana"] = Rules.mana_max(s)
 		var seed: Array = Rules.tables.get("class_spells", {}).get(cls, [])
 		s["spells"] = []
 		for sp in seed:
@@ -553,7 +553,21 @@ func sheet() -> Dictionary:
 	for k in DEFAULT_SHEET["abilities"]:
 		if not s["abilities"].has(k):
 			s["abilities"][k] = 10
+	if not s.has("mana"):
+		s["mana"] = Rules.mana_from_slots(s)
+		s["features"] = s.get("features", []).map(func(f): return str(f).replace("slots return", "spell power returns").replace("regain slots", "regain spell power"))
+	s.erase("slots")
 	return s
+
+
+## What this world calls the power its spells cost.
+func mana_word() -> String:
+	var made: Dictionary = Rules.tables.get("class_reskins", {}).get(world_id(), {})
+	for w in global_get("cworlds"):
+		if w is Dictionary and str(w.get("id", "")) == world_id() and w.get("reskins") is Dictionary:
+			made = w["reskins"]
+	var word := str(made.get("slots", "")).strip_edges()
+	return word if word != "" else "mana"
 
 
 func set_sheet(s: Dictionary) -> void:
@@ -754,8 +768,9 @@ func rule(key: String, dflt = null):
 	return dflt
 
 
-## Cast a known spell, spending the lowest fitting slot. → note, or "" on fail.
-func cast_spell(nm: String) -> String:
+## Cast a known spell and pay for it, `stronger` circles above its own. → note, "✋ …"
+## when there is not enough, or "" for a spell nobody taught you.
+func cast_spell(nm: String, stronger := 0) -> String:
 	var s := sheet()
 	var known := {}
 	for sp in s.get("spells", []):
@@ -767,21 +782,12 @@ func cast_spell(nm: String) -> String:
 	var lv := int(known.get("level", 0))
 	var cast_note := ""
 	if lv > 0:
-		var slots: Dictionary = s.get("slots", {})
-		var found := ""
-		var keys := slots.keys()
-		keys.sort()
-		for l in keys:
-			if int(str(l)) >= lv and slots[l] is Dictionary \
-					and int(slots[l].get("used", 0)) < int(slots[l].get("max", 0)):
-				found = str(l)
-				break
-		if found == "":
-			return "✋ *No spell slot left for %s — a long rest restores your magic.*" % nm
-		slots[found]["used"] = int(slots[found]["used"]) + 1
+		var cost := Rules.mana_cost(lv + stronger)
+		if int(s["mana"]) < cost:
+			return "✋ *Not enough %s for %s: it costs %d and you have %d. A long rest restores it.*" % [mana_word(), nm, cost, int(s["mana"])]
+		s["mana"] = int(s["mana"]) - cost
 		set_sheet(s)
-		cast_note = " (L%s slot spent, %d/%d left)" % [found,
-			int(slots[found]["max"]) - int(slots[found]["used"]), int(slots[found]["max"])]
+		cast_note = " (%d %s, %d/%d left)" % [cost, mana_word(), int(s["mana"]), Rules.mana_max(s)]
 	var dc := Rules.spell_save_dc(s)
 	var stat := (" Spell save DC %d, spell attack %+d." % [dc, Rules.spell_attack(s)]) if dc > 0 else ""
 	return "*You cast **%s**%s.%s*" % [known.get("name", nm), cast_note, stat]
@@ -822,11 +828,7 @@ func award_xp(amount: int, reason := "") -> Dictionary:
 			var have: Array = s.get("features", [])
 			have.append_array(gained)
 			s["features"] = have
-		# Casters climb the slot table with their COMBINED caster level
-		# (half-casters count half — a Paladin's slots now actually exist).
-		var clv := Rules.caster_level(s)
-		if clv > 0:
-			s["slots"] = Rules.full_caster_slots(clv)
+		s["mana"] = Rules.mana_max(s)   # by COMBINED caster level; half-casters count half
 		note += "\n*LEVEL UP — you are now level %d! HP restored to %d.%s*" % [after, int(s["hpMax"]),
 			(" New: " + ", ".join(gained)) if not gained.is_empty() else ""]
 	set_sheet(s)
@@ -856,13 +858,9 @@ func spell_text() -> String:
 	for sp in spells:
 		known.append(str(sp.get("name", "")) + ((" (lvl %d)" % int(sp["level"])) if int(sp.get("level", 0)) > 0 else " (cantrip)"))
 	var t := "The player knows these spells: %s." % ", ".join(known)
-	var slots: Dictionary = s.get("slots", {})
-	var parts: Array[String] = []
-	for l in slots:
-		if slots[l] is Dictionary and int(slots[l].get("max", 0)) > 0:
-			parts.append("L%s %d/%d" % [l, maxi(0, int(slots[l]["max"]) - int(slots[l].get("used", 0))), int(slots[l]["max"])])
-	if not parts.is_empty():
-		t += " Spell slots remaining: %s. Don't let them cast a leveled spell with no slot left." % ", ".join(parts)
+	if Rules.mana_max(s) > 0:
+		t += " They have %d of %d %s left. Don't let them cast a spell that costs more than that: %s." % [int(s["mana"]), Rules.mana_max(s), mana_word(),
+			", ".join(range(1, Rules.top_circle(s) + 1).map(func(l): return "level %d costs %d" % [l, Rules.mana_cost(l)]))]
 	return t
 
 
@@ -1005,9 +1003,7 @@ func redirect_level(to_cls: String) -> String:
 	var delta := (Rules.class_hit_die(to_cls) / 2 + 1) - (Rules.class_hit_die(from_cls) / 2 + 1)
 	s["hpMax"] = maxi(1, int(s["hpMax"]) + delta)
 	s["hp"] = s["hpMax"]  # the level-up full heal still stands
-	var clv := Rules.caster_level(s)
-	if clv > 0:
-		s["slots"] = Rules.full_caster_slots(clv)
+	s["mana"] = Rules.mana_max(s)
 	set_sheet(s)
 	return "*The road forks — you take a level of %s (%s).*" % [to_cls, Rules.class_label(s)]
 
@@ -2413,12 +2409,23 @@ func short_rest() -> Dictionary:
 	else:
 		note = "*You rest an hour, but you're out of Hit Dice (%d/%d spent) — a long rest is what you need to heal.*" % [pool, pool]
 		why = " but I am out of Hit Dice"
+	var share := _mana_on_short_rest(s)
+	if share > 0.0 and int(s["mana"]) < Rules.mana_max(s):
+		s["mana"] = mini(Rules.mana_max(s), int(s["mana"]) + ceili(Rules.mana_max(s) * share))
+		note = note.trim_suffix("*") + " Your %s: %d/%d.*" % [mana_word(), int(s["mana"]), Rules.mana_max(s)]
 	_rest_companions(s, 0.5)
 	set_sheet(s)
 	_recharge_features("short")
 	advance_time(1)
 	var gm := "[I take a short rest%s.%s Briefly narrate the pause, then continue.]" % [why, here_pin()]
 	return {"note": note, "gm": gm}
+
+
+## Who gets magic back from an hour's rest, and how much of it.
+func _mana_on_short_rest(s: Dictionary) -> float:
+	if s.get("features", []).any(func(f): return str(f).begins_with("Pact Magic")):
+		return 0.5
+	return 0.25 if str(s.get("subclass", "")) == "Circle of the Land" or s.get("features", []).any(func(f): return str(f).begins_with("Arcane Recovery")) else 0.0
 
 
 ## Those who travel with you rest when you do. Nothing healed them before, which
@@ -2446,10 +2453,7 @@ func long_rest() -> Dictionary:
 		s["conditions"] = []
 		s["concentration"] = null
 		s["hitDiceUsed"] = 0
-	var slots: Dictionary = s.get("slots", {})
-	for l in slots:
-		if slots[l] is Dictionary:
-			slots[l]["used"] = 0
+	s["mana"] = Rules.mana_max(s)
 	if int(s.get("exhaustion", 0)) > 0:
 		s["exhaustion"] = int(s["exhaustion"]) - 1
 	_rest_companions(s, 0.5 if interrupted else 1.0)

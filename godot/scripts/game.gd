@@ -1500,8 +1500,8 @@ func _start_combat(foes: String) -> void:
 
 func _end_combat() -> void:
 	Mode.enter("Exploration")
-	_arm("")
 	var r: Dictionary = Combat.finish()
+	_arm("")   # after it is over: putting a spell away redraws a fight that is still on
 	if str(r["note"]) != "":
 		_say_system(str(r["note"]).replace("*", ""))
 	_render_combat()
@@ -1897,7 +1897,7 @@ func _on_sheet_action(meta) -> void:
 				if _castable().has(parts[1].uri_decode()):
 					_cast_in_combat(parts[1].uri_decode())
 				else:
-					_say_system("%s is no use in this fight, or you have no slot left for it." % parts[1].uri_decode())
+					_say_system("%s is no use in this fight, or you have too little %s." % [parts[1].uri_decode(), GameState.mana_word()])
 				return
 			note = GameState.cast_spell(parts[1].uri_decode())
 			tell_gm = not note.begins_with("✋")
@@ -2019,6 +2019,8 @@ func _on_combat_action(meta) -> void:
 		return
 	if m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
+	elif m == "pow":
+		_stronger()
 	elif m.begins_with("man:"):
 		var did: Dictionary = Combat.maneuver(m.substr(4))
 		if str(did["msg"]) != "":
@@ -2205,7 +2207,9 @@ func _deliver_player_hit(r2: Dictionary) -> void:
 		_round_gm.append(str(r2["msg"]))
 
 
-## ✦ A combat cast: one living foe → cast now; several → arm it and click one.
+## ✦ A combat cast. A cantrip at the only foe goes off at once; anything that costs
+## mana goes into your hand first, where the board shows what it does and it can be
+## made stronger.
 func _cast_in_combat(nm: String) -> void:
 	var foes: Array = Combat.hostiles("pc")
 	if foes.is_empty() or not _my_turn():
@@ -2219,13 +2223,10 @@ func _cast_in_combat(nm: String) -> void:
 		_say_system("✦ %s ready — point at the board to see who it catches, click to cast. Esc puts it away." % nm)
 		return
 	if Combat.is_aid(nm):
-		if Combat.is_for_all(nm) or not Combat.data()["combatants"].any(func(m): return str(m["id"]) != "pc" and m.get("side") == "ally"):
-			_deliver_player_hit(Combat.player_aid(nm, "pc"))
-			return
 		_arm(nm)
-		_say_system("✦ %s ready — click yourself or a friend. Esc puts it away." % nm)
+		_say_system("✦ %s ready — click %s. Esc puts it away." % [nm, "the board" if Combat.is_for_all(nm) else "yourself or a friend"])
 		return
-	if foes.size() == 1:
+	if foes.size() == 1 and int(Rules.spell_named(nm).get("level", 0)) == 0:
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
 		return
 	_arm(nm)
@@ -2234,7 +2235,19 @@ func _cast_in_combat(nm: String) -> void:
 
 func _arm(nm: String) -> void:
 	_armed_spell = nm
+	if Combat.power() != 0:
+		Combat.set_power(0)
 	_battle_grid.armed = nm
+	if Combat.active():
+		_render_combat()
+
+
+## Put more into the spell in your hand; past what you can pay it is back to plain.
+func _stronger() -> void:
+	if _armed_spell == "":
+		return
+	Combat.set_power(0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1)
+	_battle_grid._look()
 
 
 ## The mending or blessing in your hand, on whoever was clicked.
@@ -2482,7 +2495,7 @@ func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 	_rail_turn_id = cur_id
 
 
-## Spells that do something in a fight and that you have a slot for.
+## Spells that do something in a fight and that you can pay for.
 func _castable() -> Array[String]:
 	var s := GameState.sheet()
 	var out: Array[String] = []
@@ -2494,12 +2507,7 @@ func _castable() -> Array[String]:
 		if Combat.does(nm) == "" and (offensive.search(desc) == null or soothing.search(desc) != null):
 			continue
 		if int(sp.get("level", 0)) > 0:
-			var has_slot := false
-			for k in s.get("slots", {}):
-				var l = s["slots"][k]
-				if l is Dictionary and int(str(k)) >= int(sp["level"]) and int(l.get("used", 0)) < int(l.get("max", 0)):
-					has_slot = true
-			if not has_slot:
+			if int(s["mana"]) < Rules.mana_cost(int(sp["level"])):
 				continue
 		out.append(nm)
 	return out
@@ -2516,25 +2524,27 @@ func _cycle_spell(step: int) -> void:
 	_battle_grid.pad_aim()
 
 
-## Those spells + slots + feet left, one tracker row.
+## Those spells with what they cost, the pool, and feet left: one tracker row.
 func _combat_spell_row(c: Dictionary) -> String:
 	var s := GameState.sheet()
-	var parts: Array = _castable().map(func(nm): return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")])
 	var dim := Ui.c("ink_dim").to_html(false)
+	var parts: Array = _castable().map(func(nm):
+		var lv := int(Rules.spell_named(nm).get("level", 0))
+		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, Rules.mana_cost(lv)] if lv > 0 else ""))
 	var bits: Array[String] = []
 	if not parts.is_empty():
 		bits.append("   ".join(parts))
-	var slots: Dictionary = s.get("slots", {})
-	var slot_parts: Array[String] = []
-	var sk := slots.keys()
-	sk.sort()
-	for l in sk:
-		if slots[l] is Dictionary and int(slots[l].get("max", 0)) > 0:
-			slot_parts.append("L%s %d/%d" % [l, maxi(0, int(slots[l]["max"]) - int(slots[l].get("used", 0))), int(slots[l]["max"])])
+	var top := Rules.mana_max(s)
+	if top > 0:
+		var full := clampi(ceili(12.0 * int(s["mana"]) / top), 0, 12)
+		bits.push_front("[color=%s]%s %d/%d  %s[/color][color=%s]%s[/color]\n" % [Ui.c("amethyst").to_html(false), _bb(GameState.mana_word().capitalize()), int(s["mana"]), top, "▰".repeat(full), dim, "▱".repeat(12 - full)])
+	if _armed_spell != "" and (Combat.powers(_armed_spell) > 0 or Combat.power() > 0):
+		var base := int(Rules.spell_named(_armed_spell).get("level", 0))
+		var next := 0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1
+		bits.append("\n[color=%s]%s for %d[/color]   [url=pow]%s for %d ›[/url]\n" % [Ui.c("gold").to_html(false), _bb(_armed_spell), Rules.mana_cost(base + Combat.power()),
+			"Stronger," if next > 0 else "Plain,", Rules.mana_cost(base + next)])
 	if Combat.holding() != "":
 		bits.append("\n[color=%s]Keeping up %s[/color]\n" % [Ui.c("gold").to_html(false), _bb(Combat.holding())])
-	if not slot_parts.is_empty():
-		bits.append("[color=%s]Slots %s[/color]" % [dim, " ".join(slot_parts)])
 	if str(Combat.current(c).get("id", "")) == "pc":
 		var verbs: Array = Combat.MANEUVERS.keys().map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
 		bits.append("\n" + "    ".join(verbs) + "\n")
@@ -2736,16 +2746,9 @@ func _render_sheet() -> void:
 		for sp in spells:
 			var lv := int(sp.get("level", 0))
 			lines.append("  %s %s  [url=cast:%s]✦ cast[/url]" % [_bb(str(sp.get("name", ""))),
-				("(lvl %d)" % lv) if lv > 0 else "(cantrip)", str(sp.get("name", "")).uri_encode()])
-		var slots: Dictionary = s.get("slots", {})
-		var slot_parts: Array[String] = []
-		var slot_keys := slots.keys()
-		slot_keys.sort()
-		for l in slot_keys:
-			if slots[l] is Dictionary and int(slots[l].get("max", 0)) > 0:
-				slot_parts.append("L%s %d/%d" % [l, maxi(0, int(slots[l]["max"]) - int(slots[l].get("used", 0))), int(slots[l]["max"])])
-		if not slot_parts.is_empty():
-			lines.append("  Slots: %s" % "  ".join(slot_parts))
+				("(%d %s)" % [Rules.mana_cost(lv), _bb(GameState.mana_word())]) if lv > 0 else "(cantrip)", str(sp.get("name", "")).uri_encode()])
+		if Rules.mana_max(s) > 0:
+			lines.append("  %s %d/%d" % [_bb(GameState.mana_word().capitalize()), int(s["mana"]), Rules.mana_max(s)])
 	# Only features with an ACTION earn a HUD row; inert ones read in the menu.
 	var acted := false
 	for f in s.get("features", []):
@@ -3471,6 +3474,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_spell(1)
 		elif event.is_action_pressed("mf_spell_prev"):
 			_cycle_spell(-1)
+		elif event.is_action_pressed("mf_roll"):   # no roll is waiting: it puts more into the spell
+			_stronger()
 		elif event.is_action_pressed("ui_cancel") and _armed_spell != "":
 			_arm("")
 		elif event.is_action_pressed("ui_left"):

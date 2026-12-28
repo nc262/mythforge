@@ -81,7 +81,7 @@ func _seed() -> void:
 		"name": "Testwyn", "race": "Human", "cls": "Fighter", "level": 1, "xp": 0,
 		"hp": 12, "hpMax": 12, "ac": 12, "gold": 20,
 		"abilities": {"STR": 15, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 8},
-		"inventory": [], "conditions": [], "spells": [], "slots": {},
+		"inventory": [], "conditions": [], "spells": [],
 		"profSkills": ["athletics"], "profSaves": ["STR", "CON"], "hitDie": 10, "hitDiceUsed": 0,
 	}
 	# SEED THE SAVE FILE. Writing the file is what the game actually reads, so
@@ -226,15 +226,16 @@ func _mend_and_hold(asked: Array) -> void:
 	var was := GameState.sheet().duplicate(true)
 	var s := GameState.sheet()
 	s["spells"] = [{"name": "Healing Word", "level": 1}, {"name": "Bless", "level": 1}, {"name": "Misty Step", "level": 2}, {"name": "Hold Person", "level": 2}]
-	s["slots"] = {"1": {"max": 2, "used": 0}, "2": {"max": 90, "used": 0}}
+	s["mana"] = 900
 	GameState.set_sheet(s)
 	_ck(_game._castable().size() == 4, "aid: the fight offers %s" % [_game._castable()])
 	Combat._hurt_pc(5)
 	var hp := int(GameState.sheet()["hp"])
 	_game._on_combat_action("spl:Healing Word")
-	if board.armed != "":   # with a friend in the fight it asks who
-		_game._on_grid_token("pc")
+	_ck(board.armed == "Healing Word" and str(board._preview_aid("pc")).contains("Costs 2 of your 900"), "aid: the card does not say what it costs")
+	_game._on_grid_token("pc")
 	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "aid: Healing Word did not mend you (%d, was %d)" % [int(GameState.sheet()["hp"]), hp])
+	_check_stronger(board)
 	# The same from a pad: the shoulder button takes it up with the cursor on you, A gives it.
 	Combat._hurt_pc(20)
 	hp = int(GameState.sheet()["hp"])
@@ -248,6 +249,7 @@ func _mend_and_hold(asked: Array) -> void:
 	_press("ui_accept")
 	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "pad: A did not heal you")
 	_game._on_combat_action("spl:Bless")
+	_game._on_grid_token("pc")
 	_ck(Combat.has_cond("pc", "bless") and Combat.holding() == "Bless" and Combat.spent(""), "aid: Bless did not take, or cost no action")
 	await _next_round(asked)
 	_game._on_combat_action("spl:Misty Step")
@@ -309,6 +311,26 @@ func _bring_one_near() -> void:
 					return
 
 
+## Y puts more into the spell in hand, the card says so, and past the top it is plain again.
+func _check_stronger(board: Control) -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.set_sheet(GameState.sheet().merged({"cls": "Cleric", "level": 5, "classes": []}, true))
+	_game._arm("Healing Word")
+	var top := Combat.powers("Healing Word")
+	_ck(top == 2, "stronger: a level 5 cleric goes two circles up, not %d" % top)
+	_press("mf_roll")
+	_ck(Combat.power() == 1 and str(board._preview_aid("pc")).contains("Costs 4 of"), "stronger: Y did not raise it")
+	_ck(str(_game._combat_panel.text).contains("[url=pow]"), "stronger: the panel does not offer it")
+	for i in top:
+		_game._on_combat_action("pow")
+	_ck(Combat.power() == 0, "stronger: it does not come back round to plain")
+	_press("mf_roll")
+	_game._arm("")
+	_ck(Combat.power() == 0, "stronger: put away, the next spell starts plain")
+	GameState.set_sheet(was)
+	print("  stronger: %d step(s) above plain" % top)
+
+
 func _next_round(asked: Array) -> void:
 	_game._on_combat_action("cnext")
 	await _pump(asked)
@@ -319,7 +341,7 @@ func _burn_them(asked: Array) -> void:
 	var board: Control = _game._battle_grid
 	var s := GameState.sheet()
 	s["spells"] = s.get("spells", []) + [{"name": "Fireball", "level": 3}]
-	s["slots"] = {"3": {"max": 1, "used": 0}}
+	s["mana"] = 8
 	GameState.set_sheet(s)
 	var foes := Combat.hostiles("pc")
 	var spots := {}
@@ -366,7 +388,7 @@ func _burn_them(asked: Array) -> void:
 	await get_tree().process_frame
 	for id in hp:
 		_ck(int(Combat.combatant(str(id)).get("hp", 0)) < hp[id], "fireball: %s was shown inside it and took nothing" % id)
-	_ck(board.armed == "" and int(GameState.sheet()["slots"]["3"]["used"]) == 1, "fireball: the slot was not spent")
+	_ck(board.armed == "" and int(GameState.sheet()["mana"]) == 0, "fireball: the mana was not spent")
 	await _pump(asked)
 	print("  fireball: caught %d of %d by one click" % [spots["n"], foes.size()])
 
@@ -1150,11 +1172,10 @@ func _check_multiclass() -> void:
 	_ck(Rules.class_label(GameState.sheet()) == "Fighter 2 / Wizard 1", "multiclass: label wrong")
 	_ck(int(GameState.sheet().get("level", 0)) == 3, "multiclass: total level must stay 3")
 	_ck(Rules.caster_level(GameState.sheet()) == 1, "multiclass: one wizard level = caster level 1")
-	_ck(int(GameState.sheet().get("slots", {}).get("1", {}).get("max", 0)) > 0,
-		"multiclass: the first wizard level should open L1 slots")
+	_ck(int(GameState.sheet()["mana"]) == 4, "multiclass: the first wizard level should bring 4 mana")
 	_ck(Rules.cast_ability(GameState.sheet()) == "INT", "multiclass: casting should lean on the wizard's INT")
 	_ck(not Rules.learnable_spells(GameState.sheet()).is_empty(), "multiclass: wizard spells should be learnable now")
-	print("  multiclass: Fighter 2 / Wizard 1 — slots, INT casting, prereqs, label all hold")
+	print("  multiclass: Fighter 2 / Wizard 1 — mana, INT casting, prereqs, label all hold")
 
 
 ## Controller: the Pad autoload must have registered the app actions and given
@@ -1385,12 +1406,11 @@ func _item_id(nm: String) -> String:
 	return ""
 
 
-func _slots1() -> Dictionary:
-	var d = GameState.sheet().get("slots", {}).get("1", {})
-	return d if d is Dictionary else {}
+func _mana() -> int:
+	return int(GameState.sheet()["mana"])
 
 
-## ── COVERAGE GAP 1: SPELLS UNTIL THE SLOTS RUN OUT ──────────────────────────
+## ── COVERAGE GAP 1: SPELLS UNTIL THE MANA RUNS OUT ──────────────────────────
 ## The harness cast, but never to exhaustion — so the branch that REFUSES a cast
 ## had never run in a real game, and neither had the long rest that undoes it.
 ## Runs after _check_multiclass, which leaves a Fighter 2 / Wizard 1 holding INT
@@ -1466,33 +1486,33 @@ func _check_spells_to_exhaustion() -> void:
 	_ck(GameState.learn_spell(pick), "spells: learning %s should stick" % pick)
 	_ck(not GameState.learn_spell(pick), "spells: the same spell cannot be learned twice")
 
-	var maxs := int(_slots1().get("max", 0))
-	_ck(maxs > 0, "spells: the wizard level should open at least one L1 slot")
-	# Spend every slot there is. Nothing in the project had ever done this.
+	@warning_ignore("integer_division")
+	var maxs := _mana() / Rules.mana_cost(1)
+	_ck(maxs > 0, "spells: the wizard level should pay for at least one spell")
+	# Spend all there is. Nothing in the project had ever done this.
 	for i in maxs:
 		var out := GameState.cast_spell(pick)
 		_ck(out != "" and not out.begins_with("✋"), "spells: cast %d of %d should succeed" % [i + 1, maxs])
 		_ck(out.contains("DC %d" % dc), "spells: a cast should tell the player the save DC")
-	_ck(int(_slots1().get("used", 0)) == maxs, "spells: every slot should now be spent")
+	var dregs := _mana()
+	_ck(dregs < Rules.mana_cost(1), "spells: the mana should now be spent")
 
 	# THE BRANCH THAT HAD NEVER RUN.
 	var dry := GameState.cast_spell(pick)
-	_ck(dry.begins_with("✋"), "spells: casting with no slot left must refuse — got '%s'" % dry)
-	_ck(int(_slots1().get("used", 0)) == maxs,
-		"spells: a refused cast must not spend a slot that does not exist")
+	_ck(dry.begins_with("✋"), "spells: casting with no mana left must refuse — got '%s'" % dry)
+	_ck(_mana() == dregs, "spells: a refused cast must not spend anything")
 
 	# A cantrip is free forever — it must not be caught by the same guard.
 	if cantrip != "" and GameState.learn_spell(cantrip):
-		var c0 := int(_slots1().get("used", 0))
 		var cout := GameState.cast_spell(cantrip)
-		_ck(not cout.begins_with("✋"), "spells: a cantrip works with no slots left")
-		_ck(int(_slots1().get("used", 0)) == c0, "spells: a cantrip must not spend a slot")
+		_ck(not cout.begins_with("✋"), "spells: a cantrip works with no mana left")
+		_ck(_mana() == dregs, "spells: a cantrip must not spend mana")
 
 	# And the rest is what gives the magic back.
 	GameState.long_rest()
-	_ck(int(_slots1().get("used", 0)) == 0, "spells: a long rest restores every slot")
+	_ck(_mana() == Rules.mana_max(GameState.sheet()), "spells: a long rest restores the mana")
 	_ck(not GameState.cast_spell(pick).begins_with("✋"), "spells: ...and the spell casts again")
-	print("  spells: %d L1 slot(s) spent to empty, refusal fires, long rest restores" % maxs)
+	print("  spells: %d first-circle spell(s) to empty, refusal fires, long rest restores" % maxs)
 
 
 ## ── COVERAGE GAP 2: A LIVE TRADE ────────────────────────────────────────────

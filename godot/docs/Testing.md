@@ -274,7 +274,7 @@ now driven in `ui_playthrough`:
 
 | Area | What now runs |
 |---|---|
-| Spells in play | Every L1 slot spent to empty, the **refusal** that fires with none left, a cantrip that stays free, and the long rest that gives them back |
+| Spells in play | The mana spent to empty, the **refusal** that fires with none left, a cantrip that stays free, and the long rest that fills it |
 | Merchants | A buy debits and delivers · a purchase the hero cannot afford moves nothing · a sale credits and removes |
 | The Lore Book over a long campaign | 30 discoveries across 6 categories, a re-told fact deduped, and the book rendered **full** rather than empty |
 | Equip / unequip | Two weapons contesting one hand, unequip returning the slot, armour raising AC, a shield stacking on it, two rings filling two fingers |
@@ -309,7 +309,7 @@ rather than in [Backlog.md](Backlog.md).
 4. Sneak or persuade something → check tag → dice moment → consequence.
 5. Pick a fight → tracker: attack, Next through enemy and companion turns, take
    a hit (sheet HP drops), win → XP → killing-blow narration.
-6. Buy and haggle; equip; cast a levelled spell (a slot spends); short rest.
+6. Buy and haggle; equip; cast a levelled spell (mana spends); short rest.
 7. Get dropped to 0 HP → death saves both directions (stabilise / die → epitaph).
 8. Quit mid-fight → relaunch → Continue: the fight resumes where it stood.
 9. Continue next day → "Previously…" shows real events; the codex has the cast;

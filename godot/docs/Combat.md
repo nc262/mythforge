@@ -70,6 +70,35 @@ of its turns (`shake_off`), or is free after ten. You keep up one `conc` spell a
 being hurt asks a CON save for it, going down ends it. Your own grip never takes you, but
 it does take a friend.
 
+## Mana
+One pool per character, on that character's sheet (`mana`). Its size is worked out, never
+stored: `Rules.mana_max(sheet)` = caster level × (caster level + 6) / 2, so 4, 28 and 80 at
+levels 1, 5 and 10; a paladin or ranger counts half. Circles 1 to 5 cost 2, 4, 8, 13 and 20
+(`MANA_COST`). Cantrips are free. A long rest fills it; a short rest gives half back to
+Pact Magic, a quarter to Arcane Recovery and the Circle of the Land.
+
+- **Stronger** each circle above a spell's own costs that circle's price and adds half its
+  dice again (rounded up). Only spells with dice, only up to the highest circle you can
+  cast (`Combat.powers`). It is `power` on the combatant, read in `attack_of`, so the card,
+  the dice and the bill agree. The link in the fight panel, or Y on a pad.
+- **Its name** is the world's own (`GameState.mana_word`): the `slots` word of its reskins.
+- **Old saves** open with the same share of mana as they had of their slots (`GameState.sheet`).
+
+Tuned on simulated days of three fights with no long rest, 16 to 40 days a row. Share of
+fights won:
+
+| Wizard | Spell slots | Mana, plain | Mana, always strongest |
+|---|---|---|---|
+| Level 3 and a friend, 2 goblins and a bandit | 48% | 53% | 49% |
+| Level 5 and a friend, 2 bandits and a goblin | 74% | 72% | 71% |
+| Level 5 and 2 friends, ogre and 2 bandits | 37% | 34% | 40% |
+| Level 7 and a friend, ogre and 2 bandits | 14% | 15% | 23% |
+| Level 10 and 2 friends, 2 ogres and a bandit | 26% | 27% | 27% |
+
+Spending it all at once wins the first fight more often (level 5: 86% against 59%) and
+leaves nothing for the others, so how easily you can sleep decides what mana is worth.
+
+## Cantrips and whole fights
 A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.
 
 Whole fights, 60 each, both sides on `Combat.plan`. A cleric of level 5 and two companions

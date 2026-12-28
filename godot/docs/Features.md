@@ -61,7 +61,7 @@ limit of a material; see [CharacterRender.md](CharacterRender.md).
 ## Character and play
 
 12 classes with usable per-level features · 9 heritages · 8 backgrounds ·
-multiclassing · spellbooks with slots and save DCs · 13 equipment slots ·
+multiclassing · spellbooks with mana and save DCs · 13 equipment slots ·
 inspiration · exhaustion · the full condition set · feats and ASI at milestones
 · subclasses at 3 · death saves · short and long rests.
 

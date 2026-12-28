@@ -426,6 +426,9 @@ func _preview() -> Dictionary:
 ## What casting it now would cost you besides the slot.
 func _cost_rows(nm: String) -> Array:
 	var rows: Array = []
+	var lv := int(Rules.spell_named(nm).get("level", 0))
+	if lv > 0:
+		rows.append(["Costs %d of your %d %s" % [Rules.mana_cost(lv + Combat.power()), int(GameState.sheet()["mana"]), GameState.mana_word()], "ink_soft"])
 	if Combat.spent(nm):
 		rows.append(["Your %s is spent this turn" % ("bonus action" if Combat._bonus(nm) else "action"), "ink_soft"])
 	elif Combat._bonus(nm):
@@ -459,7 +462,7 @@ func _preview_blast() -> Dictionary:
 	elif does == "step":
 		out["rows"].append(["%d ft, and nobody gets a parting blow" % (Combat.distance(Combat.cell_of("pc"), _hover) * Combat.FEET_PER_CELL), "gold"])
 	elif does == "unconscious":
-		out["rows"].append(["5d8 hit points of them fall asleep, weakest first", "ink"])
+		out["rows"].append(["%dd8 hit points of them fall asleep, weakest first" % int(Combat.attack_of(Combat.combatant("pc"), armed)["n"]), "ink"])
 	elif does != "":
 		out["rows"].append(["%s save or be %s" % [Combat.attack_of(Combat.combatant("pc"), armed)["save"], Combat._shown_word(does)], "ink"])
 	else:

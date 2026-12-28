@@ -582,7 +582,7 @@ func _pay_for(nm: String, why: String) -> String:
 		return "✦ *Your %s is spent this turn.*" % ("bonus action" if _bonus(nm) else "action")
 	if why != "":
 		return "✦ *%s*" % why
-	var cast := GameState.cast_spell(nm)
+	var cast := GameState.cast_spell(nm, power())
 	if cast == "" or cast.begins_with("✋"):
 		return cast.trim_prefix("✋ ")
 	if _bonus(nm):
@@ -596,6 +596,32 @@ func _pay_for(nm: String, why: String) -> String:
 		c["_conc"] = nm
 		save(c)
 	return ""
+
+
+## How many circles above its own the hero is about to cast at. It sits on the
+## combatant, so `attack_of` and everything that asks it agree.
+func power() -> int:
+	return int(combatant("pc").get("power", 0))
+
+
+func set_power(n: int) -> void:
+	var c := data()
+	if not combatant("pc").is_empty():
+		combatant("pc")["power"] = n
+		save(c)
+
+
+## How much stronger `nm` could be cast right now: 0 when it has no dice to add to,
+## or the mana or the learning is not there.
+func powers(nm: String) -> int:
+	var lv := int(Rules.spell_named(nm).get("level", 0))
+	var s := GameState.sheet()
+	if lv == 0 or not does(nm) in ["", "heal", "unconscious"] or not bool(attack_of(combatant("pc"), nm)["dice"]):
+		return 0
+	var n := 0
+	while lv + n < Rules.top_circle(s) and Rules.mana_cost(lv + n + 1) <= int(s["mana"]):
+		n += 1
+	return n
 
 
 func _bonus(nm: String) -> bool:
@@ -906,11 +932,7 @@ func available_reactions(total: int, ac: int) -> Array:
 	if not can_react("pc"):
 		return out
 	var knows_shield: bool = s.get("spells", []).any(func(sp): return str(sp.get("name", "")).nocasecmp_to("Shield") == 0)
-	var has_slot := false
-	for l in s.get("slots", {}).values():
-		if l is Dictionary and int(l.get("used", 0)) < int(l.get("max", 0)):
-			has_slot = true
-	if knows_shield and has_slot and total < ac + 5:
+	if knows_shield and int(s["mana"]) >= Rules.mana_cost(1) and total < ac + 5:
 		out.append("shield")
 	if s.get("features", []).any(func(f): return str(f).matchn("*uncanny dodge*")):
 		out.append("dodge")
@@ -1012,9 +1034,10 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 			if int(sp.get("level", 1)) == 0:   # a cantrip grows with you, or foes outgrow it
 				var lv := int(s.get("level", 1))
 				a["n"] = int(a["n"]) * (1 + int(lv >= 5) + int(lv >= 11) + int(lv >= 17))
-			if bool(a["auto"]):
+			a["n"] = int(a["n"]) + ceili(int(a["n"]) / 2.0) * int(m.get("power", 0))   # each circle above its own: half its dice again
+			if bool(a["auto"]):   # every die is a dart, with its own +1
+				a["plus"] = int(a["plus"]) * int(a["n"]) * 3
 				a["n"] = int(a["n"]) * 3
-				a["plus"] = int(a["plus"]) * 3
 			var sv := RegEx.create_from_string("(?i)(STR|DEX|CON|INT|WIS|CHA)\\s+save").search(desc)
 			if sv != null:
 				a["save"] = sv.get_string(1).to_upper()

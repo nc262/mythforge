@@ -566,7 +566,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	GameState.character = {"id": "godot-selfcheck", "name": "Test"}
 	GameState.state = {"sheet": {"name": "Test Fighter", "cls": "Fighter", "level": 3, "hp": 24, "hpMax": 24,
 		"xp": 300, "abilities": {"STR": 16, "DEX": 12, "CON": 14}, "profSkills": [], "profSaves": [],
-		"hitDie": 10, "conditions": [], "spells": [], "slots": {}, "features": [], "gold": 0}}
+		"hitDie": 10, "conditions": [], "spells": [], "features": [], "gold": 0}}
 	assert(Combat.enter("Goblin") != "")
 	assert(Combat.active())
 	var cdat := Combat.data()
@@ -806,6 +806,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
 	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
 	_battle_rules()
+	_mana()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -814,7 +815,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	GameState.state["sheet"]["cls"] = "Wizard"
 	GameState.state["sheet"]["abilities"]["INT"] = 16
 	GameState.state["sheet"]["spells"] = [{"name": "Fire Bolt", "level": 0}, {"name": "Magic Missile", "level": 1}]
-	GameState.state["sheet"]["slots"] = {"1": {"max": 2, "used": 0}}
+	GameState.state["sheet"]["mana"] = 5
 	Combat.add_foe("Bandit")
 	var bid := ""
 	for m2 in Combat.data()["combatants"]:
@@ -825,7 +826,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_hero_turn(true)  # fresh round, fresh action
 	var sp := Combat.player_spell(bid, "Magic Missile")
 	assert(bool(sp["spent"]) and str(sp["msg"]).contains("damage"), "missiles land")
-	assert(int(GameState.sheet()["slots"]["1"]["used"]) == 1, "the slot burned")
+	assert(int(GameState.sheet()["mana"]) == 3, "the mana burned")
 	var sp2 := Combat.player_spell(bid, "Fire Bolt")
 	assert(not bool(sp2["spent"]), "casting spends the whole action")
 
@@ -2461,7 +2462,7 @@ The term for spell slots is "Echoes."
 	assert(int(abil.get("STR", 0)) >= int(abil.get("CHA", 0)),
 		"forge: a Fighter's best scores are not going to STR")
 	var wiz := GameState.new_hero_sheet("Test2", "Human", "Wizard", rolls)
-	assert(wiz.get("slots") != null, "forge: a caster leaves the anvil with no spell slots")
+	assert(int(wiz.get("mana", 0)) == 4, "forge: a caster leaves the anvil with no mana")
 	assert(int((wiz["abilities"] as Dictionary).get("INT", 0)) >= int(abil.get("STR", 0)) - 2,
 		"forge: a Wizard's best score is not going to its casting ability")
 	assert(int(forged.get("hp", 0)) == int(forged.get("hpMax", 0)) and int(forged.get("hp", 0)) > 0,
@@ -3257,7 +3258,7 @@ func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 func _area_spells() -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
 	GameState.state["sheet"].merge({"cls": "Wizard", "level": 5, "features": [], "spells": [{"name": "Fireball", "level": 3}],
-		"slots": {"3": {"max": 9999, "used": 0}}}, true)
+		"mana": 99999}, true)
 	for sp in Rules.spells:
 		if sp.has("shape") and not sp.has("does"):
 			var a := Combat.attack_of(Combat.combatant("pc"), str(sp["name"]))
@@ -3272,8 +3273,8 @@ func _area_spells() -> void:
 	var cone: Array = Combat.blast("Cone of Cold", [5, 5])["hit"]
 	assert(cone.has("Goblin") and cone.has("Ogre") and not cone.has("Bandit") and not cone.has("pc"), "a cone widens, and stops at 60 ft")
 	assert(Combat.blast("Cone of Cold", [3, 5])["hit"].is_empty(), "...and leaves what is behind you alone")
-	var used := int(GameState.sheet()["slots"]["3"]["used"])
-	assert(not bool(Combat.player_blast("Fireball", [2, 1])["spent"]) and int(GameState.sheet()["slots"]["3"]["used"]) == used, "a blast that catches no enemy costs nothing")
+	var had := int(GameState.sheet()["mana"])
+	assert(not bool(Combat.player_blast("Fireball", [2, 1])["spent"]) and int(GameState.sheet()["mana"]) == had, "a blast that catches no enemy costs nothing")
 	for y in Combat.MAP_ROWS:
 		Combat.set_edge([10, y], [11, y], "wall")
 	assert(not bool(Combat.blast("Fireball", [13, 5])["ok"]), "you cannot put one behind a wall")
@@ -3328,6 +3329,60 @@ func _area_spells() -> void:
 	GameState.state["sheet"] = was
 
 
+## Mana: one pool a character, worked out from the sheet it is asked about.
+func _mana() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	var table: Dictionary = Rules.tables["caster_slots"]
+	for lv in range(1, 10):
+		var s := {"cls": "Wizard", "level": lv}
+		assert(Rules.mana_max(s) >= Rules.mana_cost(Rules.top_circle(s)), "a wizard of level %d cannot pay for their best spell" % lv)
+		assert(Rules.top_circle(s) == table[str(lv)].size(), "circle %d opens at the wrong level" % Rules.top_circle(s))
+	assert(Rules.mana_max({"cls": "Fighter", "level": 9}) == 0 and Rules.mana_max({"cls": "Paladin", "level": 9}) == 20, "steel has none, and a paladin half")
+	# A save from before mana opens as full as its slots were, once.
+	var old := was.duplicate(true)
+	old.erase("mana")
+	old.merge({"cls": "Wizard", "classes": [], "level": 5, "features": ["Pact Magic (slots return on a short rest)"], "spells": [{"name": "Fireball", "level": 3}, {"name": "Shield", "level": 1}, {"name": "Sleep", "level": 1}],
+		"slots": {"1": {"max": 4, "used": 4}, "2": {"max": 3, "used": 0}, "3": {"max": 2, "used": 1}}}, true)
+	GameState.state["sheet"] = old
+	assert(int(GameState.sheet()["mana"]) == roundi(28 * 20.0 / 36.0) and not GameState.sheet().has("slots"), "an old save opens with %s" % GameState.sheet()["mana"])
+	assert(GameState.sheet()["features"] == ["Pact Magic (spell power returns on a short rest)"], "an old sheet still talks about slots")
+	GameState.state["sheet"]["features"] = []
+	assert(GameState.cast_spell("Fireball").contains("8/28 left"), "8 mana for a third-circle spell")
+	assert(GameState.cast_spell("Fireball").contains("0/28 left"), "...down to the last drop")
+	assert(GameState.cast_spell("Shield").begins_with("✋") and int(GameState.sheet()["mana"]) == 0, "what you cannot pay for costs nothing")
+	assert(int(GameState.sheet()["mana"]) == 0 and not GameState.state["sheet"].has("slots"), "...and the old slots do not come back")
+	GameState.long_rest()
+	assert(int(GameState.sheet()["mana"]) == 28, "a night fills it")
+	# An hour gives some back to those whose class says so, never past full.
+	var s2 := GameState.sheet()
+	s2["mana"] = 0
+	GameState.set_sheet(s2)
+	GameState.short_rest()
+	assert(int(GameState.sheet()["mana"]) == 0, "an hour gives a plain caster nothing")
+	for hour in [["Pact Magic (…)", 14], ["Arcane Recovery (…)", 21], ["Arcane Recovery (…)", 28], ["Arcane Recovery (…)", 28]]:
+		s2 = GameState.sheet()
+		s2["features"] = [hour[0]]
+		GameState.set_sheet(s2)
+		GameState.short_rest()
+		assert(int(GameState.sheet()["mana"]) == hour[1], "%s: %s after an hour, not %d" % [hour[0], GameState.sheet()["mana"], hour[1]])
+	# Stronger costs more and hits harder, and the board, the dice and the bill agree.
+	_stage([4, 5], {"Goblin": [12, 5]})
+	assert(Combat.powers("Sleep") == 2 and Combat.powers("Fireball") == 0 and Combat.powers("Shield") == 0, "stronger: as far as you have learned, and only what has dice")
+	var weak := Combat.sleep_odds(["Goblin"])
+	Combat.combatant("Goblin")["hp"] = 30
+	weak = Combat.sleep_odds(["Goblin"])
+	Combat.set_power(2)
+	assert(int(Combat.attack_of(Combat.combatant("pc"), "Sleep")["n"]) == 11 and float(Combat.sleep_odds(["Goblin"])["Goblin"]) > float(weak["Goblin"]) + 0.5, "two circles up, Sleep reaches a tougher goblin")
+	assert(bool(Combat.player_blast("Sleep", [12, 5])["spent"]) and int(GameState.sheet()["mana"]) == 28 - Rules.mana_cost(3), "...and is paid for")
+	assert(int(Combat.attack_of(Combat.combatant("Goblin"))["n"]) == int(Combat.attack_of({"id": "x", "name": "Goblin", "side": "enemy"})["n"]), "your power is yours alone")
+	# A forged world's own word reaches the player, from where forged worlds are kept.
+	var worlds = GameState.global_all().get("cworlds")
+	GameState.global_all()["cworlds"] = [{"id": GameState.world_id(), "reskins": {"slots": "Echoes"}}]
+	assert(GameState.mana_word() == "Echoes", "the world's own word for it is lost")
+	GameState.global_all()["cworlds"] = [] if worlds == null else worlds
+	GameState.state["sheet"] = was
+
+
 ## Mending, blessing, stepping away, and spells that take hold.
 func _aid_and_control() -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
@@ -3338,10 +3393,7 @@ func _aid_and_control() -> void:
 			known.append({"name": sp["name"], "level": sp["level"]})
 			assert(sp["does"] in ["heal", "step"] or fx.has(sp["does"]), "%s does something no rule knows: %s" % [sp["name"], sp["does"]])
 			assert(sp["does"] in ["heal", "step", "bless", "unconscious"] or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
-	var slots := {}
-	for l in 5:
-		slots[str(l + 1)] = {"max": 9999, "used": 0}
-	GameState.state["sheet"].merge({"cls": "Cleric", "level": 9, "features": [], "spells": known, "slots": slots, "conditions": [], "hpMax": 24}, true)
+	GameState.state["sheet"].merge({"cls": "Cleric", "level": 9, "features": [], "spells": known, "mana": 99999, "conditions": [], "hpMax": 24}, true)
 	var fresh := func(foes: Dictionary, friend: Array):
 		_stage([4, 5], foes)
 		Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 5, "hpMax": 20, "ac": 12, "init": 5, "side": "ally", "conditions": []})

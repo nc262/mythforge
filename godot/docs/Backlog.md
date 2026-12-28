@@ -29,7 +29,7 @@ BT-4 to BT-10 are the rest of the battle overhaul, in order; the rules so far ar
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| BT-4 | **Mana and stamina.** One mana pool replaces the spell slot table; one stamina pool, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Same two pools everywhere, named per world family (cyber: charge). Paying more should buy a stronger spell: Sleep is 5d8 for ever, so at level 9 it has a 0% chance on a 31 HP goblin | feature | L |
+| BT-4 | **Stamina.** One pool for each fighter, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Built like mana (on the character's own sheet, size worked out, a word per world); mana is done, see [Combat.md](Combat.md#mana) | feature | M |
 | BT-5 | **Being hurt changes what you can do.** Prone, slowed and frightened join held, asleep and tangled in `condition_fx`, on the hero too, plus a shove that puts foes there, or off a ledge. Foes should wake a sleeping friend | feature | M |
 | BT-6 | **Class features that do what they say.** Sneak Attack, Rage's resistance, Reckless Attack, Arcane Ward, Cutting Words and Wild Shape do nothing in a fight today | bug | M |
 | BT-7 | **Fights that end other ways.** Foes break and run when the fight turns; you flee by reaching the edge, which replaces the free "End combat" link | feature | M |

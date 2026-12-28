@@ -31,7 +31,7 @@ func _ready() -> void:
 		queue_free()
 		resolved.emit(dmg, note)
 	if reactions.has("shield"):
-		var b1 := _ico_button("shield", "Shield — +5 AC, spends a slot")
+		var b1 := _ico_button("shield", "Shield — +5 AC, costs %d %s" % [Rules.mana_cost(1), GameState.mana_word()])
 		b1.pressed.connect(func():
 			GameState.cast_spell("Shield")
 			if int(pend["total"]) < int(pend["ac"]) + 5:

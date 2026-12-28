@@ -466,25 +466,16 @@ func _page_powers() -> Control:
 	page.add_child(_last_column_wrap)
 	var spells: Array = s.get("spells", [])
 	if not spells.is_empty():
-		v.add_child(MythHeader.new("Spell Slots"))
-		var slots: Dictionary = s.get("slots", {})
-		var sk := slots.keys()
-		sk.sort()
-		var any_slot := false
-		for l in sk:
-			if slots[l] is Dictionary and int(slots[l].get("max", 0)) > 0:
-				any_slot = true
-				var used := int(slots[l].get("used", 0))
-				var pips := ""
-				for i in int(slots[l]["max"]):
-					pips += "○ " if i < used else "● "
-				var sl := Label.new()
-				sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				sl.add_theme_color_override("font_color", Ui.c("amethyst"))
-				sl.text = "Circle %s    %s" % [str(l), pips.strip_edges()]
-				v.add_child(sl)
-		if not any_slot:
-			v.add_child(_body("  Cantrips only — no slots to spend.", "ink_dim"))
+		v.add_child(MythHeader.new(GameState.mana_word().capitalize()))
+		if Rules.mana_max(s) > 0:
+			var pool := Label.new()
+			pool.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			pool.add_theme_color_override("font_color", Ui.c("amethyst"))
+			pool.text = "%d of %d" % [int(s["mana"]), Rules.mana_max(s)]
+			v.add_child(pool)
+			v.add_child(_body("  A long rest fills it. " + ", ".join(range(1, Rules.top_circle(s) + 1).map(func(l): return "Circle %d costs %d" % [l, Rules.mana_cost(l)])) + ".", "ink_dim"))
+		else:
+			v.add_child(_body("  Cantrips only: nothing to spend.", "ink_dim"))
 		v.add_child(MythHeader.new("Spells Known"))
 		v.add_child(_body("  " + ", ".join(spells.map(func(sp): return str(sp.get("name", "")))), "amethyst"))
 	var feats: Array = s.get("feats", [])

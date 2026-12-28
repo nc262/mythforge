@@ -330,7 +330,7 @@ func _seed() -> void:
 		"name": "Clickwyn", "race": "Human", "cls": "Fighter", "level": 1, "xp": 0,
 		"hp": 12, "hpMax": 12, "ac": 12, "gold": 20,
 		"abilities": {"STR": 15, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 8},
-		"inventory": [], "conditions": [], "spells": [], "slots": {},
+		"inventory": [], "conditions": [], "spells": [],
 		"profSkills": ["athletics"], "profSaves": ["STR", "CON"], "hitDie": 10, "hitDiceUsed": 0,
 	}
 	# SEED THE SAVE FILE. Writing the file is what the game actually reads, so
