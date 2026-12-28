@@ -1229,11 +1229,12 @@ func _build() -> void:
 	theme.set_font_size("font_size", "AccentButton", 17)
 
 	# Inputs — night wells with an amethyst focus ring.
-	theme.set_stylebox("normal", "LineEdit", _flat(c("night2"), c("border_soft")))
-	theme.set_stylebox("focus", "LineEdit", _flat(c("night2"), c("amethyst")))
-	theme.set_color("font_color", "LineEdit", c("ink"))
-	theme.set_color("font_placeholder_color", "LineEdit", c("ink_dim"))
-	theme.set_color("caret_color", "LineEdit", c("gold"))
+	for field in ["LineEdit", "TextEdit"]:   # TextEdit was left out, so every notes box was engine grey
+		theme.set_stylebox("normal", field, _flat(c("night2"), c("border_soft")))
+		theme.set_stylebox("focus", field, _flat(c("night2"), c("amethyst")))
+		theme.set_color("font_color", field, c("ink"))
+		theme.set_color("font_placeholder_color", field, c("ink_dim"))
+		theme.set_color("caret_color", field, c("gold"))
 
 	# Sliders — R6 AAA-05 / AES-18 (both Critical). Every knob in the game (the
 	# GM tuner, Session Zero, the Record's Table tab, the GM Forge) was a raw

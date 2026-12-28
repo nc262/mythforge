@@ -957,6 +957,9 @@ func _draw() -> void:
 		_draw_place_card(font, locations[_hover])
 
 
+const CARD_LINES := 7   # a city's nine trades fit; at 4 the list stopped after a comma
+
+
 ## ── AT-9: WHAT A PLACE IS, WHEN YOU POINT AT IT ──────────────────────────────
 ##
 ## This printed `lore.left(80)` as bare text — no name, no kind, nothing about
@@ -1015,7 +1018,7 @@ func _draw_place_card(font: Font, l: Dictionary) -> void:
 	var heights: Array = []
 	for ln in lines:
 		var sz := font.get_multiline_string_size(str(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, int(ln[1]))
-		var lh: float = minf(sz.y, float(int(ln[1])) * 4.4)   # at most ~3-4 lines of lore
+		var lh: float = minf(sz.y, float(int(ln[1])) * CARD_LINES * 1.3)
 		heights.append(lh)
 		h += lh + 3.0
 	h += pad - 3.0
@@ -1037,7 +1040,7 @@ func _draw_place_card(font: Font, l: Dictionary) -> void:
 		var ln: Array = lines[i]
 		var fs := int(ln[1])
 		draw_multiline_string(font, Vector2(at.x + pad, y + float(fs)), str(ln[0]),
-			HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, fs, 4, Color(ink, float(ln[2])))
+			HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, fs, CARD_LINES, Color(ink, float(ln[2])))
 		y += float(heights[i]) + 3.0
 
 
