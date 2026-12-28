@@ -2626,7 +2626,7 @@ The term for spell slots is "Echoes."
 	# Roads must be ROUTED across the land, not ruled between the pins. Every
 	# road-drawing site goes through _route(); a bare draw_line between two place
 	# positions is the straight-line spider-web this replaced.
-	assert(wm.contains("_route(pts[best_a], pts[best_b])"), "the inferred web follows the land")
+	assert(wm.contains("_draw_path(_route(pair[0], pair[1])"), "the inferred web follows the land")
 	assert(wm.contains("_route(pa, pb)"), "a named road follows the land")
 	assert(wm.contains("_route(here_p, target)"), "the hovered road follows the land")
 	assert(wm.contains("AStarGrid2D"), "routing uses the engine's own grid solver")

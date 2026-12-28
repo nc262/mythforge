@@ -93,7 +93,39 @@ func _ready() -> void:
 				if lr.intersects(rr):
 					_failed.append("%s chart: '%s' is lettered across the region banner '%s'" % [
 						wid2, nm2, rg["name"]])
+		# THE DRAWN GROUND (city or country) AGREES WITH THE PLACES ON IT: a
+		# region's name stands nearest one of its own places, and no building
+		# covers a pin. Both were wrong on the first draft of each.
+		add_child(chart)
+		chart.size = Vector2(1280, 800)
+		chart._sync_paper()
+		for rn in chart._city_label_at:
+			var near: Dictionary = {}
+			for l3 in chart.locations:
+				if str(l3.get("region", "")) == "":
+					continue
+				if near.is_empty() or chart._pos_of(l3).distance_to(chart._city_label_at[rn]) \
+						< chart._pos_of(near).distance_to(chart._city_label_at[rn]):
+					near = l3
+			if str(near.get("region", "")) != str(rn):
+				_failed.append("%s chart: region '%s' is lettered nearest '%s', which is in '%s'" % [
+					wid2, rn, near.get("name", ""), near.get("region", "")])
+		if chart._city != null and chart._is_city():
+			var vx: PackedVector2Array = chart._city._vx
+			if vx.is_empty():
+				_failed.append("%s chart: the city has no buildings" % wid2)
+			for l4 in chart.locations:
+				for q in range(0, vx.size(), 4):
+					if Geometry2D.is_point_in_polygon(chart._pos_of(l4), vx.slice(q, q + 4)):
+						_failed.append("%s chart: a building stands over '%s'" % [wid2, l4["name"]])
+						break
+		if chart._land_art != null and chart._land_art._vx.is_empty():
+			_failed.append("%s chart: painted country with nothing on it" % wid2)
 		chart.free()
+	# A shader that does not compile draws nothing and says so only in a log.
+	for sh in ["city_ground", "city_plate", "land_relief"]:
+		if (load("res://ui/%s.gdshader" % sh) as Shader).get_shader_uniform_list().is_empty():
+			_failed.append("%s.gdshader does not compile" % sh)
 
 	# Counting the work, not the ask — same lesson `terrain_probe` carries: a
 	# parse error in a class_name file is silent at the call site, so a summary

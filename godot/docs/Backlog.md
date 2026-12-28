@@ -19,6 +19,7 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
+| AT-23 | **Every world's map is a picture of that kind of world.** Rough and playable: cyber is a city (`map_city.gd`), fantasy, norse, pirate and horror are painted country (`map_land.gd`). If kept: each place gets its own small drawing (takes in AT-20's map half), dangerous and blocked roads change shape in the city, the minimap matches, then everyday and steam get cities of their own with different roofs and streets. Space is undecided: star chart (default) or station | feature | L |
 | AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
 | AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 
