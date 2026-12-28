@@ -116,6 +116,8 @@ func _ready() -> void:
 				_failed.append("%s chart: the city has no buildings" % wid2)
 			for l4 in chart.locations:
 				for q in range(0, vx.size(), 4):
+					if chart._city._uv[q].x == -2.0:
+						continue     # lawn and paving lie under a pin, not over it
 					if Geometry2D.is_point_in_polygon(chart._pos_of(l4), vx.slice(q, q + 4)):
 						_failed.append("%s chart: a building stands over '%s'" % [wid2, l4["name"]])
 						break
@@ -123,7 +125,16 @@ func _ready() -> void:
 			_failed.append("%s chart: painted country with nothing on it" % wid2)
 		chart.free()
 	# A shader that does not compile draws nothing and says so only in a log.
-	for sh in ["city_ground", "city_plate", "land_relief"]:
+	# The corner map is the Atlas shrunk. If its ground is any other size than the
+	# picture it is painted into, the dots stand on the wrong land.
+	var mini: Control = load("res://scenes/ui/mini_map.gd").new()
+	add_child(mini)
+	mini.size = Vector2(190, 124)
+	await get_tree().process_frame
+	if mini._ground.size != Vector2(mini._view.size):
+		_failed.append("minimap: its ground is %s in a picture of %s" % [mini._ground.size, mini._view.size])
+	mini.queue_free()
+	for sh in ["city_ground", "city_plate", "land_relief", "star_chart"]:
 		if (load("res://ui/%s.gdshader" % sh) as Shader).get_shader_uniform_list().is_empty():
 			_failed.append("%s.gdshader does not compile" % sh)
 

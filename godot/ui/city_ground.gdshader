@@ -7,6 +7,9 @@ uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform float sea_level = 0.5;
 uniform float aspect = 1.6;
 uniform float block = 0.046;   // one dock, in map heights
+uniform float night = 1.0;
+uniform vec4 street : source_color = vec4(0.8, 0.78, 0.72, 1.0);
+uniform vec4 water : source_color = vec4(0.5, 0.7, 0.8, 1.0);
 uniform vec4 lamp[8] : source_color;
 uniform float lit[8];
 uniform vec2 heart[32];
@@ -60,6 +63,11 @@ void fragment() {
 		// Black water, broken horizontal ripples of the shore's light.
 		float rip = vnoise(vec2(q.x * 26.0, q.y * 210.0 + TIME * 0.35));
 		col += glow * smoothstep(0.62, 0.95, rip) * 0.30 * on;
+	}
+	if (night < 0.5) {
+		float stir = vnoise(vec2(q.x * 22.0, q.y * 150.0 + TIME * 0.25));
+		col = wet > 0.5 ? water.rgb * (0.92 + 0.20 * smoothstep(0.55, 0.95, stir))
+			: street.rgb * (0.93 + 0.12 * vnoise(q * 9.0));
 	}
 	COLOR = vec4(col, 1.0);
 }

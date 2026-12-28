@@ -3098,12 +3098,16 @@ The term for spell slots is "Echoes."
 	# do catch is the field being quietly dropped again in a refactor.
 	assert(wm_src.contains("l.get(\"shop\"") or wm_src.contains("get(\"shop\", \"\")"),
 		"world_map.gd no longer reads a place's `shop` field - trade is invisible on the chart again (AT-7)")
-	assert(wm_src.contains("region_at") and wm_src.contains("region_n"),
-		"world_map.gd stopped handing region hearts to the chart shader - regions are back to floating text (AT-8)")
-	var shader_src := FileAccess.get_file_as_string("res://ui/chart_paper.gdshader")
-	assert(shader_src != "", "chart_paper.gdshader is missing - the Atlas has no paper")
-	assert(shader_src.contains("uniform vec2 region_at"),
-		"the chart shader no longer takes region hearts (AT-8)")
+	assert(wm_src.contains("region_at") and wm_src.contains("region_of"),
+		"world_map.gd stopped handing its places' regions to the ground - regions are back to floating text (AT-8)")
+	# EVERY FAMILY HAS EXACTLY ONE KIND OF MAP: a city, painted country, or space.
+	# One with none would draw bare city ground with nothing on it.
+	var wm_class = load("res://scenes/ui/world_map.gd")
+	for fam3 in WorldSkin.FAMILIES:
+		var maps := int(wm_class.MapCity.STYLE.has(fam3)) + int(wm_class.MapLand.LOOK.has(fam3)) + int(fam3 == "space")
+		assert(maps == 1, "the '%s' family has %d kinds of map, not one" % [fam3, maps])
+		assert(wm_class.MapCity.STYLE.has(fam3) or wm_class.MapPlace.PAINT.has(fam3),
+			"places in a '%s' world have no picture" % fam3)
 	# ONE FACE AND ONE SYMBOL SET ACROSS BOTH TIERS. `place_map` carried its own
 	# `_draw_mark` with four shapes of its own before `MapInk` existed, and the
 	# Atlas lettered in the theme default while the reference is a book map. Two

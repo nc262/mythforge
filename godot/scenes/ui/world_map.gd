@@ -25,25 +25,19 @@ var _camera := MythCamera.new()  # the shared MDL pan/zoom (adopted per Backlog 
 var _phase := 0.0
 var _paper: ColorRect = null
 var _paper_world := ""
-var _paper_regions := PackedVector2Array()
+## The ground alone, no pins, roads or lettering: what the minimap shows.
+var bare := false
 ## A built world draws its city here, over the ground and under the pins.
 const MapCity := preload("res://ui/map_city.gd")
 const MapLand := preload("res://ui/map_land.gd")
+const MapPlace := preload("res://ui/map_place.gd")
+const STARS := preload("res://ui/star_chart.gdshader")
 var _land_art: Node2D = null
 var _city: Node2D = null
 var _city_key := ""
+var _bare_key := ""
 var _city_names: Array[String] = []   # district index -> region name
 var _city_label_at := {}              # region name -> where its name has room
-## ── AT-10: WHAT IS DRAWN ON THE LAND ─────────────────────────────────────────
-## On a book map the land is not a colour, it is a SURFACE WITH THINGS ON IT:
-## ranges of little peaks, clumps of trees, a scatter of hills. Without them the
-## parchment renders a correct coastline round an empty beige field — which is
-## what the first parchment pass looked like, and why it read as unfinished
-## rather than as a map.
-##
-## Built once per (world, size) and cached: this is a few hundred glyphs and
-## `_draw` runs every frame for the cloud shadows.
-var _glyphs: Array = []          # {"p": Vector2, "kind": String, "s": float}
 var _glyph_key := ""
 ## Ornament: the rose, the ships, the thing in the deep. Placed in open water,
 ## cached with the glyphs, and never allowed near a pin — see _ensure_ornament.
@@ -147,8 +141,14 @@ func kind_shape(kind: String) -> String:
 ## all, so the silhouette has to do the whole job — which is a stronger version
 ## of the same accessibility rule, not a relaxation of it. `MapInk` is the single
 ## home; `place_map` had its own copy of this function before it existed.
-func _draw_mark(at: Vector2, kind: String, _col: Color, r: float) -> void:
-	MapInk.draw_mark(self, at, kind, _ink(), _paper_tone(), r * _mark_scale())
+func _draw_mark(at: Vector2, kind: String, r: float, seen_it := true, seed_v := 0) -> void:
+	if _is_city():
+		draw_circle(at, r, Color(_paper_tone(), 0.95 if seen_it else 0.55))
+		draw_arc(at, r, 0, TAU, 28, Color(_ink(), 1.0 if seen_it else 0.6), maxf(1.2, r * 0.17), true)
+		MapInk.draw_mark(self, at, kind, Color(_ink(), 1.0 if seen_it else 0.6), _paper_tone(), r * 0.62)
+	else:
+		MapPlace.draw(self, at, kind, _family(), r, _ink(), _paper_tone(), seen_it, seed_v)
+
 
 ## AT-1 — WHAT THE COLOURS MEAN.
 ##
@@ -205,50 +205,51 @@ func _sync_paper() -> void:
 	var wid := GameState.world_id()
 	if _paper_world != wid:
 		_paper_world = wid
-		_paper.material = WorldTerrain.for_world(wid).paper_material()
-		if _is_city():
+		var ground := WorldTerrain.for_world(wid)
+		if _is_land():
+			_paper.material = MapLand.ground_material(ground)
+		else:
 			var gm := ShaderMaterial.new()
-			gm.shader = MapCity.GROUND
-			for k in ["height_tex", "sea_level"]:
-				gm.set_shader_parameter(k, _paper.material.get_shader_parameter(k))
+			gm.shader = STARS if _is_space() else MapCity.GROUND
+			gm.set_shader_parameter("height_tex", ground.height_field())
+			gm.set_shader_parameter("sea_level", ground.sea)
 			_paper.material = gm
-		elif _is_land():
-			_paper.material = MapLand.ground_material(WorldTerrain.for_world(wid))
 	_paper.position = _camera.cam
 	_paper.size = size
 	_paper.scale = Vector2(_camera.zoom, _camera.zoom)
 	_sync_city()
 	_sync_land()
-	if _is_city() or _is_land():
-		return
-	# AT-8 — the regions the player has actually reached, in the shader's own UV
-	# space. Rebuilt only when the set changes: this runs every frame.
-	var uvs := _region_uvs()
-	if uvs != _paper_regions:
-		_paper_regions = uvs
-		var mat := _paper.material as ShaderMaterial
-		if mat != null:
-			mat.set_shader_parameter("region_n", uvs.size())
-			# The uniform is a fixed-size array; a short one leaves stale hearts
-			# behind it, and `region_n` would be the only thing hiding them.
-			var padded := PackedVector2Array(uvs)
-			while padded.size() < 8:
-				padded.append(Vector2.ZERO)
-			mat.set_shader_parameter("region_at", padded)
 
 
+func _family() -> String:
+	return WorldSkin.family_for_id(GameState.world_id())
+
+
+## Every family is one of three maps: a city, painted country, or space.
 func _is_city() -> bool:
-	return WorldSkin.family_for_id(GameState.world_id()) == "cyber"
+	return MapCity.STYLE.has(_family())
 
 
-## On painted country a place is a small picture, bigger than any tree or hill
-## round it. The key is drawn at the old size: it is a list, not a landscape.
-func _mark_scale() -> float:
-	return 2.7 if _is_land() else 1.5
+func _is_space() -> bool:
+	return _family() == "space"
+
+
+## Half the width of a place's own picture; a city's pin is a small disc, because
+## there the building behind it is the picture.
+func _place_r() -> float:
+	return 11.0 if _is_city() else clampf(size.x / 1600.0 * 27.0, 19.0, 30.0)
+
+
+## The room a place needs round it, for names and trees alike.
+func _place_box(p: Vector2) -> Rect2:
+	var r := _place_r()
+	if _is_city():
+		return Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0)
+	return Rect2(p - Vector2(r * 1.15, r * 1.3), Vector2(r * 2.3, r * 1.9))
 
 
 func _is_land() -> bool:
-	return MapLand.LOOK.has(WorldSkin.family_for_id(GameState.world_id()))
+	return MapLand.LOOK.has(_family())
 
 
 ## Country is replanted when a place becomes known, because its name, its pin and
@@ -271,6 +272,13 @@ func _sync_land() -> void:
 	if key == _city_key:
 		return
 	_city_key = key
+	if bare:          # nothing to keep clear of, so it never has to be replanted
+		var built := "%s@%dx%d" % [GameState.world_id(), int(size.x), int(size.y)]
+		if built != _bare_key:
+			_bare_key = built
+			(_paper.material as ShaderMaterial).set_shader_parameter("aspect", size.x / size.y)
+			_land_art.build(size, WorldTerrain.for_world(GameState.world_id()), [], [], [])
+		return
 	# Region names first, then place names, then trees round both.
 	var hearts := PackedVector2Array()
 	var owner_of: Array[int] = []
@@ -302,7 +310,7 @@ func _sync_land() -> void:
 	for l in locations:
 		if l is Dictionary and _known(str(l.get("name", ""))):
 			var nm := str(l["name"])
-			keep.append(Rect2(_pos_of(l) - Vector2(20, 20), Vector2(40, 40)))
+			keep.append(_place_box(_pos_of(l)))
 			if _label_at.has(nm):
 				var sz := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 				keep.append(Rect2(_label_at[nm] - Vector2(3, sz.y * 0.8), sz + Vector2(6, 2)))
@@ -346,17 +354,17 @@ func _known_ways() -> Array:
 ## The city is rebuilt only when what it must keep clear of changes: the size,
 ## or which places are known.
 func _sync_city() -> void:
-	if not _is_city():
-		if _city != null:
-			_city.visible = false
+	if _city != null:
+		_city.visible = _is_city()
+	if _is_land():
 		return
-	if _city == null:
+	if _city == null and _is_city():
 		_city = MapCity.new()
 		_city.show_behind_parent = true
 		add_child(_city)
-	_city.visible = true
-	_city.position = _camera.cam
-	_city.scale = Vector2(_camera.zoom, _camera.zoom)
+	if _city != null:
+		_city.position = _camera.cam
+		_city.scale = Vector2(_camera.zoom, _camera.zoom)
 	var key := _known_key()
 	if key == _city_key or size.x < 8.0:
 		return
@@ -373,18 +381,18 @@ func _sync_city() -> void:
 		if l is Dictionary and _city_names.has(str(l.get("region", ""))):
 			seeds.append(_pos_of(l))
 			owner_of.append(_city_names.find(str(l["region"])))
-	var ways := _known_ways()
+	var ways := [] if bare else _known_ways()
 	var pins: Array = []
+	var heroes: Array = []
 	for l in locations:
-		if l is Dictionary and _known(str(l.get("name", ""))):
+		if not bare and l is Dictionary and _known(str(l.get("name", ""))):
 			pins.append(_pos_of(l))
-	var towers: Array = []
-	for i in locations.size():
-		if locations[i] is Dictionary and str(locations[i].get("kind", "")) == "landmark" \
-				and _known(str(locations[i].get("name", ""))):
-			towers.append([_pos_of(locations[i]),
-				maxi(_city_names.find(str(locations[i].get("region", ""))), 0)])
-	_city.build(size, WorldTerrain.for_world(GameState.world_id()), seeds, owner_of, _city_names, pins, ways, towers)
+			heroes.append([_pos_of(l), maxi(_city_names.find(str(l.get("region", ""))), 0), str(l.get("kind", ""))])
+	var ground := WorldTerrain.for_world(GameState.world_id())
+	var built := "%s@%dx%d" % [GameState.world_id(), int(size.x), int(size.y)]
+	if _is_city() and not (bare and built == _bare_key):
+		_city.build(size, ground, seeds, owner_of, _city_names, pins, ways, heroes)
+	_bare_key = built
 	_city_label_at = _district_labels(seeds, owner_of, pins, ways)
 	_label_key = ""
 	var lit := PackedFloat32Array()
@@ -396,12 +404,13 @@ func _sync_city() -> void:
 	for i in 32:
 		hearts.append(seeds[i] / size if i < seeds.size() else Vector2.ZERO)
 		owners.append(owner_of[i] if i < seeds.size() else 0)
-	for m in [_paper.material as ShaderMaterial, _city.material as ShaderMaterial]:
-		if m == null:
-			continue
-		m.set_shader_parameter("lamp", PackedColorArray(MapCity.LAMPS))
-		m.set_shader_parameter("lit", lit)
 	var gm := _paper.material as ShaderMaterial
+	if _is_city():
+		MapCity.paint(gm, MapCity.STYLE[ground.family])
+		(_city.material as ShaderMaterial).set_shader_parameter("lit", lit)
+	else:
+		gm.set_shader_parameter("lamp", PackedColorArray(MapCity.LAMPS))
+	gm.set_shader_parameter("lit", lit)
 	gm.set_shader_parameter("aspect", size.x / size.y)
 	gm.set_shader_parameter("hearts", mini(seeds.size(), 32))
 	gm.set_shader_parameter("heart", hearts)
@@ -440,32 +449,11 @@ func _district_labels(seeds: PackedVector2Array, owner_of: Array[int], pins: Arr
 			# On dry land for its whole length, if there is any such spot.
 			var half := nm.length() * 0.45 * _region_px()
 			for k in range(-2, 3):
-				if _wet(ground, p + Vector2(half * k * 0.5, 0)):
+				if not _is_space() and _wet(ground, p + Vector2(half * k * 0.5, 0)):
 					room *= 0.6
 			if room > float(best.get(nm, 0.0)):
 				best[nm] = room
 				out[nm] = p
-	return out
-
-
-## Region hearts as UV, fog-gated. `_region_anchor` returns INF for a region with
-## nothing known inside it, which is exactly the gate the labels already use — so
-## the tint appears the moment the name does, and never before it.
-##
-## The HEART, not the anchor: `_region_anchor` is where the LABEL sits, dropped
-## below the cluster so it does not print through a pin. Dividing the land by
-## label positions would put every march a little south of where it belongs.
-func _region_uvs() -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for r in regions:
-		if not (r is Dictionary):
-			continue
-		var nm := str(r.get("name", ""))
-		if nm == "" or _region_anchor(nm) == Vector2.INF:
-			continue
-		out.append(Vector2(float(r.get("x", 50)) / 100.0, float(r.get("y", 50)) / 100.0))
-		if out.size() >= 8:
-			break     # the shader's array is eight; REGION_PLACE_CAP keeps worlds small
 	return out
 
 
@@ -537,59 +525,6 @@ func _ensure_land() -> void:
 ## place already uses. Going straight from pixels to cells would work today and
 ## break the moment the chart is drawn at anything but the full rect; percent is
 ## the one space the pins, the terrain and the paper all agree on.
-## Peaks on the high ground, trees on the low, hills between — sampled off the
-## SAME field the pins stand on, so a range drawn here is a range the roads
-## actually detour around.
-func _ensure_glyphs() -> void:
-	var key := "%s@%dx%d" % [GameState.world_id(), int(size.x), int(size.y)]
-	if _glyph_key == key:
-		return
-	_glyph_key = key
-	_glyphs.clear()
-	var g := WorldTerrain.for_world(GameState.world_id())
-	var urban: float = float(WorldTerrain.URBAN.get(g.family, 0.0))
-	# COVER COMES IN PATCHES. A per-cell dice roll scatters trees evenly across
-	# every plain on the map, which reads as speckle — no real map has woodland
-	# spread like static. A low-frequency field gates them instead, so forests
-	# are woods with edges and clearings between, and the same field thinned the
-	# hill arcs that were carpeting the whole interior.
-	var cover := FastNoiseLite.new()
-	cover.seed = g.seed_used + 5417
-	cover.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	cover.frequency = 0.055
-	# A stride, not every cell: 6144 glyphs is a texture, not a drawing. Peaks
-	# are sparser than trees because a mountain glyph is bigger and a range of
-	# six reads as a range where sixty reads as noise.
-	for cy in range(1, WorldTerrain.H - 1, 2):
-		for cx in range(1, WorldTerrain.W - 1, 2):
-			var c := Vector2i(cx, cy)
-			var k := g.klass(c)
-			if k == WorldTerrain.DEEP or k == WorldTerrain.SHOAL:
-				continue
-			var h := absi(hash(Vector2i(cx * 7, cy * 13)))
-			var roll := float(h % 1000) / 1000.0
-			var jit := Vector2(float((h >> 3) % 100) / 100.0 - 0.5,
-				float((h >> 9) % 100) / 100.0 - 0.5) * 1.6
-			var at := g.pct_of(c) + jit
-			var kind := ""
-			var scale := 1.0
-			var cv := cover.get_noise_2d(float(cx), float(cy)) * 0.5 + 0.5
-			if k == WorldTerrain.PEAK and roll < 0.72:
-				kind = "peak"
-				scale = 0.85 + float((h >> 5) % 60) / 100.0
-			elif k == WorldTerrain.HILL and cv > 0.60 and roll < 0.45:
-				kind = "hill"
-				scale = 0.8 + float((h >> 7) % 40) / 100.0
-			elif k == WorldTerrain.PLAIN and cv > 0.56 and roll < 0.72:
-				# A CITY HAS NO FORESTS. On an urban world the low ground carries
-				# built blocks instead — the same rule `Art.CHART_GROUND` states
-				# and the shader's `urban` term already follows.
-				kind = "block" if roll < 0.72 * urban else "tree"
-				scale = 0.75 + float((h >> 11) % 50) / 100.0
-			if kind != "":
-				_glyphs.append({"p": at, "kind": kind, "s": scale})
-
-
 ## ── AT-13: NAMES THAT DO NOT SIT ON TOP OF EACH OTHER ────────────────────────
 ##
 ## Every label was drawn at a fixed offset above its pin, so two places close
@@ -636,8 +571,7 @@ func _solve_labels(font: Font) -> void:
 		taken.append(_region_rect(font, str(rg["name"]), rg["at"]).grow(3.0))
 	for l0 in locations:
 		if l0 is Dictionary and _state_of(str(l0.get("name", ""))) != UNKNOWN and _in_focus(l0):
-			var room := 5.3 * _mark_scale()
-			taken.append(Rect2(_pos_of(l0) - Vector2(room, room), Vector2(room, room) * 2.0))
+			taken.append(_place_box(_pos_of(l0)))
 	for l in locations:
 		if not (l is Dictionary):
 			continue
@@ -652,9 +586,9 @@ func _solve_labels(font: Font) -> void:
 		# pull toward the pin, and keep the cheapest. A crowded chart degrades
 		# instead of stacking a name on whatever sat at the default.
 		var best_cost := INF
-		for dist in ([24.0, 32.0, 44.0] if _is_land() else [16.0, 26.0, 38.0]):
+		for dist in ([18.0, 28.0, 40.0] if _is_city() else [26.0, 36.0, 46.0, 58.0]):
 			for dir in LABEL_TRIES:
-				var c := p + Vector2(dir.x * (sz.x * 0.5 + 8.0), dir.y * dist)
+				var c := p + Vector2(dir.x * (sz.x * 0.5 + _place_r()), dir.y * dist)
 				var r := Rect2(c - Vector2(sz.x / 2.0, sz.y * 0.8), sz + Vector2(6, 4))
 				var cost: float = float(dist) * 0.4
 				for t in taken:
@@ -676,12 +610,12 @@ func _label(font: Font, nm: String, fallback: Vector2, sz: int, strength: float)
 		return
 	var at: Vector2 = _label_at.get(nm, fallback)
 	if _is_city():
-		# A SIGN, not lettering on paper: dark plate, light text.
+		# A SIGN, not lettering on paper: a plate in the city's own two tones.
 		var sz2 := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 		var box := Rect2(at - Vector2(6, sz2.y * 0.78), sz2 + Vector2(12, 1))
-		draw_rect(box, Color(0.02, 0.03, 0.06, 0.88))
+		draw_rect(box, Color(_paper_tone().darkened(0.45) if _family() == "cyber" else _paper_tone(), 0.90))
 		draw_rect(Rect2(box.position, Vector2(2.5, box.size.y)), Color(_ink(), strength))
-		draw_string(font, at, nm, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.90, 0.97, 1.0, strength))
+		draw_string(font, at, nm, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(_ink().lerp(Color.WHITE, 0.85) if _family() == "cyber" else _ink(), strength))
 		return
 	MapInk.draw_label(self, font, at, nm, sz, _ink(), _paper_tone(), strength)
 
@@ -697,57 +631,15 @@ func _ink() -> Color:
 	return WorldTerrain.for_world(GameState.world_id()).ink_colour()
 
 
-func _draw_glyphs() -> void:
-	var ink := _ink()
-	for gl in _glyphs:
-		var p: Vector2 = Vector2(gl["p"].x / 100.0 * size.x, gl["p"].y / 100.0 * size.y)
-		var sc: float = float(gl["s"])
-		match str(gl["kind"]):
-			"peak":
-				var w := 7.0 * sc
-				var hgt := 8.5 * sc
-				var a := p + Vector2(-w, 0)
-				var b := p + Vector2(0, -hgt)
-				var c2 := p + Vector2(w, 0)
-				# The shaded face first, then the outline over it — which is how
-				# an engraver builds a mountain and why it reads as solid.
-				draw_colored_polygon(PackedVector2Array([a, b, p + Vector2(0, 0)]),
-					Color(ink, 0.28))
-				draw_polyline(PackedVector2Array([a, b, c2]), Color(ink, 0.9), 1.6, true)
-			"hill":
-				var w2 := 5.0 * sc
-				draw_arc(p + Vector2(0, w2 * 0.4), w2, PI, TAU, 12, Color(ink, 0.7), 1.4, true)
-			"tree":
-				# A CROWN AND A TRUNK, not a bubble. At 3 px with a ring round it
-				# a tree reads as a dot, and a plain covered in dots reads as
-				# speckle rather than woodland — the shape has to say "tree" at
-				# the size it is actually drawn.
-				var r := 4.6 * sc
-				var crown := p + Vector2(0, -r * 0.55)
-				draw_line(p + Vector2(0, r * 0.75), crown, Color(ink, 0.72), 1.3, true)
-				var lobes := PackedVector2Array()
-				for li in 9:
-					var a2 := float(li) / 9.0 * TAU
-					var rr := r * (0.78 + 0.30 * float((li % 3)) / 2.0)
-					lobes.append(crown + Vector2(cos(a2), sin(a2) * 0.86) * rr)
-				draw_colored_polygon(lobes, Color(ink, 0.22))
-				lobes.append(lobes[0])
-				draw_polyline(lobes, Color(ink, 0.80), 1.25, true)
-			"block":
-				var bw := 4.4 * sc
-				var bh := 3.0 * sc
-				draw_rect(Rect2(p - Vector2(bw, bh) * 0.5, Vector2(bw, bh)), Color(ink, 0.22))
-				draw_rect(Rect2(p - Vector2(bw, bh) * 0.5, Vector2(bw, bh)), Color(ink, 0.75), false, 1.2)
-
-
 ## Furniture goes in the OPEN WATER, and only where the water is genuinely open:
 ## a ship drawn in a bay two cells from shore reads as a wreck, and a rose over a
 ## coastline is a mistake. Scored by how far each candidate is from any land, so
 ## the deep gets the ornament and the shallows are left alone.
 func _ensure_ornament() -> void:
-	if not _ornament.is_empty() and _glyph_key == "%s@%dx%d" % [
-			GameState.world_id(), int(size.x), int(size.y)]:
+	var key := "%s@%dx%d" % [GameState.world_id(), int(size.x), int(size.y)]
+	if _glyph_key == key:
 		return
+	_glyph_key = key
 	_ornament.clear()
 	var g := WorldTerrain.for_world(GameState.world_id())
 	var open: Array = []
@@ -783,12 +675,14 @@ func _ensure_ornament() -> void:
 	# Spread them: the three best cells are usually neighbours in one basin, and
 	# a rose with two ships stacked on it is worse than no ornament at all.
 	var want := ["rose", "ship", "beast", "ship"]
+	# The key and the title are printed over two corners; nothing goes under them.
+	var printed := [Rect2(0, size.y - 260.0, LEGEND_W + 70.0, 260.0), Rect2(0, 0, 350, 78)]
 	var placed: Array[Vector2] = []
 	for cand in open:
 		if _ornament.size() >= want.size():
 			break
 		var at: Vector2 = g.pct_of(cand["c"])
-		var far := true
+		var far := not printed.any(func(q): return q.has_point(at / 100.0 * size))
 		for q in placed:
 			if q.distance_to(at) < 26.0:
 				far = false
@@ -908,6 +802,13 @@ func _wander(pts: PackedVector2Array) -> PackedVector2Array:
 func _route(a: Vector2, b: Vector2) -> PackedVector2Array:
 	if _is_city():
 		return MapCity.expressway(a, b)
+	if _is_space():       # a jump lane: one clean arc, there is nothing to go round
+		var arc := PackedVector2Array()
+		var lift := (b - a).orthogonal() * 0.13 * (1.0 if a.x < b.x else -1.0)
+		for i in 33:
+			var t := i / 32.0
+			arc.append(a.lerp(b, t) + lift * 4.0 * t * (1.0 - t))
+		return arc
 	_ensure_land()
 	var key := "%d,%d|%d,%d" % [int(a.x), int(a.y), int(b.x), int(b.y)]
 	if _routes.has(key):
@@ -944,19 +845,51 @@ func _paper_tone() -> Color:
 func _draw_path(pts: PackedVector2Array, col: Color, w: float) -> void:
 	if pts.size() < 2:
 		return
-	if _is_city():
-		# AN EXPRESSWAY ON STILTS: its shadow on the streets, a dark deck, a lit
-		# line, and traffic going both ways.
-		draw_set_transform(_camera.cam + Vector2(0, 6) * _camera.zoom, 0.0, Vector2(_camera.zoom, _camera.zoom))
-		draw_polyline(pts, Color(0, 0, 0, 0.55), 9.0, true)
-		draw_set_transform(_camera.cam, 0.0, Vector2(_camera.zoom, _camera.zoom))
-		draw_polyline(pts, Color("1c2740"), 8.0, true)
-		draw_polyline(pts, col, w, true)
-		if not Ui.reduce_motion:
-			for i in 6:
-				var t := fposmod(float(i) / 6.0 + _phase * (0.02 if i % 2 == 0 else -0.02), 1.0)
-				draw_circle(_along(pts, t), 1.9, Color("fff2d0") if i % 2 == 0 else Color("ff5a4a"))
-		return
+	match _family():
+		"cyber":
+			# AN EXPRESSWAY ON STILTS: its shadow on the streets, a dark deck, a lit
+			# line, and traffic going both ways.
+			draw_set_transform(_camera.cam + Vector2(0, 6) * _camera.zoom, 0.0, Vector2(_camera.zoom, _camera.zoom))
+			draw_polyline(pts, Color(0, 0, 0, 0.55), 9.0, true)
+			draw_set_transform(_camera.cam, 0.0, Vector2(_camera.zoom, _camera.zoom))
+			draw_polyline(pts, Color("1c2740"), 8.0, true)
+			draw_polyline(pts, col, w, true)
+			if not Ui.reduce_motion:
+				for i in 6:
+					var t := fposmod(float(i) / 6.0 + _phase * (0.02 if i % 2 == 0 else -0.02), 1.0)
+					draw_circle(_along(pts, t), 1.9, Color("fff2d0") if i % 2 == 0 else Color("ff5a4a"))
+			return
+		"everyday":       # a main road: kerbs, tarmac, a dashed white line
+			draw_polyline(pts, Color("f7f3e8"), 12.0, true)
+			draw_polyline(pts, Color("70757c"), 9.0, true)
+			_draw_dashed_path(pts, Color("fbf8ee"), 1.4, 7.0, 6.0)
+			return
+		"steam":          # a railway: ballast, sleepers, two rails
+			draw_polyline(pts, Color("3d332b"), 11.0, true)
+			var sleepers := PackedVector2Array()
+			var gone := 0.0
+			for i in range(1, pts.size()):
+				var d := pts[i] - pts[i - 1]
+				var n := d.normalized().orthogonal()
+				while gone < d.length():
+					var c := pts[i - 1] + d.normalized() * gone
+					sleepers.append(c - n * 4.4)
+					sleepers.append(c + n * 4.4)
+					gone += 6.0
+				gone -= d.length()
+			if sleepers.size() > 1:
+				draw_multiline(sleepers, Color("94765a"), 2.0)
+			for side in [-2.4, 2.4]:
+				var rail := PackedVector2Array()
+				for i in pts.size():
+					var dir := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+					rail.append(pts[i] + dir.normalized().orthogonal() * side)
+				draw_polyline(rail, Color("e2d9c8"), 1.3, true)
+			return
+		"space":
+			draw_polyline(pts, Color(col, 0.16), 7.0, true)
+			_draw_dashed_path(pts, col, 1.6, 9.0, 5.0)
+			return
 	# The casing is the PAPER on parchment, not a dark outline: a road is a line
 	# scratched through the hatching, and the gap round it is what separates it.
 	draw_polyline(pts, Color(_paper_tone(), col.a * 0.9), w + 2.4, true)
@@ -997,7 +930,7 @@ func _region_anchor(rname: String) -> Vector2:
 		n += 1
 	if n == 0:
 		return Vector2.INF
-	if _city_label_at.has(rname) and (_is_city() or _is_land()):
+	if _city_label_at.has(rname) and not bare:
 		return _city_label_at[rname]
 	# Dropped below the cluster: place names draw ABOVE their pins, and a region
 	# with a single known place would otherwise print straight through it. The
@@ -1059,7 +992,7 @@ func _gui_input(event: InputEvent) -> void:
 		var prev_r := _region_hover
 		_hover = -1
 		for i in locations.size():
-			if _pos_of(locations[i]).distance_to(mp) < 22.0 / _camera.zoom:
+			if _pos_of(locations[i]).distance_to(mp) < maxf(22.0 / _camera.zoom, _place_r()):
 				_hover = i
 		_region_hover = -1
 		if _hover < 0:
@@ -1079,12 +1012,10 @@ func _draw() -> void:
 	# photograph of a tavern fireplace. The compiler knows where the real
 	# overhead plates live.
 	# The paper itself is `_paper`, a shader behind this node — see _sync_paper.
-	# What is DRAWN on the land goes here, under the roads and pins.
-	if not _is_city():
-		_ensure_glyphs()
+	if bare:
+		return
+	if _is_land():
 		_ensure_ornament()
-		if not _is_land():
-			_draw_glyphs()
 		_draw_ornament()
 	# Cloud shadows drift across the land.
 	if not Ui.reduce_motion:
@@ -1154,14 +1085,13 @@ func _draw() -> void:
 			# "map revealed" percentage for the same reason.
 			continue
 		var kind_s := str(l.get("kind", ""))
-		var col: Color = Ui.c(kind_color(kind_s))
 		var pulse := (0.5 + 0.5 * sin(_phase * 2.2)) if not Ui.reduce_motion else 0.5
 		# Quest pull: the destination beats gold on the paper.
 		if _questward(nm) and not is_here:
 			draw_texture_rect(Ui.glow_tex(), Rect2(p - Vector2(30, 30), Vector2(60, 60)), false, Color(Ui.c("gold"), 0.16 + 0.14 * pulse))
 			var star := "✦"
 			var ss := font.get_string_size(star, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
-			draw_string(font, p + Vector2(-ss.x / 2.0, -16), star, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, Color(_ink(), 0.75 + 0.25 * pulse))
+			draw_string(font, p + Vector2(-ss.x / 2.0, -5.0 - _place_r()), star, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, Color(_ink(), 0.75 + 0.25 * pulse))
 		# HEARD OF: THE SHAPE, NOT THE SUBSTANCE.
 		#
 		# Hollow, unlit, and no trade badge — you know the place is out there and
@@ -1172,14 +1102,13 @@ func _draw() -> void:
 		# to survive colour-blindness and a dimmed screen, which is the same rule
 		# KIND_MARK already follows for the seven kinds.
 		if state == HEARD:
-			_draw_mark(p, kind_s, Color(col, 0.30), 4.0 if i == _hover else 3.0)
-			draw_arc(p, 11.0, 0, TAU, 24, Color(_ink(), 0.40 if i == _hover else 0.26), 1.1)
+			_draw_mark(p, kind_s, _place_r() * (1.1 if i == _hover else 1.0), false, hash(nm))
 			_label(font, nm, p + Vector2(-font.get_string_size(nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 13).x / 2.0, -13),
-				13, 0.72 if i == _hover else 0.52)
+				13, 0.8 if i == _hover else 0.8)
 			continue
 		# The lamp of a visited place.
 
-		_draw_mark(p, kind_s, Color(col, 0.95), 7.0 if i == _hover else 5.0)
+		_draw_mark(p, kind_s, _place_r() * (1.12 if i == _hover else 1.0), true, hash(nm))
 		# AT-7 — WHO TRADES. A place carries a `shop` string and the Atlas never
 		# once read it: "shop" appeared here only as a KIND, so a settlement or a
 		# tavern with a keeper behind a counter looked exactly like one without,
@@ -1190,7 +1119,7 @@ func _draw() -> void:
 		# and trade is orthogonal to kind — overloading either would have broken
 		# the seven-kinds rule that KIND_MARK exists to keep.
 		if str(l.get("shop", "")) != "":
-			_draw_trade(p)   # visited only — the HEARD branch returned above
+			_draw_trade(p + Vector2(_place_r() * 0.92 - 8.0, 8.0 - _place_r() * 0.35))   # visited only — the HEARD branch returned above
 
 		if is_here:
 			var breathe := (2.0 * sin(_phase * 1.6)) if not Ui.reduce_motion else 0.0
@@ -1198,7 +1127,7 @@ func _draw() -> void:
 			# panel the chart used to be — measured on parchment at 1.05-1.23:1 on
 			# five of six worlds, so the one mark that answers "where am I" was
 			# the least visible thing on the sheet.
-			draw_arc(p, (21.0 if _is_land() else 13.0) + breathe, 0, TAU, 28, Color(_ink(), 0.9), 2.2, true)
+			draw_arc(p, _place_r() * 1.3 + 2.0 + breathe, 0, TAU, 28, Color(_ink(), 0.9), 2.2, true)
 		_label(font, nm, p + Vector2(-font.get_string_size(nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 14).x / 2.0, -14),
 			14, 1.0 if (i == _hover or is_here) else 0.85)
 	# THE FRAME AND THE KEY SIT ON THE SHEET, NOT ON THE MAP. Outside the camera
@@ -1307,9 +1236,9 @@ func _draw_place_card(font: Font, l: Dictionary) -> void:
 ## else by its caller — an undiscovered shop is not advertised.
 func _draw_trade(at: Vector2) -> void:
 	var c := at + Vector2(8.0, -8.0)
-	draw_circle(c, 4.0, Color(Ui.c("night"), 0.92))
-	draw_circle(c, 2.8, Ui.c("ember"))
-	draw_arc(c, 2.8, 0, TAU, 14, Color(Ui.c("night"), 0.85), 0.9, true)
+	draw_circle(c, 5.6, Color(Ui.c("night"), 0.95))      # a coin
+	draw_circle(c, 4.2, Ui.c("gold"))
+	draw_circle(c, 1.5, Color(Ui.c("night"), 0.8))
 
 
 ## AT-1 — THE ROADS A TRAVELLER KNOWS.
@@ -1344,24 +1273,53 @@ func _draw_named_roads() -> void:
 		var pb := _pos_of_named(b)
 		if pa == Vector2.INF or pb == Vector2.INF:
 			continue
-		var st := str(r.get("state", Rules.ROAD_DEFAULT))
-		var col := Ui.c(str(Rules.road_rule(st)["col"]))
-		var line := _route(pa, pb)
-		if st == "blocked":
-			# A closed road is still a road — draw it, then bar it, so the player
-			# can see the way they cannot take. Erasing it would read as "there
-			# was never a road here", which is a different fact.
-			_draw_dashed_path(line, Color(col, 0.55), 2.2)
-			# The bar sits at the road's own midpoint along its length, not at
-			# the midpoint of the straight line between the ends — on a road that
-			# bends around a bay those are nowhere near each other.
-			var m := int(line.size() / 2)
-			var mid: Vector2 = line[m]
-			var tang: Vector2 = (line[mini(m + 1, line.size() - 1)] - line[maxi(m - 1, 0)])
-			var n := (tang.normalized().orthogonal() if tang.length() > 0.01 else Vector2.UP) * 5.0
-			draw_line(mid - n, mid + n, Color(col, 0.9), 2.2, true)
-		else:
-			_draw_path(line, Color(col, 0.75 if st == "dangerous" else 0.5), 2.4)
+		_draw_way(_route(pa, pb), str(r.get("state", Rules.ROAD_DEFAULT)))
+
+
+## A ROAD'S STATE IS A SHAPE, not only a colour, and the same shape in every
+## world: whole is open, broken with a warning is dangerous, hollow and barred is
+## closed. A closed road is still drawn, because "you cannot take it" and "there
+## was never a road" are different facts.
+func _draw_way(pts: PackedVector2Array, st: String) -> void:
+	var col := Ui.c(str(Rules.road_rule(st)["col"]))
+	if _paper_tone().get_luminance() > 0.45:      # the panel colours are made for dark
+		col = col.lerp(Color(_ink(), 1.0), 0.30)
+		col.s = minf(col.s * 1.7, 0.92)
+	if st == "open":
+		_draw_path(pts, Color(_ink(), 0.8), 2.4)
+		return
+	var long := 0.0
+	for i in range(1, pts.size()):
+		long += pts[i - 1].distance_to(pts[i])
+	var small := long < 40.0        # the sample in the key
+	draw_polyline(pts, Color(_paper_tone(), 0.92), 9.0, true)
+	match st:
+		"blocked":
+			var mid := _along(pts, 0.5)
+			for half in [[0.0, 0.5 - 13.0 / maxf(long, 30.0)], [0.5 + 13.0 / maxf(long, 30.0), 1.0]]:
+				var part := PackedVector2Array()
+				for i in 25:
+					part.append(_along(pts, lerpf(half[0], half[1], i / 24.0)))
+				draw_polyline(part, col, 5.0, true)
+				draw_polyline(part, _paper_tone(), 2.2, true)
+			var k := 4.5 if small else 7.5
+			for d in [Vector2(1, 1), Vector2(1, -1)]:
+				draw_line(mid - d * k, mid + d * k, _paper_tone(), 6.0, true)
+				draw_line(mid - d * k, mid + d * k, col, 3.0, true)
+		"dangerous":
+			_draw_dashed_path(pts, col, 4.0, 5.0 if small else 13.0, 3.0 if small else 7.0)
+			var marks := 1 if small else maxi(1, int(long / 190.0))
+			for m in marks:
+				var at := _along(pts, (m + 0.5) / marks)
+				var k := 6.0 if small else 9.0
+				var tri := PackedVector2Array([at + Vector2(0, -k), at + Vector2(k * 0.95, k * 0.7), at + Vector2(-k * 0.95, k * 0.7)])
+				draw_colored_polygon(tri, col)
+				tri.append(tri[0])
+				draw_polyline(tri, _paper_tone(), 1.4, true)
+				draw_line(at + Vector2(0, -k * 0.4), at + Vector2(0, k * 0.15), _paper_tone(), 1.6, true)
+				draw_circle(at + Vector2(0, k * 0.42), 1.0, _paper_tone())
+		_:
+			_draw_dashed_path(pts, col, 3.0, 4.0, 4.0)
 
 
 ## Where a place sits, by name — Vector2.INF if the chart does not carry it.
@@ -1374,7 +1332,7 @@ func _pos_of_named(nm: String) -> Vector2:
 
 ## Dashes along a ROUTED road, not a straight one — a closed road bends exactly
 ## as the open one it replaced did, so the eye reads the same line struck out.
-func _draw_dashed_path(pts: PackedVector2Array, col: Color, w: float) -> void:
+func _draw_dashed_path(pts: PackedVector2Array, col: Color, w: float, dash := 4.0, gap := 3.0) -> void:
 	var on := true
 	var carry := 0.0
 	for i in range(pts.size() - 1):
@@ -1386,12 +1344,12 @@ func _draw_dashed_path(pts: PackedVector2Array, col: Color, w: float) -> void:
 		var dir := (b - a) / seg
 		var t := 0.0
 		while t < seg:
-			var run: float = minf((4.0 if on else 3.0) - carry, seg - t)
+			var run: float = minf((dash if on else gap) - carry, seg - t)
 			if on:
 				draw_line(a + dir * t, a + dir * (t + run), col, w, true)
 			t += run
 			carry += run
-			if carry >= (4.0 if on else 3.0):
+			if carry >= (dash if on else gap):
 				on = not on
 				carry = 0.0
 
@@ -1431,8 +1389,18 @@ func _web() -> Array:
 ## is the distinction AT-2 draws, but heavier than the glyphs: a road has to be
 ## findable across a plain of drawn trees.
 func _draw_roads() -> void:
+	# A pair with a NAMED road is drawn by that road alone: an open line under a
+	# barred one reads as open.
+	var named := {}
+	for r in GameState.roads():
+		if _known(str(r.get("from", ""))) and _known(str(r.get("to", ""))):
+			var a := _pos_of_named(str(r["from"]))
+			var b := _pos_of_named(str(r["to"]))
+			named[[a, b]] = true
+			named[[b, a]] = true
 	for pair in _web():
-		_draw_path(_route(pair[0], pair[1]), Color(_ink(), 0.8), 2.0)
+		if not named.has([pair[0], pair[1]]):
+			_draw_path(_route(pair[0], pair[1]), Color(_ink(), 0.8), 2.0)
 	# Named roads last, so they sit ON the web rather than under it.
 	_draw_named_roads()
 
@@ -1470,7 +1438,7 @@ func _region_rect(font: Font, rname: String, at: Vector2) -> Rect2:
 ## On a map with art under it a region's name is bigger and carries a halo, or
 ## it is the first thing to be lost.
 func _region_px() -> int:
-	return 18 if _is_city() or _is_land() else 13
+	return 18
 
 
 func _draw_regions(font: Font) -> void:
@@ -1489,17 +1457,18 @@ func _draw_regions(font: Font) -> void:
 		var wide := 0.0
 		for ch in rn:
 			wide += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + track
-		if _is_city():
+		if _family() in ["cyber", "space"]:
 			var d := maxi(_city_names.find(str(vis[i]["name"])), 0) % MapCity.LAMPS.size()
 			col = MapCity.LAMPS[d].lerp(Color.WHITE, 0.6)
-		elif _is_land():
+		else:
 			col = Color(_ink(), 0.95 if focused or i == _region_hover else 0.78)
+		if keep.intersects(Rect2(at.x - wide * 0.5, at.y - px, wide, px * 2.0)):
+			at.x = keep.end.x + wide * 0.5 + 8.0        # beside the key, not under it
 		var x := at.x - wide * 0.5
+		if _is_city() and _family() != "cyber":      # letters straight onto rooftops do not read
+			draw_rect(Rect2(x - 8.0, at.y - px * 0.72, wide + 12.0, px * 1.45), Color(_paper_tone(), 0.72))
 		for ch in rn:
-			if px > 13:
-				MapInk.draw_label(self, font, Vector2(x, at.y + 6.0), ch, px, col, Color(_paper_tone(), 0.34), col.a)
-			else:
-				draw_string(font, Vector2(x, at.y + 4.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+			MapInk.draw_label(self, font, Vector2(x, at.y + 6.0), ch, px, col, Color(_paper_tone(), 0.34), col.a)
 			x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + track
 		# A hairline under a focused region, so "which one am I in" survives a
 		# glance without reading the word.
@@ -1547,8 +1516,8 @@ func _draw_cartouche(font: Font) -> void:
 ## be BEFORE it is painted. One geometry, two readers — computing the rect twice
 ## is exactly how a legend and the thing dodging it drift apart.
 const LEGEND_PAD := 8.0
-const LEGEND_ROW := 17.0
-const LEGEND_W := 122.0
+const LEGEND_ROW := 22.0
+const LEGEND_W := 146.0
 
 func _legend_entries() -> Dictionary:
 	var kinds: Array[String] = []
@@ -1626,27 +1595,21 @@ func _draw_legend(font: Font) -> void:
 	for i in kinds.size():
 		var k: String = kinds[i]
 		var cy := at.y + pad + row * float(i) + row * 0.5
-		_draw_mark(Vector2(at.x + pad + 4.0, cy), k, Ui.c(kind_color(k)), 3.4 * 1.5 / _mark_scale())
-		draw_string(font, Vector2(at.x + pad + 14.0, cy + 4.0), str(KIND_LABEL[k]),
-			HORIZONTAL_ALIGNMENT_LEFT, w - 24.0, 11, Color(_ink(), 0.9))
+		_draw_mark(Vector2(at.x + pad + 10.0, cy + (0.0 if _is_city() else 2.0)), k, 8.5)
+		draw_string(font, Vector2(at.x + pad + 29.0, cy + 4.0), str(KIND_LABEL[k]),
+			HORIZONTAL_ALIGNMENT_LEFT, w - 40.0, 12, Color(_ink(), 0.9))
 	for j in road_states.size():
 		var st2: String = road_states[j]
 		var cy2 := at.y + pad + row * float(kinds.size() + j) + row * 0.5
-		var col2 := Ui.c(str(Rules.road_rule(st2)["col"]))
-		var x0 := at.x + pad
-		if st2 == "blocked":
-			_draw_dashed_path(PackedVector2Array([Vector2(x0, cy2), Vector2(x0 + 9.0, cy2)]),
-				Color(col2, 0.9), 2.0)
-		else:
-			draw_line(Vector2(x0, cy2), Vector2(x0 + 9.0, cy2), Color(col2, 0.9), 2.2, true)
-		draw_string(font, Vector2(at.x + pad + 14.0, cy2 + 4.0), str(Rules.road_rule(st2)["why"]),
-			HORIZONTAL_ALIGNMENT_LEFT, w - 24.0, 11, Color(_ink(), 0.9))
+		_draw_way(PackedVector2Array([Vector2(at.x + pad - 2.0, cy2), Vector2(at.x + pad + 23.0, cy2)]), st2)
+		draw_string(font, Vector2(at.x + pad + 29.0, cy2 + 4.0), str(Rules.road_rule(st2)["why"]),
+			HORIZONTAL_ALIGNMENT_LEFT, w - 40.0, 12, Color(_ink(), 0.9))
 	if e["trade"]:
 		# LAST ROW, and drawn with `_draw_trade` — the key is literally a picture
 		# of the mark it explains, which is the rule the kind marks already
 		# follow. Two drawings of one badge is how a legend starts lying.
 		var cyt := at.y + pad + row * float(kinds.size() + road_states.size()) + row * 0.5
-		_draw_trade(Vector2(at.x + pad - 4.0, cyt + 8.0))
-		draw_string(font, Vector2(at.x + pad + 14.0, cyt + 4.0), "trades here",
-			HORIZONTAL_ALIGNMENT_LEFT, w - 24.0, 11, Color(_ink(), 0.9))
+		_draw_trade(Vector2(at.x + pad + 2.0, cyt + 8.0))
+		draw_string(font, Vector2(at.x + pad + 29.0, cyt + 4.0), "trades here",
+			HORIZONTAL_ALIGNMENT_LEFT, w - 40.0, 12, Color(_ink(), 0.9))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.c("border"), 0.9), false, 2.0)

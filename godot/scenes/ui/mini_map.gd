@@ -1,14 +1,15 @@
 extends Control
-## The minimap — a corner whisper of the chart during exploration: the world's
-## painted map (or key art) under a scrim, lamp-dots for known places, the
-## you-are-here ring breathing. Click it to open the Atlas. Draw-only; all
+## The minimap — a corner whisper of the chart during exploration: the Atlas's
+## own ground under a scrim, lamp-dots for known places, the you-are-here ring
+## breathing. Click it to open the Atlas. Draw-only; all
 ## truth lives in GameState/Rules.
 
 signal open_atlas
 
 var _phase := 0.0
-var _paper: ColorRect = null
-var _paper_world := ""
+var _ground: Control = null
+var _view: SubViewport = null
+var _painted := ""
 
 
 func _ready() -> void:
@@ -22,40 +23,50 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(190, 124)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = "The chart — click to open the Atlas (Ctrl+M)"
-	set_process(not Ui.reduce_motion)
-	Art.art_ready.connect(func(_k): queue_redraw())
-	# THE SAME SHADER THE ATLAS DRAWS. The corner map used to cover-fit a chart
-	# PAINTING while the Atlas stretched it, so the two were pictures of different
-	# things and neither agreed with the pins on top. Full rect, one source.
-	_paper = ColorRect.new()
-	_paper.show_behind_parent = true
-	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_paper)
-	_sync_paper()
+	# THE ATLAS ITSELF, with nothing written on it, shrunk into the corner. The
+	# corner map used to be a different picture from the big one; this cannot be.
+	_ground = preload("res://scenes/ui/world_map.gd").new()
+	_ground.bare = true
+	# Painted once into a picture at twice the size, smoothed, and only again when
+	# what it shows changes. Drawn live at this size a city is pixel noise.
+	_view = SubViewport.new()
+	_view.size = Vector2i(GROUND_SIZE)
+	_view.msaa_2d = Viewport.MSAA_8X
+	_view.gui_disable_input = true
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_view)
+	_view.add_child(_ground)
+	_ground.custom_minimum_size = Vector2.ZERO    # the Atlas has one; it would crop the land under the dots
+	var pic := TextureRect.new()
+	pic.texture = _view.get_texture()
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.show_behind_parent = true
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pic)
+	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sync_ground()
 
 
-func _sync_paper() -> void:
-	if _paper == null:
-		return
-	var wid := GameState.world_id()
-	if _paper_world != wid:
-		_paper_world = wid
-		_paper.material = WorldTerrain.for_world(wid).paper_material()
-	_paper.size = size
-	_paper.visible = visible
+const GROUND_SIZE := Vector2(380, 248)
+
+func _sync_ground() -> void:
+	_ground.locations = GameState.places()
+	_ground.regions = GameState.regions()
+	var world = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}
+	_ground.here = str(world.get("here", ""))
+	_ground.fog = bool(GameState.rule("fog", true))
+	_ground.size = GROUND_SIZE
+	var shows: String = GameState.world_id() + _ground._city_key
+	if shows != _painted:
+		_painted = shows
+		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## Round-5 blocker: this floats above the transcript, and with no chart painted
-## it is an empty outlined box that covered live story text, the combat roll bar
-## and the composing status for a whole session. An empty frame is worth nothing
-## and costs the player words — so it only exists once it has a chart to show.
+## With nowhere on it this is an empty box over the story text, so it waits for
+## a place. It no longer waits for painted art: the ground is drawn, not painted.
 func _has_chart() -> bool:
-	var wid := GameState.world_id().validate_filename()
-	# R6 BLANK-02: a baked world ships six overhead plates, so ask the compiler
-	# before deciding the player gets no map. This box was empty in play not
-	# because the art was missing but because nobody looked where it lives.
-	return Compiler.chart_art(GameState.world_id()) != null \
-		or Art.has_art("chart-" + wid) or Art.has_art(wid)
+	return not GameState.places().is_empty()
 
 
 ## R11-03, properly this time. game.gd set `_mini_map.visible = false` when a
@@ -65,9 +76,9 @@ func _has_chart() -> bool:
 ## assignment is: the chart hides itself during combat.
 func _process(delta: float) -> void:
 	visible = _has_chart() and not Combat.active()
-	_sync_paper()
 	if not visible:
 		return
+	_sync_ground()
 	_phase += delta
 	queue_redraw()
 
@@ -78,8 +89,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	# The paper is `_paper`, the same shader the Atlas uses — see _sync_paper.
-	draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.c("night"), 0.34))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.c("night"), 0.22))
 	var world = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}
 	var here := str(world.get("here", ""))
 	var seen: Array = world.get("seen") if world.get("seen") is Array else []

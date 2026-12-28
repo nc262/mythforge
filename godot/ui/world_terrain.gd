@@ -115,17 +115,6 @@ const PAPER := {
 }
 
 
-## How much of this world is BUILT rather than grown — see the `urban` uniform in
-## chart_paper.gdshader. Read straight off `Art.CHART_GROUND`: cyber and steam
-## describe blocks and districts, everyday describes suburbs and town blocks, a
-## station is nothing but structure. Fantasy, norse, pirate and horror describe
-## country, and get none.
-const URBAN := {
-	"cyber": 1.0, "space": 0.92, "steam": 0.85, "everyday": 0.55,
-	"fantasy": 0.0, "norse": 0.0, "pirate": 0.0, "horror": 0.0,
-}
-
-
 ## Terrain classes, coarse on purpose — these are the words the placement scorer
 ## and the renderer both speak, so adding one means teaching both.
 enum { DEEP, SHOAL, COAST, PLAIN, HILL, PEAK }
@@ -486,26 +475,13 @@ func water_fraction() -> float:
 	return float(n) / float(_class.size())
 
 
-## ── THE PAPER ────────────────────────────────────────────────────────────────
+## ── THE FIELD, FOR WHOEVER DRAWS IT ────────────────────────────────────────
 ##
-## The chart, rendered FROM the ground rather than painted beside it. This is the
-## half that makes the rest honest: the pins, the roads and the picture are three
-## views of one field, so the paper cannot disagree with them — which is what
-## AT-4 asked for and could not have while the picture was generated separately.
-##
-## DRAWN BY A SHADER, not baked into an image. The first version interpolated
-## this 96x64 grid up to a 384x256 plate and drew it across ~680 px, zoomable to
-## 2.6x — roughly 1768 screen pixels from 96 samples of field. Interpolation
-## smooths; it cannot invent. The result was guaranteed blurry at any plate size,
-## and a bigger bake would have cost seconds of main thread for the same absence
-## of detail.
-##
-## `height_field()` hands the shader the grid as a texture and it stays the one
-## source of truth; the shader adds detail octaves that NOTHING gameplay-facing
-## reads. Re-deriving the terrain in GLSL would have been two versions of one
-## truth, which is the drift this repo has paid for six times over.
-const SHADER := preload("res://ui/chart_paper.gdshader")
-
+## The pins, the roads and the picture are three views of one field, so the map
+## cannot disagree with them. `height_field()` hands the shaders the grid as a
+## texture; they add detail that nothing in the game reads. It is drawn by a
+## shader and not baked to an image because 96x64 samples stretched over a
+## zoomable map are blurry at any plate size.
 var _field: ImageTexture = null
 
 
@@ -526,36 +502,6 @@ func height_field() -> ImageTexture:
 	_field = ImageTexture.create_from_image(
 		Image.create_from_data(W, H, false, Image.FORMAT_RF, buf))
 	return _field
-
-
-## A material ready to draw the chart with. Built per world; the caller owns it.
-func paper_material() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = SHADER
-	var g: Dictionary = GROUND.get(family, GROUND["fantasy"])
-	m.set_shader_parameter("height_tex", height_field())
-	m.set_shader_parameter("sea_level", sea)
-	m.set_shader_parameter("land_band", land_band)
-	# INF does not survive the trip to a shader uniform. A world with no peaks
-	# has `peak_at = INF`, and passing that gives a NaN comparison in GLSL that
-	# renders as a black plate — so a world with no high country is told its
-	# peaks begin above the highest ground there is.
-	m.set_shader_parameter("hill_at", hill_at if hill_at < INF else 2.0)
-	m.set_shader_parameter("peak_at", peak_at if peak_at < INF else 2.0)
-	m.set_shader_parameter("relief", float(g["relief"]))
-	# LESS INVENTED RELIEF WHERE THE GROUND IS BUILT ON. The detail octaves give a
-	# wilderness its ridges and crinkled coast; under city blocks they read as a
-	# wave texture competing with the streets, and two line systems at similar
-	# weight make hatching rather than either one.
-	m.set_shader_parameter("detail", 1.0 - 0.65 * float(URBAN.get(family, 0.0)))
-	m.set_shader_parameter("urban", float(URBAN.get(family, 0.0)))
-	m.set_shader_parameter("accent", Ui.c("amethyst"))
-	var pap: Dictionary = PAPER.get(family, PAPER["fantasy"])
-	m.set_shader_parameter("c_paper", Color(str(pap["paper"])))
-	m.set_shader_parameter("c_paper_dark", Color(str(pap["dark"])))
-	m.set_shader_parameter("c_ink", Color(str(pap["ink"])))
-	m.set_shader_parameter("c_land", Color(str(pap["land"])))
-	return m
 
 
 ## The sheet this world is drawn on — one place to ask, so the Atlas, the local
