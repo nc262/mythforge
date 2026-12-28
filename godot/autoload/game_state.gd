@@ -2142,6 +2142,26 @@ func uncover_trouble(place_name: String) -> String:
 	return ""
 
 
+## AT-16: the player's own words about a place. Never sent to the narrator.
+func place_note(place_name: String) -> String:
+	var w: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	var notes: Dictionary = w.get("place_notes") if w.get("place_notes") is Dictionary else {}
+	return str(notes.get(place_name, ""))
+
+
+func set_place_note(place_name: String, text: String) -> void:
+	if place_name == "" or text == place_note(place_name):
+		return
+	var w: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	var notes: Dictionary = w.get("place_notes") if w.get("place_notes") is Dictionary else {}
+	if text.strip_edges() == "":
+		notes.erase(place_name)
+	else:
+		notes[place_name] = text
+	w["place_notes"] = notes
+	save_kind("world", w)
+
+
 ## What is going wrong here, and how far along it is. {} if nothing.
 func trouble_at(place_name: String) -> Dictionary:
 	var key := _trouble_key(place_name)

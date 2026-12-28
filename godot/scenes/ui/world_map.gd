@@ -1005,6 +1005,9 @@ func _draw_place_card(font: Font, l: Dictionary) -> void:
 		lines.append(["click to look inside" if nm == here else "click to set out", 11, 0.55])
 	else:
 		lines.append(["You have heard of it. The road will teach you the rest.", 12, 0.8])
+	var note := GameState.place_note(nm).strip_edges()
+	if note != "":
+		lines.insert(2, ["Your note: " + note, 13, 0.92])
 
 	var w := 300.0
 	var pad := 10.0

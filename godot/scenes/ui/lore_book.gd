@@ -29,6 +29,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		accept_event()
 		closed.emit()
+		queue_free()   # as the button does; the play screen never listened, so Escape did nothing
 
 
 func _ready() -> void:
@@ -194,8 +195,25 @@ func _places() -> void:
 		var chip := ""
 		if not pk.is_empty():
 			chip = "%s [color=%s]%s[/color]" % [Ui.ico(str(pk["icon"]), 16), Ui.c("gold_soft").to_html(false), str(pk["label"])]
-		_host.add_child(_entry(nm, body, key,
-			"top-down illustrated map vignette of %s, %s, painted, no text" % [nm, Art.world_flavor()], chip))
+		var e := _entry(nm, body, key,
+			"top-down illustrated map vignette of %s, %s, painted, no text" % [nm, Art.world_flavor()], chip)
+		e.get_child(0).get_child(-1).add_child(_note_box(nm))   # under the entry's text
+		_host.add_child(e)
+
+
+## AT-16: the player's own note on a place; the map card shows it too. Saved when
+## the box loses focus and when it leaves the page, so Escape keeps what was typed.
+func _note_box(place: String) -> TextEdit:
+	var box := TextEdit.new()
+	box.placeholder_text = "Your notes on this place…"
+	box.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	box.scroll_fit_content_height = true
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.text = GameState.place_note(place)
+	var keep := func(): GameState.set_place_note(place, box.text)
+	box.focus_exited.connect(keep)
+	box.tree_exiting.connect(keep)
+	return box
 
 
 func _cast() -> void:

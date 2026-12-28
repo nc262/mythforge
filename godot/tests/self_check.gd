@@ -2758,6 +2758,11 @@ The term for spell slots is "Echoes."
 	assert(str(nt.get("why", "?")) == "" and str(rec_t.get("what", "")) == "a bandit gang is taking the trade road"
 		and str(rec_t.get("reach", "")) == "town",
 		"a sound read did not land as a known town trouble, trimmed: %s / %s" % [nt, rec_t])
+	# AT-16: a place note survives, and clearing the box removes it.
+	GameState.set_place_note("Hearthwood Market", "Talia owes me 5 gold")
+	assert(GameState.place_note("Hearthwood Market") == "Talia owes me 5 gold" and GameState.place_note("The Old Chapel") == "", "a place note was not kept")
+	GameState.set_place_note("Hearthwood Market", " ")
+	assert(not GameState.state["world"]["place_notes"].has("Hearthwood Market"), "a cleared note is still stored")
 	GameState.character = _nt_char
 	GameState.state = _nt_state
 	# THE EXAMPLE IS NOT THE STORY. With "press-gangs are taking men off the quay" as

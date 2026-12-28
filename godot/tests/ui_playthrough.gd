@@ -1452,11 +1452,25 @@ func _build_windows() -> void:
 	get_tree().root.add_child(rx)
 	await get_tree().process_frame
 	rx.queue_free()
+	var was_char = GameState.character
+	GameState.character = {"id": "dm-notes", "world_id": "embervale"}   # a world with places
 	var book: Node = load("res://scenes/ui/lore_book.tscn").instantiate()
 	get_tree().root.add_child(book)
 	for i in 5:
 		await get_tree().process_frame
-	book.queue_free()
+	# AT-16: typed and then closed by Escape, with the box still focused.
+	var boxes: Array = book.find_children("*", "TextEdit", true, false)
+	_ck(boxes.size() == GameState.places().size() and not boxes.is_empty(), "lore: every place has a notes box (%d)" % boxes.size())
+	if not boxes.is_empty():
+		boxes[0].text = "the cellar door is loose"
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	book._unhandled_key_input(esc)
+	await get_tree().process_frame
+	_ck(not is_instance_valid(book), "lore: Escape does not close the Lore Book")
+	_ck(GameState.place_note(str(GameState.places()[0]["name"])) == "the cellar door is loose", "lore: a note typed before closing the book was lost")
+	GameState.character = was_char
 	# Drive the real merchant open (now scenes/ui/merchant_window.gd) so a crash
 	# there surfaces here, not when a player walks up to a keeper mid-adventure —
 	# and assert the counter is genuinely stocked, not a bare dialog.
