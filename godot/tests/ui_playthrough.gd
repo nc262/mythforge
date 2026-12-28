@@ -237,6 +237,16 @@ func _burn_them(asked: Array) -> void:
 	_ck(board.armed == "Fireball", "fireball: choosing it does not ready it")
 	_game._on_combat_action("spl:Fireball")
 	_ck(board.armed == "", "fireball: choosing it again does not put it away")
+	# The same from a pad: a shoulder button takes it in hand with a foe under the cursor, B drops it.
+	_game._on_combat_action("spl:Fireball")
+	_game._arm("")
+	board._hover = [-1, -1]
+	for i in _game._castable().size() + 1:
+		if board.armed != "Fireball":
+			_press("mf_spell_next")
+	_ck(board.armed == "Fireball" and board._who_at(board._hover) != "", "pad: the shoulder button did not ready Fireball on a foe (armed '%s', cursor %s)" % [board.armed, board._hover])
+	_press("ui_cancel")
+	_ck(board.armed == "", "pad: B did not put the spell away")
 	_game._on_combat_action("spl:Fireball")
 	board._look_to(Vector2(int(spots["at"][0]), int(spots["at"][1])), true)
 	board._hover = spots["at"]
@@ -256,6 +266,19 @@ func _burn_them(asked: Array) -> void:
 	_ck(board.armed == "" and int(GameState.sheet()["slots"]["3"]["used"]) == 1, "fireball: the slot was not spent")
 	await _pump(asked)
 	print("  fireball: caught %d of %d by one click" % [spots["n"], foes.size()])
+
+
+## Press the pad button bound to an action, the way the game hears it.
+func _press(action: String) -> void:
+	_game._msg.release_focus()
+	for e in InputMap.action_get_events(action):
+		if e is InputEventJoypadButton:
+			var ev: InputEventJoypadButton = e.duplicate()
+			ev.pressed = true
+			ev.pressure = 1.0
+			_game._unhandled_input(ev)
+			return
+	_ck(false, "pad: nothing on the pad is bound to %s" % action)
 
 
 ## Let the table run until it is the player's again, closing what pops up: Escape
@@ -1035,7 +1058,7 @@ func _check_multiclass() -> void:
 ## every focus-driving ui_* action a joypad event; the grid pad cursor must
 ## emit the SAME signal a mouse click does.
 func _check_controller() -> void:
-	for a in ["mf_roll", "mf_end_turn", "mf_menu"]:
+	for a in ["mf_roll", "mf_end_turn", "mf_menu", "mf_spell_next", "mf_spell_prev"]:
 		_ck(InputMap.has_action(a), "pad: missing action %s" % a)
 	for a2 in ["ui_accept", "ui_cancel", "ui_up", "ui_down", "ui_left", "ui_right"]:
 		var has_joy := false

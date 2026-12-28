@@ -886,7 +886,7 @@ func _hurt(tgt_id: String, dmg: int) -> Dictionary:
 	save(c)
 	var fell := int(m["hp"]) <= 0
 	return {"fell": fell, "won": fell and won(),
-		"left": (" — the %s falls!" % m["name"]) if fell else " (%d/%d left)" % [int(m["hp"]), int(m["hpMax"])]}
+		"left": (" — %s falls!" % _named(m).replace("The ", "the ")) if fell else " (%d/%d left)" % [int(m["hp"]), int(m["hpMax"])]}
 
 
 func won() -> bool:

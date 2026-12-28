@@ -2169,7 +2169,7 @@ func _flush_round_gm() -> void:
 	var notes := "\n".join(_round_gm)
 	_round_gm = []
 	_last_player_msg = notes
-	_stream(Composer.envelope(notes))
+	_stream(Composer.fight_turn(notes))
 
 
 ## Deliver a player attack/cast result: sound, message, victory, GM note.
@@ -2289,6 +2289,7 @@ func _on_grid_token(id: String) -> void:
 
 ## The table's favorite question: the killing blow belongs to the player.
 func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
+	var scene := Composer.fight_text() if won else ""   # the fight is over by the time this is told
 	if won:
 		Sfx.play("chime")
 		var flash := create_tween()
@@ -2317,7 +2318,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 		var frame := before + "%s\n[%s%s]" % [mech_msg,
 			("My finishing flourish: " + flourish + ". ") if flourish != "" else "",
 			"Victory — the last foe falls! Narrate the killing blow in full cinema, then the aftermath." if won else "The foe falls — narrate the finish with cinema."]
-		_stream(Composer.envelope(frame))
+		_stream(Composer.fight_turn(frame, scene))
 	dlg.confirmed.connect(func(): go.call(input.text.strip_edges()))
 	dlg.canceled.connect(func(): go.call(""))
 	input.text_submitted.connect(func(t): dlg.hide(); go.call(t.strip_edges()))
@@ -2448,10 +2449,10 @@ func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 	_rail_turn_id = cur_id
 
 
-## Damaging spells you can cast right now + slots + feet left, one tracker row.
-func _combat_spell_row(c: Dictionary) -> String:
+## Damaging spells you can cast right now.
+func _castable() -> Array[String]:
 	var s := GameState.sheet()
-	var parts: Array[String] = []
+	var out: Array[String] = []
 	var offensive := RegEx.create_from_string("\\d+d\\d+")
 	var soothing := RegEx.create_from_string("(?i)heal|restore|regain|cure|mend")
 	for sp in s.get("spells", []):
@@ -2466,7 +2467,25 @@ func _combat_spell_row(c: Dictionary) -> String:
 					has_slot = true
 			if not has_slot:
 				continue
-		parts.append("[url=spl:%s]✦ %s[/url]" % [nm.uri_encode(), _bb(nm)])
+		out.append(nm)
+	return out
+
+
+## The pad's way to the same list: a shoulder button takes the next one in hand,
+## past the last one and you are back to your weapon.
+func _cycle_spell(step: int) -> void:
+	if not _can_fight() or not _my_turn():
+		return
+	var all: Array[String] = [""]
+	all.append_array(_castable())
+	_arm(all[posmod(all.find(_armed_spell) + step, all.size())])
+	_battle_grid.pad_aim()
+
+
+## Those spells + slots + feet left, one tracker row.
+func _combat_spell_row(c: Dictionary) -> String:
+	var s := GameState.sheet()
+	var parts: Array = _castable().map(func(nm): return "[url=spl:%s]✦ %s[/url]" % [nm.uri_encode(), _bb(nm)])
 	var dim := Ui.c("ink_dim").to_html(false)
 	var bits: Array[String] = []
 	if not parts.is_empty():
@@ -3412,7 +3431,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("mf_menu"):
 		_msg.grab_focus()
 	elif Mode.is_state("Combat") and _battle_grid.is_visible_in_tree() and not _msg.has_focus():
-		if event.is_action_pressed("ui_left"):
+		if event.is_action_pressed("mf_spell_next"):
+			_cycle_spell(1)
+		elif event.is_action_pressed("mf_spell_prev"):
+			_cycle_spell(-1)
+		elif event.is_action_pressed("ui_cancel") and _armed_spell != "":
+			_arm("")
+		elif event.is_action_pressed("ui_left"):
 			_battle_grid.pad_move(-1, 0)
 		elif event.is_action_pressed("ui_right"):
 			_battle_grid.pad_move(1, 0)

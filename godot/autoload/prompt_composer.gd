@@ -80,11 +80,47 @@ func envelope(player_msg: String, beats: Array = []) -> String:
 			t = (t.left(sp) if sp > 1200 else t) + " …(older entries trimmed for space)"
 		parts.append("[%s]" % t)
 	parts.append(PROTOCOL)
+	var fight := fight_text()
+	if fight != "":
+		parts.append(fight)
 	# The language pin sits LAST before the player's line — highest recency, so
 	# a long context can't bury it (Issue 4 root cause: language was never set).
 	parts.append("[LANGUAGE: Write every word of narration and dialogue in %s. Never switch to another language for any reason.]" % GameState.language())
 	parts.append(player_msg)
 	return "\n".join(parts)
+
+
+## Who is standing and who is down, while steel is out. Every turn reaches the model
+## with no memory of the last, so without this a round arrived as a few dice lines
+## under a page about the town: 6 finishing blows in 8 were answered with a morning
+## at the market.
+func fight_text() -> String:
+	var c := Combat.data()
+	if not bool(c.get("active", false)):
+		return ""
+	var up: Array[String] = []
+	var down: Array[String] = []
+	var friends: Array[String] = []
+	for m in c.get("combatants", []):
+		var hp := int(m.get("hp", 0))
+		var who := str(m.get("name", "?"))
+		if str(m.get("id", "")) == "pc":
+			continue
+		if hp <= 0:
+			down.append(who)
+			continue
+		if hp * 2 <= int(m.get("hpMax", 1)):
+			who += " (badly hurt)"
+		(friends if m.get("side") == "ally" else up).append(who)
+	return "[A FIGHT IS HAPPENING RIGHT NOW, round %d. Everyone here is in it or running from it: no greetings, no trade, no change of place. Facing me: %s. Fallen: %s.%s]" % [int(c.get("round", 1)),
+		", ".join(up) if not up.is_empty() else "nobody left standing", ", ".join(down) if not down.is_empty() else "none yet",
+		(" Fighting beside me: %s." % ", ".join(friends)) if not friends.is_empty() else ""]
+
+
+## The turn that tells what the dice just settled. `scene` is `fight_text` from
+## before the last foe fell, since by now that fight is over.
+func fight_turn(notes: String, scene := "") -> String:
+	return envelope("%s[This is what just happened in the fight. Tell exactly this in 2-5 sentences, opening on the blow itself, with these foes and in this place.]\n%s" % [scene + "\n" if scene != "" else "", notes.replace("*", "")])   # it copies the stars onto the page
 
 
 ## Non-Latin drift detector for the language guard. A drifted reply switches

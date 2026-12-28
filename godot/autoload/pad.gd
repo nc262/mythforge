@@ -9,14 +9,15 @@ extends Node
 ## themselves: game.gd routes mf_roll/mf_end_turn and steers the combat
 ## grid's pad cursor.
 ##
-## Known ceilings (tracked in Backlog): the forge stage rail and the combat
-## panel's inline spell links stay mouse-only — the nav buttons and grid
-## tokens cover their functions on pad.
+## Known ceilings: the forge stage rail and the combat panel's Dash, Break away and
+## Guard stay mouse-only. Spells are on the shoulder buttons.
 
 const ACTIONS := {
 	"mf_roll": JOY_BUTTON_Y,       # the dice moment / roll bar
 	"mf_end_turn": JOY_BUTTON_X,   # combat: end the turn
 	"mf_menu": JOY_BUTTON_START,   # focus the message box
+	"mf_spell_next": JOY_BUTTON_RIGHT_SHOULDER,   # combat: the next spell you can cast
+	"mf_spell_prev": JOY_BUTTON_LEFT_SHOULDER,    # B puts it away
 }
 
 

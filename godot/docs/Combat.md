@@ -49,6 +49,15 @@ each, friends and the hero included. Walls stop it, cover from where it bursts h
 DEX save, and one that would catch no enemy costs nothing. If the blast that wins the
 fight would also drop the hero, they are left on 1 HP.
 
+On a pad the shoulder buttons go through the spells you can cast and B puts one away.
+
+## Telling it
+The narrator keeps no memory between turns. `Composer.fight_text` (in every envelope
+while a fight is on) says who stands and who is down, and `fight_turn` wraps what the
+dice settled. Measured on the real model: without them 10 turns in 18 told the fight and
+only 2 finishing blows in 8, the rest opened on a morning at the market; with them 17 in 17,
+and 9 in 9 for the blow that ends it.
+
 ## Pace
 Measured with both sides playing `Combat.plan`, 30 fights on each of four layouts
 against a goblin, a wolf, an ogre and a bandit: the first blow lands in round 1 and a

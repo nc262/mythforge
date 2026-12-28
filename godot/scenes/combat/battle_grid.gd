@@ -299,6 +299,17 @@ func pad_move(dx: int, dy: int) -> void:
 	_look()
 
 
+## A pad has no cursor until it moves one: start it on the nearest foe.
+func pad_aim() -> void:
+	var foes := Combat.hostiles("pc")
+	if int(_hover[0]) >= 0 or foes.is_empty():
+		return
+	var me := Combat.cells_of("pc")
+	foes.sort_custom(func(a, b): return Combat.gap(me, Combat.cells_of(str(a["id"]))) < Combat.gap(me, Combat.cells_of(str(b["id"]))))
+	_hover = Combat.cell_of(str(foes[0]["id"])).duplicate()
+	_look()
+
+
 func pad_activate() -> void:
 	if _hover[0] >= 0:
 		_pick([int(_hover[0]), int(_hover[1])])
@@ -598,12 +609,12 @@ func _point_out(c: Dictionary, pos: Dictionary, cs: Vector2) -> void:
 		tags.append(tag)
 		draw_rect(tag, Color(Ui.c("night"), 0.75))
 		draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink"))
-	if more and int(c.get("round", 1)) == 1:
-		var tip := "Drag with the right button to look around · wheel to zoom"
+	if armed != "" or (more and int(c.get("round", 1)) == 1):
+		var tip := "Drag with the right button to look around · wheel to zoom" if armed == "" else "%s in hand · Esc puts it away" % armed
 		var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var tp := Vector2(view.end.x - tw - 12.0, view.position.y + 20.0)
 		draw_rect(Rect2(tp + Vector2(-5, -12), Vector2(tw + 10, 17)), Color(Ui.c("night"), 0.7))
-		draw_string(font, tp, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink_dim"))
+		draw_string(font, tp, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink_dim") if armed == "" else Ui.c("gold_soft"))
 
 
 func _draw() -> void:

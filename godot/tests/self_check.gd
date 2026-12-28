@@ -3308,6 +3308,13 @@ func _area_spells() -> void:
 			full[saved] = int(t.get_string(4))
 		@warning_ignore("integer_division")
 		assert(full.size() < 2 or full[true] == full[false] / 2, "one roll of damage for all, and half of it on a save")
+	Combat.combatant("cmp0")["hp"] = 1
+	assert(str(Combat._hurt("cmp0", 5)["left"]) == " — Kara falls!", "a friend is not \"the Kara\"")
+	# The narrator has no memory of the last turn: each one must say a fight is on.
+	Combat.combatant("Goblin")["hp"] = 0
+	var told_to := Composer.fight_turn("*blow*")
+	assert(told_to.contains("A FIGHT IS HAPPENING") and told_to.contains("Fallen: Goblin") and told_to.ends_with("\nblow"), "the narrator is not told who it is fighting")
+	assert(told_to.count("A FIGHT IS HAPPENING") == 1, "...once")
 	# Caught in your own fire: you can go down, but not on the blow that wins the fight.
 	_stage([10, 5], {"Goblin": [12, 5]})
 	Combat._hurt_pc(23)
