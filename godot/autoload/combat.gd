@@ -1009,6 +1009,9 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 				"auto": spell.nocasecmp_to("Magic Missile") == 0, "pierce": desc.contains("cover offers no protection"),
 				"half": RegEx.create_from_string("(?i)for half|half as much|takes half").search(desc) != null,
 				"dice": RegEx.create_from_string("\\d+d\\d+").search(desc) != null}, true)
+			if int(sp.get("level", 1)) == 0:   # a cantrip grows with you, or foes outgrow it
+				var lv := int(s.get("level", 1))
+				a["n"] = int(a["n"]) * (1 + int(lv >= 5) + int(lv >= 11) + int(lv >= 17))
 			if bool(a["auto"]):
 				a["n"] = int(a["n"]) * 3
 				a["plus"] = int(a["plus"]) * 3

@@ -235,6 +235,18 @@ func _mend_and_hold(asked: Array) -> void:
 	if board.armed != "":   # with a friend in the fight it asks who
 		_game._on_grid_token("pc")
 	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "aid: Healing Word did not mend you (%d, was %d)" % [int(GameState.sheet()["hp"]), hp])
+	# The same from a pad: the shoulder button takes it up with the cursor on you, A gives it.
+	Combat._hurt_pc(20)
+	hp = int(GameState.sheet()["hp"])
+	var c0 := Combat.data()
+	c0["_pcb"]["bonusUsed"] = false
+	Combat.save(c0)
+	for i in _game._castable().size() + 1:
+		if board.armed != "Healing Word":
+			_press("mf_spell_next")
+	_ck(board.armed == "Healing Word" and board._who_at(board._hover) == "pc" and bool(board._pv.get("ok", false)), "pad: Healing Word in hand and the cursor is on '%s'" % board._who_at(board._hover))
+	_press("ui_accept")
+	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "pad: A did not heal you")
 	_game._on_combat_action("spl:Bless")
 	_ck(Combat.has_cond("pc", "bless") and Combat.holding() == "Bless" and Combat.spent(""), "aid: Bless did not take, or cost no action")
 	await _next_round(asked)

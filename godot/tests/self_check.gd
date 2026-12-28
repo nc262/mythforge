@@ -3424,6 +3424,11 @@ func _aid_and_control() -> void:
 		assert(absf(slept[nm] / 400.0 - float(odds[nm])) < 0.1, "%s: shown %.2f to sleep, slept %.2f" % [nm, odds[nm], slept[nm] / 400.0])
 	Combat._inflict("Ogre", "unconscious", "Sleep")
 	assert(str(Combat._hurt("Ogre", 1)["left"]).contains("no longer asleep") and not Combat.has_cond("Ogre", "unconscious"), "a blow wakes it")
+	# A cantrip grows; a spell that costs a slot does not.
+	for step in [[1, 1], [4, 1], [5, 2], [11, 3], [17, 4]]:
+		GameState.state["sheet"]["level"] = step[0]
+		assert(int(Combat.attack_of({"id": "pc"}, "Fire Bolt")["n"]) == step[1] and int(Combat.attack_of({"id": "pc"}, "Fireball")["n"]) == 8, "Fire Bolt at level %d rolls %d dice" % step)
+	GameState.state["sheet"]["level"] = 9
 	# Weeds hold the feet, not the hands; nobody is caught in their own.
 	_stage([12, 6], {"Goblin": [12, 5]})
 	assert(Combat.blast("Entangle", [12, 5])["hit"] == ["Goblin"], "your own weeds let you be")

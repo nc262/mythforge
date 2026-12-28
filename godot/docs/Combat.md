@@ -70,6 +70,14 @@ of its turns (`shake_off`), or is free after ten. You keep up one `conc` spell a
 being hurt asks a CON save for it, going down ends it. Your own grip never takes you, but
 it does take a friend.
 
+A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.
+
+Whole fights, 60 each, both sides on `Combat.plan`. A cleric of level 5 and two companions
+against an ogre and two bandits: 20% won with weapons alone, 30% with Bless, 28% with Hold
+Person, 43% with Hold Person and Healing Word. Alone against two goblins: 95% with a
+sword, 100% with Sleep, and Bless does not repay the turn it costs. Fire Bolt alone
+against two bandits: 5% before cantrips grew, 31% after; a fighter wins 93%.
+
 Seen once with the real narrator: 13 casts in 14 told as they happened, no sleeper killed.
 
 ## Telling it
