@@ -49,7 +49,9 @@ func _ready() -> void:
 	mouse_exited.connect(func():
 		_hover = [-1, -1]
 		_look())
-	custom_minimum_size = Vector2(Combat.MAP_COLS * 40, Combat.MAP_ROWS * 40)
+	# A floor, not a wish: the page gives the board whatever is left. Asking for
+	# 40 px a square pushed the actions and the message box off a 16:9 screen.
+	custom_minimum_size = Vector2(Combat.MAP_COLS, Combat.MAP_ROWS) * 24
 
 
 ## Tokens slide, blows land: diff the state, spawn the feedback, ease frames.
@@ -87,6 +89,10 @@ func _on_combat_changed() -> void:
 func _cell_center(cell: Array, span := 1) -> Vector2:
 	var cs := _cell_size()
 	return Vector2((int(cell[0]) + span * 0.5) * cs.x, (int(cell[1]) + span * 0.5) * cs.y)
+
+
+func _token_r(bod: Dictionary) -> float:
+	return _cell_size().x * (0.36 if str(bod["size"]) == "small" else 0.46 * int(bod["span"]))
 
 
 ## The middle of everything a combatant stands on.
@@ -217,8 +223,12 @@ func _look() -> void:
 		# Beside the square, on whichever side has room, never over it.
 		_card.reset_size()
 		var cs := _cell_size()
-		var at := Vector2(_hover[0], _hover[1]) * cs + _origin()
-		var x := at.x + cs.x * 1.6
+		# ...nor over a big body: its edge counts, not the square you point at.
+		var on := str(_pv.get("to", ""))
+		var span := int(Combat.body(Combat.combatant(on))["span"]) if on != "" else 1
+		var sq: Array = Combat.cell_of(on) if on != "" else _hover
+		var at := Vector2(int(sq[0]), int(sq[1])) * cs + _origin()
+		var x := at.x + cs.x * (span + 0.6)
 		if x + _card.size.x > size.x:
 			x = at.x - cs.x * 0.6 - _card.size.x
 		_card.position = Vector2(maxf(0.0, x), clampf(at.y - _card.size.y * 0.5, 0.0, maxf(0.0, size.y - _card.size.y)))
@@ -413,6 +423,7 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(int(rxy[0]) * cs.x, int(rxy[1]) * cs.y), cs), Color(Ui.c("gold"), 0.16))
 		# What refuses you, in light red — and only the squares near enough to be
 		# a real choice. Lighting up all 160 would be the old overlay again.
+		var shut := {}   # once each: painted per neighbour, the red stacked
 		for key in reach:
 			var rxy := str(key).split(",")
 			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
@@ -420,8 +431,9 @@ func _draw() -> void:
 				var ny: int = int(rxy[1]) + d[1]
 				if nx < 0 or nx >= Combat.MAP_COLS or ny < 0 or ny >= Combat.MAP_ROWS:
 					continue
-				if reach.has("%d,%d" % [nx, ny]) or not Combat._impassable([nx, ny]):
+				if shut.has([nx, ny]) or reach.has("%d,%d" % [nx, ny]) or not Combat._impassable([nx, ny]):
 					continue
+				shut[[nx, ny]] = true
 				draw_rect(Rect2(Vector2(nx * cs.x, ny * cs.y), cs), Color(Ui.c("danger"), 0.18))
 	# R10 — borders. Walls are drawn ON the line between two squares, which is
 	# where they actually are. Procedural, not sprites: a wall is a thin strip
@@ -492,7 +504,7 @@ func _draw() -> void:
 		if id == _lunge_id:
 			center += _lunge_off
 		var bod := Combat.body(m)
-		var r := cs.x * (0.36 if str(bod["size"]) == "small" else 0.46 * int(bod["span"]))
+		var r := _token_r(bod)
 		var alive := int(m.get("hp", 0)) > 0
 		var col: Color = Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger")
 		if not alive:
@@ -520,7 +532,15 @@ func _draw() -> void:
 			var xs := r * 0.5
 			draw_line(center - Vector2(xs, xs), center + Vector2(xs, xs), Color(Ui.c("danger"), 0.9), 3.0)
 			draw_line(center + Vector2(-xs, xs), center + Vector2(xs, -xs), Color(Ui.c("danger"), 0.9), 3.0)
-		# Name plate.
+	# Name plates over every token, so a big body does not hide its neighbour's.
+	for m in cast:
+		var id := str(m.get("id", ""))
+		if not pos.has(id):
+			continue
+		var bod := Combat.body(m)
+		var r := _token_r(bod)
+		var center: Vector2 = _disp.get(id, _seat(id)) + (_lunge_off if id == _lunge_id else Vector2.ZERO)
+		var alive := int(m.get("hp", 0)) > 0
 		var nm := str(m.get("name", ""))
 		var nsz := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 		var np := center + Vector2(-nsz.x / 2, r + 16)

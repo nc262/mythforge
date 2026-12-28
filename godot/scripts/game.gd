@@ -34,8 +34,8 @@ var _turns_since_tick := 0  # the clock walks every 3 player turns
 
 @onready var _thread: VBoxContainer = $Margin/Split/ChatBox/Scroll/Thread
 @onready var _scroll: ScrollContainer = $Margin/Split/ChatBox/Scroll
-@onready var _combat_panel: RichTextLabel = $Margin/Split/ChatBox/CombatPanel
-@onready var _battle_grid: Control = $Margin/Split/ChatBox/BattleGrid
+@onready var _combat_panel: RichTextLabel = $Margin/Split/ChatBox/Field/Side/CombatPanel
+@onready var _battle_grid: Control = $Margin/Split/ChatBox/Field/BattleGrid
 @onready var _roll_bar: Button = $Margin/Split/ChatBox/RollBar
 @onready var _msg: LineEdit = $Margin/Split/ChatBox/Input/Msg
 @onready var _send_btn: Button = $Margin/Split/ChatBox/Input/Send
@@ -141,14 +141,14 @@ func _wire_signals() -> void:
 ## The widgets this screen owns outright: the initiative rail, the mood wash,
 ## and the toolbar buttons that are built rather than placed in the scene.
 func _build_chrome() -> void:
-	_init_rail = HBoxContainer.new()
+	_init_rail = HFlowContainer.new()   # beside the board, so it wraps
 	_init_rail.name = "InitRail"
-	_init_rail.alignment = BoxContainer.ALIGNMENT_CENTER
-	_init_rail.add_theme_constant_override("separation", Ui.SPACE["s"])
+	_init_rail.add_theme_constant_override("h_separation", Ui.SPACE["s"])
+	_init_rail.add_theme_constant_override("v_separation", Ui.SPACE["s"])
 	_init_rail.visible = false
 	var chatbox: VBoxContainer = $Margin/Split/ChatBox
-	chatbox.add_child(_init_rail)
-	chatbox.move_child(_init_rail, _battle_grid.get_index())
+	_combat_panel.add_sibling(_init_rail)
+	_init_rail.get_parent().move_child(_init_rail, 0)
 	# The play screen already stands inside SceneArt + Backdrop + scrim; a
 	# per-frame mote overlay on top of streaming text read as flicker, so the
 	# adventure screen wears no atmosphere overlay (rooms/forges still do).
@@ -1950,7 +1950,7 @@ func _on_sheet_action(meta) -> void:
 
 
 # ── Combat actions ───────────────────────────────────────────────────────────
-var _init_rail: HBoxContainer       # the initiative rail: faces in turn order
+var _init_rail: HFlowContainer       # the initiative rail: faces in turn order
 var _mini_map: Control              # the corner chart (it hides itself in combat)
 ## The band the chart occupies above the input row, held out of the transcript so
 ## no line of GM prose is ever drawn under it (PY-5). A constant rather than
@@ -2294,8 +2294,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 func _render_combat() -> void:
 	var c: Dictionary = Combat.data()
 	var fighting := bool(c.get("active", false))
-	_combat_panel.visible = fighting
-	_battle_grid.visible = fighting
+	_battle_grid.get_parent().visible = fighting
 	# (R11-03's hide used to live here and never worked: mini_map's own _process
 	# reassigns `visible` every frame, so this was overwritten before the next
 	# draw. The chart hides itself now — see mini_map.gd.)
@@ -2344,17 +2343,17 @@ func _render_combat() -> void:
 	var danger := Ui.c("danger").to_html(false)
 	var cur: Dictionary = Combat.current(c)
 	var lines: Array[String] = []
-	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]    [url=cnext]%s ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
+	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
 		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn"])
 	var mine: bool = str(cur.get("id", "")) == "pc"
 	for m in Combat.order(c):
 		var here := "▶ " if str(m.get("id")) == str(cur.get("id")) else "   "
 		var hp := int(m.get("hp", 0))
 		var hp_max := maxi(1, int(m.get("hpMax", 1)))
-		var bar_n := clampi(roundi(10.0 * hp / hp_max), 0, 10)
+		var bar_n := clampi(roundi(6.0 * hp / hp_max), 0, 6)
 		var color := gold if m.get("side") == "ally" else danger
-		var row := "%s[color=%s]%s[/color]  [color=%s]%s[/color][color=%s]%s[/color] %d/%d" % [here, color, _bb(str(m.get("name", "?"))),
-			color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(10 - bar_n), hp, hp_max]
+		var row := "%s[color=%s]%s[/color]  %d/%d\n   [color=%s]%s[/color][color=%s]%s[/color]" % [here, color, _bb(str(m.get("name", "?"))),
+			hp, hp_max, color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(6 - bar_n)]
 		if m.get("side") == "enemy" and hp > 0:
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
 			row += "   [url=atk:%s]%s attack%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16),
@@ -2444,8 +2443,8 @@ func _combat_spell_row(c: Dictionary) -> String:
 	if not slot_parts.is_empty():
 		bits.append("[color=%s]Slots %s[/color]" % [dim, " ".join(slot_parts)])
 	if str(Combat.current(c).get("id", "")) == "pc":
-		for k in Combat.MANEUVERS:
-			bits.append("[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
+		var verbs: Array = Combat.MANEUVERS.keys().map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
+		bits.append("\n" + "    ".join(verbs) + "\n")
 		bits.append("[color=%s]%s %d ft left[/color]" % [dim, Ui.ico("boot", 16), int(Combat.move_budget(c).get("left", 0)) * Combat.FEET_PER_CELL])
 	return "    ".join(bits)
 
@@ -3374,7 +3373,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_combat_action("cnext")
 	elif event.is_action_pressed("mf_menu"):
 		_msg.grab_focus()
-	elif Mode.is_state("Combat") and _battle_grid.visible and not _msg.has_focus():
+	elif Mode.is_state("Combat") and _battle_grid.is_visible_in_tree() and not _msg.has_focus():
 		if event.is_action_pressed("ui_left"):
 			_battle_grid.pad_move(-1, 0)
 		elif event.is_action_pressed("ui_right"):

@@ -140,6 +140,10 @@ func _fight_it_out() -> void:
 	for i in 4:
 		await get_tree().process_frame
 	_ck(board.size.y >= 300.0, "fight: the board is only %d px tall" % int(board.size.y))
+	# A 16:9 screen is a 1280x720 page. Past that the actions and the message box
+	# are pushed off it, which is how this board first shipped.
+	var needs: Vector2 = _game.get_node("Margin").get_combined_minimum_size()
+	_ck(needs.y <= 720.0 and needs.x <= 1280.0, "fight: the page needs %s and a 16:9 screen has 1280x720" % needs)
 	var asked := [0]
 	var began := Combat.cell_of("pc")
 	var foe_began := Combat.positions().duplicate(true)
@@ -216,7 +220,7 @@ func _pump(asked: Array) -> void:
 						if str(b.text).begins_with("Uncanny Dodge"):
 							b.pressed.emit()
 					await get_tree().process_frame
-					_ck(not Combat.can_react("pc"), "fight: a reaction was used and not spent")
+					_ck(Combat.data().get("_react", {}).get("used", []).has("pc"), "fight: a reaction was used and not spent")   # not can_react: a new round may have begun
 				open = true
 		if not open and not _game._sweeping and not Mode.busy:
 			return
