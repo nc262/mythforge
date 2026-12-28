@@ -3144,6 +3144,11 @@ func _open_place_map(place: String) -> void:
 ## matches a charted location — the map follows the story without a click.
 func _track_here(place: String) -> void:
 	var pl := place.to_lower()
+	# AT-17: the town's own tavern is INSIDE the town. Moving the pin to its mark on
+	# the chart would walk the player out of the town, and out of its trouble.
+	var own := GameState.tavern_of(GameState.here()).to_lower()
+	if own != "" and pl.contains(own):
+		return
 	for l in GameState.places():
 		if not (l is Dictionary):
 			continue

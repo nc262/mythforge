@@ -915,6 +915,9 @@ func _plan_trades() -> void:
 		if not lots.is_empty():
 			at = lots[absi(hash(key + place)) % lots.size()]
 		var nm := WorldSkin.trade_title(fam, key, place)
+		var own := GameState.tavern_of(place) if key == "tavern" else ""
+		if own != "":
+			nm = own
 		var salt := 1
 		while _has_name(nm) and salt < 8:
 			nm = WorldSkin.trade_title(fam, key, place, salt)

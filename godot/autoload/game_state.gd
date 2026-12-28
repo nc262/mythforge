@@ -1272,6 +1272,26 @@ func places() -> Array:
 	return out
 
 
+## AT-17: ONE TAVERN PER TOWN. A world's own tavern (The Ember & Oak) stands beside
+## its town (Hearthwood Market), and the town's map used to invent a second one. The
+## tavern belongs to the nearest town in its region, and that town's map uses its
+## name. Authored places only: one the GM charters later must not rename a tavern
+## the player already knows.
+func tavern_of(town: String) -> String:
+	var world: Dictionary = state.get("world", {}) if state.get("world") is Dictionary else {}
+	var all: Array = _authored_places().filter(func(l): return l is Dictionary and str(l.get("region", "")) != "") \
+		.map(func(l): return _with_position(l, world))
+	for t in all:
+		if str(t.get("kind", "")) != "tavern":
+			continue
+		var towns: Array = all.filter(func(l): return LocalMap.TOWN_KINDS.has(str(l.get("kind", ""))) and l["region"] == t["region"])
+		var far := func(l) -> float: return Vector2(float(l["x"]) - float(t["x"]), float(l["y"]) - float(t["y"])).length()
+		towns.sort_custom(func(a, b): return far.call(a) < far.call(b))
+		if not towns.is_empty() and str(towns[0]["name"]) == town:
+			return str(t["name"])
+	return ""
+
+
 ## The places the world SHIPPED with — gazetteer for a built-in, the forged
 ## record for a custom world.
 func _authored_places() -> Array:

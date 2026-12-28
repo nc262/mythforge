@@ -1470,6 +1470,14 @@ func _build_windows() -> void:
 	await get_tree().process_frame
 	_ck(not is_instance_valid(book), "lore: Escape does not close the Lore Book")
 	_ck(GameState.place_note(str(GameState.places()[0]["name"])) == "the cellar door is loose", "lore: a note typed before closing the book was lost")
+	# AT-17: a scene in the town's own tavern leaves the party in the town.
+	var was_world = GameState.state.get("world")
+	GameState.state["world"] = {"here": "Hearthwood Market"}
+	_game._track_here("The Ember & Oak")
+	_ck(GameState.here() == "Hearthwood Market", "map: stepping into the town's own tavern moved the party to %s" % GameState.here())
+	_game._track_here("The Old Chapel")
+	_ck(GameState.here() == "The Old Chapel", "map: a scene elsewhere no longer moves the pin")
+	GameState.state["world"] = was_world if was_world is Dictionary else {}
 	GameState.character = was_char
 	# Drive the real merchant open (now scenes/ui/merchant_window.gd) so a crash
 	# there surfaces here, not when a player walks up to a keeper mid-adventure —

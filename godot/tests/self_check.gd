@@ -2763,6 +2763,26 @@ The term for spell slots is "Echoes."
 	assert(GameState.place_note("Hearthwood Market") == "Talia owes me 5 gold" and GameState.place_note("The Old Chapel") == "", "a place note was not kept")
 	GameState.set_place_note("Hearthwood Market", " ")
 	assert(not GameState.state["world"]["place_notes"].has("Hearthwood Market"), "a cleared note is still stored")
+	# AT-17: one tavern per town. Every shipped tavern in a town's region is the one
+	# on that town's map, and no two towns claim the same one.
+	for tw_world in Rules.builtin_worlds():
+		GameState.character = {"id": "dm-new-trouble", "world_id": str(tw_world["id"])}
+		GameState.state = {"world": {}}
+		LocalMap.forget()
+		var claimed := {}
+		for tp in GameState.places():
+			if not LocalMap.TOWN_KINDS.has(str(tp.get("kind", ""))):
+				continue
+			var own := GameState.tavern_of(str(tp["name"]))
+			var pours: Array = LocalMap.for_place(str(tw_world["id"]), str(tp["name"]), str(tp["kind"])).trades.filter(func(t): return t["kind"] == "tavern")
+			assert(own == "" or (pours.size() == 1 and str(pours[0]["name"]) == own), "%s has a second tavern beside %s: %s" % [tp["name"], own, pours])
+			assert(own == "" or not claimed.has(own), "two towns claim %s" % own)
+			claimed[own] = true
+		for tv in GameState.places():
+			if str(tv.get("kind", "")) == "tavern" and GameState.places().any(func(q): return LocalMap.TOWN_KINDS.has(str(q.get("kind", ""))) and q.get("region") == tv.get("region")):
+				assert(claimed.has(str(tv["name"])), "%s stands beside a town that does not know it" % tv["name"])
+				print("one tavern: %s / %s" % [tw_world["id"], tv["name"]])
+	LocalMap.forget()
 	GameState.character = _nt_char
 	GameState.state = _nt_state
 	# THE EXAMPLE IS NOT THE STORY. With "press-gangs are taking men off the quay" as
