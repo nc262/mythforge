@@ -2162,6 +2162,25 @@ func uncover_trouble(place_name: String) -> String:
 	return ""
 
 
+## AT-18: A TOWN IS CALM THE DAY YOU ARRIVE. Asking for news started a trouble on 6
+## of 8 calm turns, so every town was in crisis within a minute of walking in.
+func calm_day(place_name: String) -> bool:
+	var today := int(clock().get("day", 1))
+	var w: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	var met: Dictionary = w.get("met") if w.get("met") is Dictionary else {}
+	return today <= int(met.get(place_name, today))
+
+
+func note_arrival(place_name: String) -> void:
+	var w: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	var met: Dictionary = w.get("met") if w.get("met") is Dictionary else {}
+	if place_name == "" or met.has(place_name):
+		return
+	met[place_name] = int(clock().get("day", 1))
+	w["met"] = met
+	save_kind("world", w)
+
+
 ## AT-16: the player's own words about a place. Never sent to the narrator.
 func place_note(place_name: String) -> String:
 	var w: Dictionary = state.get("world") if state.get("world") is Dictionary else {}

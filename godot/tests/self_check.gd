@@ -2758,6 +2758,15 @@ The term for spell slots is "Echoes."
 	assert(str(nt.get("why", "?")) == "" and str(rec_t.get("what", "")) == "a bandit gang is taking the trade road"
 		and str(rec_t.get("reach", "")) == "town",
 		"a sound read did not land as a known town trouble, trimmed: %s / %s" % [nt, rec_t])
+	# AT-18: a town is calm the day you arrive and open to trouble the day after.
+	GameState.state = {"world": {"here": "Hearthwood Market"}, "clock": {"day": 3, "ti": 1, "at": 0}}
+	GameState.note_arrival("Hearthwood Market")
+	LocalMap.forget()
+	var hm := LocalMap.for_place("embervale", "Hearthwood Market", "settlement")
+	assert(GameState.calm_day("Hearthwood Market") and hm.brief().contains("AN ORDINARY DAY HERE"), "the day of arrival is not calm")
+	GameState.state["clock"]["day"] = 4
+	GameState.note_arrival("Hearthwood Market")
+	assert(not GameState.calm_day("Hearthwood Market") and not hm.brief().contains("AN ORDINARY DAY HERE"), "a town stays calm forever")
 	# AT-16: a place note survives, and clearing the box removes it.
 	GameState.set_place_note("Hearthwood Market", "Talia owes me 5 gold")
 	assert(GameState.place_note("Hearthwood Market") == "Talia owes me 5 gold" and GameState.place_note("The Old Chapel") == "", "a place note was not kept")

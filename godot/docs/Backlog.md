@@ -19,10 +19,8 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| PL-16 | **Every forged world has a town.** 2 of 6 test worlds came back with no `settlement`, though the prompt requires one. Cheapest idea, untested: the engine promotes the likeliest place | bug | S |
-| AT-17 | **A town has one tavern, not two.** An authored tavern beside a town (The Ember & Oak by Hearthwood Market) and the town's own tavern both exist | bug | S |
-| AT-18 | **Trouble arrives at a good pace.** Asking for news started a trouble on 6 of 8 calm turns. Default: a calm town stays calm for its first day, then play it | feel | S |
-| AT-16 | **You can pin a note to a place.** Default: one "your notes" box on the place's Lore Book entry, shown on the map card too | feature | M |
+| AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
+| AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 
 ## Next
 

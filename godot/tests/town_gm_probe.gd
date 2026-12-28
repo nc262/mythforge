@@ -61,7 +61,12 @@ func _ready() -> void:
 	# `-- calm`: a town with NO trouble. Does the narrator start one, in a tag or
 	# only in prose? Only the tag reaches the engine.
 	if OS.get_cmdline_user_args().has("calm"):
-		for line in CALM_LINES:
+		# Each line twice: on the day of arrival, when the brief says the town is calm,
+		# and on a later day, when it does not (`met` in the past).
+		for turn in CALM_LINES.size() * 2:
+			var line: String = CALM_LINES[turn / 2]
+			var later := turn % 2 == 1
+			GameState.state = {"world": {"here": town, "met": {town: 0 if later else 1}}}
 			_acc = ""
 			LocalGM.stream(Composer.envelope(line), Composer.system_prompt())
 			await Api.sse_done
@@ -69,10 +74,9 @@ func _ready() -> void:
 			var said: Array = p["tags"].filter(func(tg): return str(tg["name"]) == "trouble").map(func(tg): return tg["attrs"])
 			var t0 := Time.get_ticks_msec()
 			var read: Dictionary = await Chronicle.read_new_trouble(line, str(p["clean"]))
-			print("[calm: %s] trouble-tags=%s READ %.1fs %s -> on record: %s\n    \"%s\"" % [line.left(30), said,
+			print("[%s: %s] trouble-tags=%s READ %.1fs %s -> on record: %s\n    \"%s\"" % ["later" if later else "arrival", line.left(30), said,
 				(Time.get_ticks_msec() - t0) / 1000.0, read, GameState.trouble_at(town).get("what", "-"),
 				str(p["clean"]).strip_edges().replace("\n", " ").left(500)])
-			GameState.state = {"world": {"here": town}}   # judge every turn, not just the first
 		get_tree().quit()
 		return
 	print("set_trouble: '%s'" % GameState.set_trouble(town, SECRET, 6, "secret", {"fallout": "law"}))

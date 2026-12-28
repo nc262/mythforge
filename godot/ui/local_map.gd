@@ -206,6 +206,10 @@ func brief(standing_at := "") -> String:
 func _trouble_brief() -> String:
 	var out := ""
 	var t := GameState.trouble_at(place)
+	if t.is_empty() and GameState.calm_day(place):
+		# Said, not only enforced: the narrator told of trouble the engine would not
+		# record, and a story about a crisis the town does not have is worse than either.
+		out += " AN ORDINARY DAY HERE: apart from the campaign, its quests and anything named above or below, nothing is wrong in %s today. News is small and everyday; start no new threat, crime or crisis in the town." % place
 	if not t.is_empty():
 		var fall := str(t.get("fallout", "prices"))
 		if GameState.trouble_spent(t):

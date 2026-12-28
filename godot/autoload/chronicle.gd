@@ -138,9 +138,12 @@ const TROUBLE_READ_SCHEMA := '{"type":"object","required":["lead","working_it"],
 func read_trouble(player_msg: String, gm_reply: String) -> Dictionary:
 	var here := GameState.here()
 	var t := GameState.trouble_at(here)
+	GameState.note_arrival(here)
 	if not LocalGM.available():
 		return {}
 	if t.is_empty() or GameState.trouble_spent(t):
+		if GameState.calm_day(here):
+			return {}
 		return await read_new_trouble(player_msg, gm_reply)
 	var clues: Array = t.get("clues") if t.get("clues") is Array else []
 	var raw := await LocalGM.complete_json(
