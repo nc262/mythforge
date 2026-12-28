@@ -805,6 +805,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
 	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
 	_battle_rules()
+	_board_objects()
 
 	# Combat casting: engine-resolved, slot-enforced, one action a round
 	GameState.state["sheet"]["cls"] = "Wizard"
@@ -3251,6 +3252,35 @@ func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 ## The rules of the battlefield, each on the smallest field that shows it. The
 ## board's preview, the dice and the enemy all ask `Combat.forecast`, so these
 ## check the forecast, and then that the other two really do ask it.
+## The board must not lie: whatever blocks a square, or hides you, is a thing you can
+## see there, as tall as its rule says, and inside its own square, in every world.
+func _board_objects() -> void:
+	const Props := preload("res://scenes/combat/board_props.gd")
+	for what in Props.MODEL:
+		for look in Props.MODEL[what]:
+			for piece in look:
+				assert(not Props.model(str(piece[0])).is_empty(), "board: %s needs a model that is not there: %s" % [what, piece[0]])
+	for fam in Props.HANG:
+		for path in Props.HANG[fam]:
+			assert(not Props.model(path).is_empty(), "board: no model for the wall of a %s hall: %s" % [fam, path])
+	for fam in WorldSkin.FAMILIES:
+		for role in Combat.ROLES:
+			var r: Dictionary = Combat.ROLES[role]
+			if role in ["deep_water", "chasm"] or (int(r["move"]) > 0 and str(r["cover"]) == "none"):
+				continue
+			assert(Props.KIT.has(role), "board: %s blocks or hides and has no object" % role)
+			for what in Props.KIT[role].get(fam, Props.KIT[role]["_"]) + Props.KIT[role].get(fam + "_in", []):
+				assert(Props.WORDS.has(what), "board: %s has no name" % what)
+				var p := Props.new(fam)
+				var wide := 2 if role == "wreck" else 1
+				p.place(what, 0, 0, wide)
+				var box := p.bounds()
+				var need := 0.6 if not bool(r["los"]) else 0.3
+				assert(box.end.y >= need, "board: %s (%s, %s) is %.2f tall and its rule needs %.2f" % [what, role, fam, box.end.y, need])
+				var lean := 0.65 if role == "thicket" or role == "outcrop" else 0.4   # a crown may overhang
+				assert(box.position.x > -lean and box.end.x < wide + lean and box.end.z < 1.0 + lean, "board: %s spills out of its square: %s" % [what, box])
+
+
 func _battle_rules() -> void:
 	var held: Array = [Combat.data().duplicate(true), Combat.positions().duplicate(true),
 		GameState.state.get("inv", {}).duplicate(true), GameState.sheet().duplicate(true)]

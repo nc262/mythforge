@@ -24,7 +24,14 @@ issue — it will be corrected promptly.
   leejet and contributors — the image engine, run as a separate local process
   serving the OpenAI image API on `127.0.0.1:8189`. **MIT License.**
 
-## Models
+## Models on the battlefield
+
+- **[Quaternius](https://quaternius.com)** — barrels, tables, trees, rocks, crates and the
+  hero's body and outfits. **CC0.**
+- **[Kenney](https://kenney.nl)** — cars, cannons, gravestones, furniture and street
+  objects. **CC0.**
+
+## Language, speech and image models
 
 Downloaded at install time, not redistributed with the game. Each carries its own
 license, worth reading if you plan to distribute what you make with it:

@@ -110,16 +110,21 @@ The full list, so none of it is discovered late:
 
 ## Rendering
 
-- **Cells** draw a baked square tile per role+variant.
-- **Edges do NOT use baked sprites.** A wall drawn on a border is a thin strip
-  with corner joins; generated art will never tile cleanly at that scale, and
-  edges are exactly where seams are most visible. Draw them procedurally —
-  a line of the right thickness, filled with a small baked **material swatch**
-  per world (stone, timber, ice, riveted brass). Always seamless, near-zero GPU,
-  and it reads correctly at any zoom.
-- **Square cells.** The widget must letterbox to the grid's 16:10 aspect. At the
-  measured play size cells were 72×37 px — 2:1 rectangles — which makes
-  Chebyshev distance look wrong even when it is right.
+The board is a lit 3D table, not a painted plate. `board_3d.gd` renders it once
+into a `SubViewport` and again only when something on it changes, so it costs
+nothing while the player thinks. `battle_grid.gd` draws the path, health and names
+over that picture. The camera leans over at a fixed 52 degrees with no
+perspective: a square stays a rectangle on screen and clicks need no 3D maths.
+
+- **Ground** is the baked tiles, blended by `board_paint.gd`, with relief, water
+  and the grid added in `board_ground.gdshader`.
+- **Objects** are `board_props.gd`. A role is the rule; what stands there is the
+  world's: `KIT` maps role and world family to objects, `MODEL` maps an object to
+  CC0 models in `assets3d/battlefield/`. A few with no good model are drawn in code.
+- **Edges** have a body too. The far wall of a hall stands full height; near walls
+  are cut low so nobody is hidden behind one.
+- **The board must not lie.** `self_check` holds every object, in every world, to
+  its rule: what blocks sight is tall, and everything stays inside its square.
 
 ## The bake — ~1,000 tiles
 

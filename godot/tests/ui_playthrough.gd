@@ -161,6 +161,9 @@ func _fight_it_out() -> void:
 			board._look()
 			var pv: Dictionary = board._pv
 			_ck(not pv.is_empty() and pv["rows"].size() > 0, "fight: pointing at %s says nothing" % id)
+			# The miniature stands taller than its square: pointing at its middle is pointing at it.
+			var chest: Vector2 = board._origin() + board._seat(id) - Vector2(0, board._cell_size().x * 0.5)
+			_ck(board._who_at(board._cell_at(chest)) != "", "fight: pointing at the figure of %s finds nobody" % id)
 			if bool(pv.get("ok", false)):
 				previews += 1
 				_ck(str(pv["title"]).contains("%"), "fight: a legal attack shows no odds: " + str(pv["title"]))

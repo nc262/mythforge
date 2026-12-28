@@ -1379,8 +1379,22 @@ const WORLD_GROUND := {
 }
 
 
+## A world the player made has the ground of its own kind, not everybody's grass.
 func _ground_for(world: String) -> Dictionary:
-	return WORLD_GROUND.get(world, WORLD_GROUND["embervale"])
+	var fam: String = WorldSkin.family_for_id(world)
+	if fam == "space":
+		return {"open": "dirt", "rough": "scree", "floor": "stone_floor", "wall": "brass"}
+	if fam == "horror":
+		return {"open": "leaf_litter", "rough": "undergrowth", "floor": "wood_floor", "wall": "timber"}
+	return WORLD_GROUND.get(world, WORLD_GROUND[kin(world)])
+
+
+## The shipped world of the same kind, whose painted ground a made-up world borrows.
+func kin(world: String) -> String:
+	if WORLD_GROUND.has(world):
+		return world
+	var of = WorldSkin.BUILTIN.find_key(WorldSkin.family_for_id(world))
+	return str(of) if of != null else "embervale"
 
 
 ## Pick the stencil that matches where the fiction says we are.
@@ -1402,13 +1416,17 @@ func _set_cell(t: Dictionary, x: int, y: int, role: String) -> void:
 
 
 ## Drop `n` of something on open squares inside an area, never on top of anything.
+## A wreck (a cart, a car, a boat) fills two squares side by side.
 func _scatter(cells: Dictionary, rng: RandomNumberGenerator, role: String, n: int, area: Rect2i, on: String) -> void:
 	for i in n * 6:
 		if n <= 0:
 			return
-		var k := "%d,%d" % [rng.randi_range(area.position.x, area.end.x - 1), rng.randi_range(area.position.y, area.end.y - 1)]
-		if str(cells.get(k, "")) == on:
-			cells[k] = role
+		var x := rng.randi_range(area.position.x, area.end.x - 1)
+		var y := rng.randi_range(area.position.y, area.end.y - 1)
+		var spots := ["%d,%d" % [x, y]] + (["%d,%d" % [x + 1, y]] if role == "wreck" else [])
+		if spots.all(func(k): return str(cells.get(k, "")) == on):
+			for k in spots:
+				cells[k] = role
 			n -= 1
 
 
@@ -1453,6 +1471,8 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 				edg["%d,10,N" % x] = "low_wall"
 			_scatter(cells, rng, "table", 7, Rect2i(8, 2, 8, 8), floor_role)
 			_scatter(cells, rng, "table", 3, Rect2i(3, 2, 18, 8), floor_role)
+			_scatter(cells, rng, "crates", 3, Rect2i(10, 1, 11, 1), floor_role)   # stores along the back wall
+			_scatter(cells, rng, "crates", 4, Rect2i(8, 3, 8, 6), floor_role)
 		"cave":
 			# Rock everywhere, then CARVE — two chambers, a wide passage between
 			# them, and a crawl along the top that only a small body can use.
@@ -1476,7 +1496,8 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 				for y in range(waterline + 1, MAP_ROWS):
 					_set_cell(cells, x, y, "bridge")
 			_scatter(cells, rng, "boulder", 6, Rect2i(3, 1, 18, 6), open)
-			_scatter(cells, rng, "wreck", 2, Rect2i(9, 2, 6, 5), open)
+			_scatter(cells, rng, "wreck", 2, Rect2i(8, 2, 7, 5), open)
+			_scatter(cells, rng, "crates", 4, Rect2i(7, 2, 10, 6), open)
 			_scatter(cells, rng, "rubble", 7, Rect2i(5, 1, 14, 7), open)
 		"ridge":
 			for x in MAP_COLS:
@@ -1489,7 +1510,10 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 			_scatter(cells, rng, "rubble", 6, Rect2i(6, 2, 12, 9), open)
 			_scatter(cells, rng, "scree", 22, Rect2i(0, 2, MAP_COLS, 10), open)
 		"street":
-			# Buildings along the top, a street, and yards behind low fences.
+			# Buildings along the top, a paved street, and yards behind low fences.
+			for x in MAP_COLS:
+				for y in range(2, 9):
+					cells["%d,%d" % [x, y]] = "cobble"
 			for bx in [1, 9, 17]:
 				for x in range(bx, bx + 6):
 					for y in [0, 1]:
@@ -1502,10 +1526,10 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 			for x in range(3, 21):
 				if x % 6 != 0:
 					edg["%d,10,N" % x] = "fence"
-			_scatter(cells, rng, "crates", 7, Rect2i(5, 3, 14, 7), open)
-			_scatter(cells, rng, "wreck", 2, Rect2i(9, 4, 6, 4), open)
-			_scatter(cells, rng, "table", 4, Rect2i(8, 3, 8, 6), open)
-			_scatter(cells, rng, "rubble", 3, Rect2i(5, 3, 14, 7), open)
+			_scatter(cells, rng, "wreck", 3, Rect2i(8, 4, 8, 4), "cobble")
+			_scatter(cells, rng, "crates", 8, Rect2i(5, 3, 14, 6), "cobble")
+			_scatter(cells, rng, "table", 4, Rect2i(8, 3, 8, 6), "cobble")
+			_scatter(cells, rng, "rubble", 3, Rect2i(5, 3, 14, 6), "cobble")
 		_:
 			# clearing — open ground, a treeline, trunks and scrub between
 			for x in MAP_COLS:
@@ -1521,7 +1545,8 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 						_set_cell(cells, px + d[0], py + d[1], str(g["rough"]))
 			_scatter(cells, rng, "boulder", 5, Rect2i(5, 2, 14, 8), open)
 			_scatter(cells, rng, "thicket", 5, Rect2i(5, 2, 14, 8), open)
-			_scatter(cells, rng, "rubble", 4, Rect2i(8, 2, 8, 8), open)
+			_scatter(cells, rng, "rubble", 3, Rect2i(8, 2, 8, 8), open)
+			_scatter(cells, rng, "debris", 4, Rect2i(7, 2, 10, 8), open)
 	var c := data()
 	c["cells"] = cells
 	c["edges"] = edg

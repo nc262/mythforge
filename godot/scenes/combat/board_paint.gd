@@ -237,6 +237,7 @@ static func compose(world: String, cells: Dictionary, cols: int, rows: int, vari
 			if img == null:
 				continue
 			out.blend_rect(img, Rect2i(0, 0, CELL_PX, CELL_PX), Vector2i(x * CELL_PX, y * CELL_PX))
+	out.generate_mipmaps()      # the board is seen small: without these it shimmers
 	return ImageTexture.create_from_image(out)
 
 

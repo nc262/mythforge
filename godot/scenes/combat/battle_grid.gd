@@ -1,9 +1,7 @@
 extends Control
-## The tactical board, painted: a generated overhead battle map of the
-## ACTUAL place underneath, whisper-thin grid lines, and art tokens —
-## the hero's portrait, bestiary paintings for the foes — ringed in their
-## side's color with an HP arc and a name plate. Movement and reach math
-## live in Combat; this draws and routes clicks.
+## The tactical board: `board_3d.gd` models the place and everyone in it, and this
+## lays the questions over the top — the path, the line of fire, health and names —
+## and routes clicks. Movement and reach math live in Combat.
 ##
 ## Point at anything on your turn and the board says what would happen: the way
 ## there, who would strike you as you leave, what you would be standing behind,
@@ -13,8 +11,9 @@ signal cell_clicked(cell: Array)
 signal token_clicked(id: String)
 
 var map_key := ""  # Art cache key of the underlay ("" = scrimmed scene art)
-const TILE_VARIANTS := 4   # how many painted variants a role may have
-const BoardPaint = preload("res://scenes/combat/board_paint.gd")
+const Board3D := preload("res://scenes/combat/board_3d.gd")
+var _table: Board3D = null
+var _shown := ""       # what the table last showed, so a hover does not re-render it
 var _hover := [-1, -1]
 var _disp := {}        # id -> displayed pixel center (eases toward the square)
 var _hp_seen := {}     # id -> last hp, for damage/heal feedback
@@ -40,6 +39,8 @@ func _ready() -> void:
 	# The cover-fit underlay overshoots the rect on purpose — clip it, or the
 	# painting floods the whole chat column (RCA'd: "only map, no text").
 	clip_contents = true
+	_table = Board3D.new()
+	add_child(_table)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Combat.changed.connect(_on_combat_changed)
 	Art.art_ready.connect(func(_k): queue_redraw())
@@ -161,8 +162,8 @@ func _shudder() -> void:
 ## width, and a Chebyshev grid — where a diagonal step costs what an orthogonal
 ## one costs — drawn in a shape where it visibly does not.
 func _cell_size() -> Vector2:
-	var s := minf(size.x / Combat.MAP_COLS, size.y / Combat.MAP_ROWS)
-	return Vector2(s, s)
+	var s := minf(size.x / Combat.MAP_COLS, size.y / (Combat.MAP_ROWS * Board3D.TILT + Board3D.HEADROOM))
+	return Vector2(s, s * Board3D.TILT)   # square on the table, seen from an angle
 
 
 func _board_size() -> Vector2:
@@ -173,12 +174,23 @@ func _board_size() -> Vector2:
 ## Square cells rarely fill the control, so the board is centred in it. `_draw`
 ## applies this once as a transform; everything inside it works in board space.
 func _origin() -> Vector2:
-	return ((size - _board_size()) * 0.5).floor()
+	var room := size - _board_size()
+	return Vector2(room.x * 0.5, maxf(room.y * 0.5, room.y - _cell_size().x * 0.25)).floor()
 
 
 func _cell_at(p: Vector2) -> Array:
 	var cs := _cell_size()
 	var b := p - _origin()
+	# A miniature stands up over the square behind it. Its lower part answers for
+	# it; the rest of that square is still yours to walk to.
+	if not _drag_pc:
+		for m in Combat.data().get("combatants", []):
+			if int(m.get("hp", 0)) <= 0:
+				continue
+			var at := _seat(str(m.get("id", "")))
+			var span := float(Combat.body(m)["span"])
+			if absf(b.x - at.x) < cs.x * 0.42 * span and b.y <= at.y and b.y > at.y - cs.x * 0.66 * span:
+				return Combat.cell_of(str(m["id"])).duplicate()
 	return [clampi(int(b.x / cs.x), 0, Combat.MAP_COLS - 1), clampi(int(b.y / cs.y), 0, Combat.MAP_ROWS - 1)]
 
 
@@ -249,7 +261,11 @@ func _preview() -> Dictionary:
 		return {}
 	var route := Combat.pc_route(_hover)
 	if route.is_empty():
-		return {}
+		var what := str(_table.things.get("%d,%d" % [int(_hover[0]), int(_hover[1])], ""))
+		if what == "" or not Combat._impassable(_hover):
+			return {}
+		var see := bool(Combat.ROLES.get(str(Combat._field("cells").get("%d,%d" % [int(_hover[0]), int(_hover[1])], "")), {}).get("los", true))
+		return {"title": what, "rows": [["You cannot stand here", "ink_dim"], ["You can see over it" if see else "Nobody can see or shoot past it", "ink_dim"]]}
 	var left := int(Combat.move_budget(c)["left"]) - int(route["cost"])
 	var rows: Array = []
 	for h in Combat.provokers("pc", route["path"]):
@@ -328,64 +344,54 @@ func _gui_input(event: InputEvent) -> void:
 				token_clicked.emit("pc")  # a tap in place selects, as before
 
 
-var _painted: ImageTexture = null
-var _painted_for := ""
-
-
-## The composed field, rebuilt only when the field or the world actually changes
-## — a fight lasts minutes and the ground does not move under it.
-func _composite(laid: Dictionary) -> ImageTexture:
-	var wid := GameState.world_id()
-	var sig := "%s|%d|%s" % [wid, laid.size(), str(laid.hash())]
-	if sig == _painted_for:
-		return _painted
-	_painted_for = sig
-	_painted = BoardPaint.compose(wid, laid, Combat.MAP_COLS, Combat.MAP_ROWS, TILE_VARIANTS)
-	return _painted
-
-
-## The art a combatant's token wears — one source with the initiative rail.
-func _token_art(m: Dictionary) -> Texture2D:
-	return Art.combatant_tex(m)
+## Bring the table up to date, and re-render it only if something on it changed.
+func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary) -> void:
+	var cs := _cell_size()
+	var who: Array = []
+	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), reach.hash()]
+	var pos := Combat.positions()
+	for m in c.get("combatants", []):
+		var id := str(m.get("id", ""))
+		if not pos.has(id):
+			continue
+		var bod := Combat.body(m)
+		var w := {"id": id, "name": str(m.get("name", "?")), "span": int(bod["span"]), "small": str(bod["size"]) == "small",
+			"at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
+			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "now": id == str(Combat.current(c).get("id", "")),
+			"art": Art.combatant_tex(m)}
+		who.append(w)
+		sig += str(w)
+	if sig == _shown:
+		return
+	_shown = sig
+	_table.aim(size, _origin(), cs.x, clampf(get_screen_transform().get_scale().x, 1.0, 2.0))
+	_table.build(laid, Combat.edges(), str(c.get("stencil", "")))
+	_table.show_reach(reach)
+	_table.stand(who)
 
 
 func _draw() -> void:
-	# The origin rides in the transform so every cell rect below is board space.
-	draw_set_transform(_shake + _origin(), 0.0, Vector2.ONE)  # the whole field shudders
 	var cs := _cell_size()
 	var board := _board_size()
-	# ── The battlefield itself: painted underlay, framed and scrimmed ──
-	# R10 — a laid battlefield draws itself cell by cell. Each square knows its
-	# own role, so the mechanical layer and the picture cannot drift apart the
-	# way a sampled painting always did. `tile-<role>-<world>` art replaces the
-	# flat tint as the bake lands; until then the tint IS the map, and it is
-	# legible, which is the whole point of proving the layout before the GPU.
-	var laid: Dictionary = Combat.data().get("cells", {}) if Combat.data().get("cells") is Dictionary else {}
+	var pos := Combat.positions()
+	var c := Combat.data()
+	var pc_cell: Array = pos.get("pc", [0, 0])
+	var my_turn: bool = str(Combat.current(c).get("id", "")) == "pc"
+	var left := int(Combat.move_budget(c)["left"]) if bool(c.get("active", false)) else 0
+	# Where you can WALK, shown while you are asking (your turn, cursor on the board):
+	# reachability is a question, not something the ground always wears.
+	var reach := {}
+	if my_turn and left > 0 and (_drag_pc or _hover[0] >= 0):
+		if _reach_stale:
+			_reach = Combat.reachable(pc_cell, left)
+			_reach_stale = false
+		reach = _reach
+	var laid: Dictionary = c.get("cells", {}) if c.get("cells") is Dictionary else {}
 	if not laid.is_empty():
-		# One composed image, built once per field (BoardPaint): dual-grid
-		# blending across material seams, object backgrounds keyed away, variant
-		# brightness levelled. Drawing it per cell is what made every boundary a
-		# hard rectangle — there are no transition tiles in the library to draw.
-		var painted := _composite(laid)
-		if painted != null:
-			draw_texture_rect(painted, Rect2(Vector2.ZERO, board), false, Color(0.94, 0.92, 0.96))
-		else:
-			for x in Combat.MAP_COLS:
-				for y in Combat.MAP_ROWS:
-					var role := str(laid.get("%d,%d" % [x, y], ""))
-					draw_rect(Rect2(Vector2(x * cs.x, y * cs.y), cs),
-						Color(Combat.ROLES.get(role, {}).get("tint", Color(0.18, 0.18, 0.2))))
-		draw_rect(Rect2(Vector2.ZERO, board), Color(Ui.c("night"), 0.06))
-		# R11 — the permanent mechanical overlay lived here: hatching on every
-		# impassable square, drag-stripes on every difficult one, a cover pip on
-		# every third cell. It was defended as "stated rather than implied", but
-		# it stamped a diagram over four GPU-hours of painted terrain and never
-		# switched off. The VTT guidance is the other way round: bake the answer
-		# into the map, and the player never has to ask during combat. A boulder
-		# reads as impassable because it looks like a boulder.
-		#
-		# Reachability is a QUESTION, not a property of the ground, so it is
-		# answered while the player is asking it — see the movement overlay below.
+		_set_table(c, laid, reach)
+		draw_texture_rect(_table.get_texture(), Rect2(_shake, size), false)
+	# The origin rides in the transform so everything below is board space.
+	draw_set_transform(_shake + _origin(), 0.0, Vector2.ONE)  # the whole field shudders
 	var under := Art.texture_for(map_key) if map_key != "" and laid.is_empty() else null
 	if under == null and laid.is_empty():
 		under = Art.texture_for(GameState.world_id())
@@ -399,81 +405,9 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, board), Color(Ui.c("night"), 0.32))
 	elif laid.is_empty():
 		draw_rect(Rect2(Vector2.ZERO, board), Color(Ui.c("night2"), 0.7))
-	# Ornate board frame.
-	draw_rect(Rect2(Vector2.ZERO, board), Color(Ui.c("night"), 0.9), false, 3.0)
-	draw_rect(Rect2(Vector2(2, 2), board - Vector2(4, 4)), Color(Ui.c("gold"), 0.55), false, 1.5)
-	var pos := Combat.positions()
-	var c := Combat.data()
-	var budget: Dictionary = Combat.move_budget(c) if bool(c.get("active", false)) else {"left": 0}
-	var pc_cell: Array = pos.get("pc", [0, 0])
-	var my_turn: bool = str(Combat.current(c).get("id", "")) == "pc"
-	# ── The movement overlay: on while the player is choosing, off otherwise ──
-	# Shown only when it is your turn, you have movement left, AND the cursor is
-	# actually on the board (or dragging your token) — the moment you are asking
-	# "where can I go?". It is not the board's permanent clothing.
-	if my_turn and int(budget.get("left", 0)) > 0 and (_drag_pc or _hover[0] >= 0):
-		# R10 — glow what you can actually WALK to. The old test was Chebyshev
-		# distance, which lit squares on the far side of a wall.
-		if _reach_stale:
-			_reach = Combat.reachable(pc_cell, int(budget["left"]))
-			_reach_stale = false
-		var reach := _reach
-		for key in reach:
-			var rxy := str(key).split(",")
-			draw_rect(Rect2(Vector2(int(rxy[0]) * cs.x, int(rxy[1]) * cs.y), cs), Color(Ui.c("gold"), 0.16))
-		# What refuses you, in light red — and only the squares near enough to be
-		# a real choice. Lighting up all 160 would be the old overlay again.
-		var shut := {}   # once each: painted per neighbour, the red stacked
-		for key in reach:
-			var rxy := str(key).split(",")
-			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-				var nx: int = int(rxy[0]) + d[0]
-				var ny: int = int(rxy[1]) + d[1]
-				if nx < 0 or nx >= Combat.MAP_COLS or ny < 0 or ny >= Combat.MAP_ROWS:
-					continue
-				if shut.has([nx, ny]) or reach.has("%d,%d" % [nx, ny]) or not Combat._impassable([nx, ny]):
-					continue
-				shut[[nx, ny]] = true
-				draw_rect(Rect2(Vector2(nx * cs.x, ny * cs.y), cs), Color(Ui.c("danger"), 0.18))
-	# R10 — borders. Walls are drawn ON the line between two squares, which is
-	# where they actually are. Procedural, not sprites: a wall is a thin strip
-	# with corner joins and generated art will never tile cleanly at that scale,
-	# while edges are exactly where a seam shows worst.
-	for key in Combat.edges():
-		var parts := str(key).split(",")
-		if parts.size() != 3:
-			continue
-		var ex := int(parts[0])
-		var ey := int(parts[1])
-		var horizontal: bool = str(parts[2]) == "N"
-		var a := Vector2(ex * cs.x, ey * cs.y)
-		var b := a + (Vector2(cs.x, 0) if horizontal else Vector2(0, cs.y))
-		var kind := str(Combat.edges()[key])
-		var spec: Dictionary = Combat.EDGE_KINDS.get(kind, {})
-		var solid: bool = not bool(spec.get("move", true))
-		var opaque: bool = not bool(spec.get("sight", true))
-		var col: Color = Ui.c("ink_dim") if solid else Color(Ui.c("gold"), 0.55)
-		if kind == "door_open":
-			col = Color(Ui.c("gold"), 0.75)
-		elif kind == "door_shut":
-			col = Ui.c("gold")
-		draw_line(a, b, Color(Ui.c("night"), 0.9), 7.0)   # a shadow so it reads on any tile
-		draw_line(a, b, col, 5.0 if solid else 3.0)
-		if not opaque and solid:                          # a window: you see, you do not pass
-			var mid := a.lerp(b, 0.5)
-			draw_line(a.lerp(mid, 0.55), b.lerp(mid, 0.55), Color(0.6, 0.85, 1.0, 0.85), 2.0)
-		if kind == "door_open":
-			draw_circle(a.lerp(b, 0.5), 3.0, Ui.c("gold"))
-	# The grid, at the VTT default. It was 0.07 — a third of this — on the theory
-	# that the painting should show through, which left the seams between tiles
-	# reading as accidents. Foundry ships 0.2, and it works for the reason the
-	# whisper did not: a visible grid gives the eye a REASON for the seams, so a
-	# tiled field reads as a board rather than as a patchwork.
-	var grid_col := Color(Ui.c("ink"), 0.2)
-	for x in Combat.MAP_COLS + 1:
-		draw_line(Vector2(x * cs.x, 0), Vector2(x * cs.x, board.y), grid_col)
-	for y in Combat.MAP_ROWS + 1:
-		draw_line(Vector2(0, y * cs.y), Vector2(board.x, y * cs.y), grid_col)
+	# Ornate frame, round the whole picture.
+	draw_rect(Rect2(-_origin(), size), Color(Ui.c("night"), 0.9), false, 3.0)
+	draw_rect(Rect2(Vector2(2, 2) - _origin(), size - Vector2(4, 4)), Color(Ui.c("gold"), 0.55), false, 1.5)
 	if _hover[0] >= 0:
 		draw_rect(Rect2(Vector2(_hover[0] * cs.x, _hover[1] * cs.y), cs), Color(Ui.c("gold"), 0.5), false, 2.0)
 	# ── The preview: the way there, and the line to whoever you are aiming at ──
@@ -490,61 +424,24 @@ func _draw() -> void:
 			var ink: Color = Ui.c("gold_soft") if bool(_pv["ok"]) else Ui.c("danger")
 			draw_line(eye, aim, Color(Ui.c("night"), 0.7), 4.0)
 			draw_dashed_line(eye, aim, ink, 2.0, 8.0)
-	# ── Tokens: art discs ringed by their side, HP arc, name plate ──
-	var cur_id := str(Combat.current(c).get("id", ""))
+	# ── Health and names, over everything that stands on the table ──
 	var font := get_theme_default_font()
-	# The fallen first, so nobody standing is drawn underneath them.
-	var cast: Array = c.get("combatants", []).filter(func(m): return int(m.get("hp", 0)) <= 0) \
-		+ c.get("combatants", []).filter(func(m): return int(m.get("hp", 0)) > 0)
-	for m in cast:
+	for m in c.get("combatants", []):
 		var id := str(m.get("id", ""))
-		if not pos.has(id):
-			continue
-		var center: Vector2 = _disp.get(id, _seat(id))
-		if id == _lunge_id:
-			center += _lunge_off
-		var bod := Combat.body(m)
-		var r := _token_r(bod)
 		var alive := int(m.get("hp", 0)) > 0
-		var col: Color = Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger")
-		if not alive:
-			col = Color(col, 0.3)
-		# Shadow, art (or tinted disc), ring.
-		draw_circle(center + Vector2(2, 3), r, Color(0, 0, 0, 0.45))
-		var art := _token_art(m)
-		if art != null:
-			var d := r * 2.0
-			draw_texture_rect(art, Rect2(center - Vector2(r, r), Vector2(d, d)), false,
-				Color(1, 1, 1, 1.0 if alive else 0.35))
-		else:
-			draw_circle(center, r, Color(col.darkened(0.4), 0.9))
-			var letter := str(m.get("name", "?")).left(1).to_upper()
-			var fs := int(r)
-			var sz := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
-			draw_string(font, center + Vector2(-sz.x / 2, sz.y / 3), letter, HORIZONTAL_ALIGNMENT_CENTER, -1, fs, Ui.c("ink"))
-		draw_arc(center, r, 0, TAU, 40, col, 2.5)
-		if alive:
-			var frac := clampf(float(m.get("hp", 0)) / maxf(1.0, float(m.get("hpMax", 1))), 0.0, 1.0)
-			draw_arc(center, r + 3.5, -PI / 2, -PI / 2 + TAU * frac, 40, Color(col, 0.95), 3.5)
-		if id == cur_id:
-			draw_arc(center, r + 8, 0, TAU, 40, Ui.c("gold_soft"), 2.0)
-		if not alive:
-			var xs := r * 0.5
-			draw_line(center - Vector2(xs, xs), center + Vector2(xs, xs), Color(Ui.c("danger"), 0.9), 3.0)
-			draw_line(center + Vector2(-xs, xs), center + Vector2(xs, -xs), Color(Ui.c("danger"), 0.9), 3.0)
-	# Name plates over every token, so a big body does not hide its neighbour's.
-	for m in cast:
-		var id := str(m.get("id", ""))
-		if not pos.has(id):
+		if not pos.has(id) or (laid.is_empty() and not alive):
 			continue
-		var bod := Combat.body(m)
-		var r := _token_r(bod)
+		var r := _token_r(Combat.body(m))
 		var center: Vector2 = _disp.get(id, _seat(id)) + (_lunge_off if id == _lunge_id else Vector2.ZERO)
-		var alive := int(m.get("hp", 0)) > 0
 		var nm := str(m.get("name", ""))
 		var nsz := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
-		var np := center + Vector2(-nsz.x / 2, r + 16)
-		draw_rect(Rect2(np + Vector2(-4, -11), Vector2(nsz.x + 8, 15)), Color(Ui.c("night"), 0.72))
+		var np := center + Vector2(-nsz.x / 2, r * Board3D.TILT + 17)
+		if alive:
+			var bar := Rect2(center + Vector2(-r, r * Board3D.TILT + 1), Vector2(r * 2.0, 4))
+			var frac := clampf(float(m.get("hp", 0)) / maxf(1.0, float(m.get("hpMax", 1))), 0.0, 1.0)
+			draw_rect(bar.grow(1), Color(Ui.c("night"), 0.9))
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger"))
+		draw_rect(Rect2(np + Vector2(-4, -11), Vector2(nsz.x + 8, 15)), Color(Ui.c("night"), 0.72 if alive else 0.5))
 		draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Ui.c("ink") if alive else Ui.c("ink_dim"))
 	# The lifted token rides the cursor as a ghost until it's dropped.
 	if _drag_pc:
