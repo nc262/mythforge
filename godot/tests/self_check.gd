@@ -3336,12 +3336,20 @@ func _sculpts() -> void:
 		assert(Combat.bestiary_for(str(e["name"])).get("name") == e["name"], "%s is taken for %s" % [e["name"], Combat.bestiary_for(str(e["name"])).get("name")])
 	assert(Combat.bestiary_for("Two Goblins").get("slug") == "goblin" and Combat.bestiary_for("Dock Enforcer").is_empty(), "a foe's name is read wrong")
 	var hero := preload("res://scenes/combat/hero_figure.gd")
-	for pair in [["Quarterstaff", "prop-staff"], ["Silvered Dagger", "prop-dagger"], ["Enchanted Longsword", "prop-sword"]]:
+	for pair in [["Quarterstaff", "prop-staff"], ["Silvered Dagger", "prop-dagger"], ["Enchanted Longsword", "prop-sword"],
+			["Light Crossbow", "prop-crossbow"], ["Longbow", "prop-bow"], ["Balanced Sword", "prop-sword"], ["Warhammer", "prop-mace"], ["Greataxe", "prop-axe"], ["Wand of Sparks", "prop-staff"], ["Halberd", "prop-spear"]]:
 		assert(hero.held(pair[0])[1] == pair[1], "a %s is shown as a %s" % [pair[0], hero.held(pair[0])[1]])
 	var was = GameState.character.get("world_id", "")
 	GameState.character["world_id"] = "embervale"
 	var kit := {"items": [{"id": "a", "name": "Traveler's Leathers"}, {"id": "w", "name": "Quarterstaff"}], "equipped": {"armor": "a", "weapon": "w"}}
 	assert(hero.body_of({"sex": "female"}, kit) == "hero-leather-female" and hero.body_of({}, kit) == "hero-leather-male", "leather has no body")
+	for worn in [["Robes", "cloth"], ["Leather Armor", "leather"], ["Chain Mail", "mail"], ["Plate Armor", "plate"]]:
+		for sex in ["male", "female"]:
+			kit["items"][0]["name"] = worn[0]
+			assert(hero.body_of({"sex": sex}, kit) == "hero-%s-%s" % [worn[1], sex], "%s has no body for %s" % [worn[0], sex])
+	kit["items"][0]["name"] = "Traveler's Leathers"
+	for row in hero.HELD:
+		assert(ResourceLoader.exists("res://assets3d/sculpts/%s.res" % row[1]), "%s was never sculpted" % row[1])
 	assert(hero.body_of({"look": {"horns": "ram"}}, kit) == "", "a horned hero lost their horns")
 	var dressed: Node3D = hero.build("hero-leather-male", {}, kit)
 	assert(dressed.get_child_count() == 2, "the staff is not in the hero's hand")

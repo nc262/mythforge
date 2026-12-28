@@ -76,26 +76,30 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 	return true
 
 
-## Where a weapon goes: the middle of whatever is skin-blue (see paint_foe.py) below the
-## chest, on each side. A figure faces +Z, so its right hand is at -X.
+## Where a weapon goes: the middle of the lowest skin-blue (see paint_foe.py) on each side,
+## clear of the legs. A figure faces +Z, so its right hand is at -X.
 func _find_fists(mesh: Mesh, pos: PackedVector3Array, uv: PackedVector2Array, img: Image) -> void:
 	if img.is_compressed():
 		img.decompress()
-	var sum := {"right": Vector3.ZERO, "left": Vector3.ZERO}
-	var n := {"right": 0, "left": 0}
-	for i in pos.size():
-		if pos[i].y > 0.66 or pos[i].y < 0.25:
+	for side in ["right", "left"]:
+		var skin: Array[Vector3] = []
+		for i in pos.size():
+			if pos[i].y > 0.66 or pos[i].y < 0.25 or pos[i].x * (1.0 if side == "left" else -1.0) < 0.09:
+				continue
+			var c := img.get_pixelv(Vector2i((uv[i] * Vector2(img.get_size())).posmodv(Vector2(img.get_size()))))
+			if c.b > c.r * 1.35 and c.b > c.g * 1.15 and c.b > 0.25:
+				skin.append(pos[i])
+		skin.sort_custom(func(a, b): return a.y < b.y)
+		var from := 0          # the lowest hand-high band with a fair share of it: specks have none
+		while from < skin.size() and skin.reduce(func(n, v): return n + int(v.y >= skin[from].y and v.y < skin[from].y + 0.075), 0) < skin.size() / 5:
+			from += 1
+		if skin.size() < 40:
+			push_error("no bare %s fist to put a weapon in" % side)
 			continue
-		var c := img.get_pixelv(Vector2i((uv[i] * Vector2(img.get_size())).posmodv(Vector2(img.get_size()))))
-		if c.b > c.r * 1.35 and c.b > c.g * 1.15 and c.b > 0.25:
-			var side := "right" if pos[i].x < 0 else "left"
-			sum[side] += pos[i]
-			n[side] += 1
-	for side in sum:
-		if n[side] < 40:
-			push_error("%s has no bare %s fist to put a weapon in" % [mesh.resource_path, side])
-		mesh.set_meta(side, sum[side] / maxi(n[side], 1))
-	print("fists ", sum["right"] / maxi(n["right"], 1), " ", n["right"], "  ", sum["left"] / maxi(n["left"], 1), " ", n["left"])
+		var low := skin[from].y
+		skin = skin.filter(func(v): return v.y >= low and v.y < low + 0.075)
+		mesh.set_meta(side, skin.reduce(func(a, b): return a + b, Vector3.ZERO) / skin.size())
+		print("fist ", side, " ", mesh.get_meta(side), " of ", skin.size())
 
 
 func _pack(t: Texture2D, rich: float) -> Texture2D:

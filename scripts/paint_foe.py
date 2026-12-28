@@ -33,6 +33,15 @@ HERO = ("adventurer with bright cobalt-blue skin, blue face, blue neck, blue bar
         "Handsome heroic face, confident")
 LEATHER = ("Fitted layered brown leather armour with stitched panels, shoulder guards, bracers, belt with pouches, "
            "dark grey linen trousers, tall leather boots, short plain brown wool cloak on the back, nothing blue or green in the clothes")
+CLOTH = ("Layered adventurer's cloth: a long cream wool tunic to the knee with dark red embroidered trim, a dark brown sash and "
+         "rope belt with pouches, a short dark red mantle over the shoulders, brown trousers, soft leather boots, nothing blue or "
+         "green in the clothes")
+MAIL = ("A knee-length shirt of dark steel chainmail with short sleeves, a dark red cloth tabard over it, wide leather belt, "
+        "steel shoulder plates, brown trousers, leather boots with steel shin guards, nothing blue or green in the clothes")
+PLATE = ("Complete knight's plate armour of polished silver-grey steel covering the whole body from the neck down: breastplate, "
+         "large layered shoulder plates, steel upper arms, steel forearms, steel skirt plates, both thighs fully covered in steel, "
+         "steel knees and steel boots, thin brass trim, dark red cape on the back, only the head and the hands bare, nothing "
+         "blue or green in the armour")
 FISTS = ("Full body from head to toe, standing, seen from the front, feet apart, arms held a little away from the body, "
          "both hands closed into empty fists, no weapon, no gloves")
 THING = "The whole object upright, seen flat from the front, nobody holding it"
@@ -40,9 +49,21 @@ KIND = {"hero": (FISTS, "heroic"), "prop": (THING, "well made and well used")}
 BODY = {
     "hero-leather-male": "A strong lean young man, an " + HERO + ". Short tousled green hair, clean-shaven. " + LEATHER,
     "hero-leather-female": "An athletic young woman, an " + HERO + ". Shoulder-length hair tied back, green. " + LEATHER,
+    "hero-cloth-male": "A strong lean young man, an " + HERO + ". Short tousled green hair, clean-shaven. " + CLOTH,
+    "hero-cloth-female": "An athletic young woman, an " + HERO + ". Shoulder-length hair tied back, green. " + CLOTH,
+    "hero-mail-male": "A strong lean young man, an " + HERO + ". Short tousled green hair, clean-shaven. " + MAIL,
+    "hero-mail-female": "An athletic young woman, an " + HERO + ". Shoulder-length hair tied back, green. " + MAIL,
+    "hero-plate-male": "A strong lean young man, an " + HERO + ". Short tousled green hair, clean-shaven. " + PLATE,
+    "hero-plate-female": "An athletic young woman, an " + HERO + ". Shoulder-length hair tied back, green. " + PLATE,
     "prop-sword": "A knightly longsword, very long slender tapering steel blade, wide straight brass cross-guard, long dark leather two-hand grip, small round brass pommel, point downwards",
     "prop-staff": "A tall gnarled wooden quarterstaff, dark oak, leather-wrapped grip in the middle, iron cap at both ends",
     "prop-dagger": "A steel dagger, thick double-edged blade, brass guard, dark leather grip",
+    "prop-axe": "A one-handed battle axe, broad curved steel blade on one side of the head, dark wooden haft wrapped in leather, blade at the top",
+    "prop-mace": "A slender medieval flanged mace, long thin steel shaft, small round head the size of a fist with short pointed flanges at the top, leather-wrapped grip at the bottom",
+    "prop-spear": "A long spear, leaf-shaped steel head at the top, thick straight ash shaft, leather grip in the middle",
+    "prop-greatsword": "A huge two-handed greatsword, very long broad steel blade, wide steel cross-guard, long leather grip, heavy pommel, point downwards",
+    "prop-bow": "One single curved wooden hunting bow with no string, in the shape of a tall letter C, one thick smooth polished limb from top tip to bottom tip, dark leather grip wrapped around its middle",
+    "prop-crossbow": "A heavy wooden crossbow seen from above, pointing up, steel bow across the top, thick string, wooden stock",
     "prop-shield": "A round wooden oak shield with an iron rim, iron boss in the centre and iron studs, painted planks",
     "kobold": "A small wiry kobold, a humanoid lizard covered in rust-red scales like a tiny wingless dragon, long crocodile snout with little teeth, two swept-back horns, frilled cheeks, long scaly tail, no fur, ragged leather harness and loincloth, holding a short thick spear upright in one hand",
     "skeleton": "An animated human skeleton warrior, weathered ivory-white bones, dented iron helmet, scraps of rusted chainmail on the ribs and hips, a notched broad sword in one hand and a round wooden shield in the other",

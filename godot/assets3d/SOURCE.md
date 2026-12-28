@@ -28,6 +28,9 @@ with `scripts/sculpt.py`. Not downloaded, and nobody else's work is in them. All
 goblin and the ogre were painted for it by `scripts/paint_foe.py`: FLUX.2 klein 4B
 (Apache-2.0) in a ComfyUI already on this PC.
 
+Before sculpting, the two plate paintings were retouched by hand: blue reflections and bare
+thighs between the fists were turned grey, or the game would have coloured them as skin.
+
 - **Program** trellis.cpp v0.8.1, Vulkan build (MIT), github.com/pwilkin/trellis.cpp
 - **Models** the ten `q8` files of huggingface.co/ilintar/trellis2-gguf, 10 GB:
   TRELLIS.2 (MIT), BiRefNet (MIT), DINOv3 (Meta's DINOv3 License: free to use, puts no
