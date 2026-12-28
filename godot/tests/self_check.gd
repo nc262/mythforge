@@ -806,6 +806,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
 	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
 	_battle_rules()
+	_area_spells()
 	_board_objects()
 
 	# Combat casting: engine-resolved, slot-enforced, one action a round
@@ -3248,6 +3249,75 @@ func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 	GameState.state["inv"] = {"items": [{"id": "w", "name": weapon, "slot": "weapon"}], "equipped": {"weapon": "w"}}
 	Combat.save({"active": true, "round": 1, "turn": 0, "combatants": who, "cells": bare, "edges": {}})
 	Combat.save_positions(pos)
+
+
+## An area spell: the squares it covers, who is in them, and that the roll keeps the
+## preview's word for every one of them.
+func _area_spells() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 5, "features": [], "spells": [{"name": "Fireball", "level": 3}],
+		"slots": {"3": {"max": 9999, "used": 0}}}, true)
+	for sp in Rules.spells:
+		if sp.has("shape"):
+			var a := Combat.attack_of(Combat.combatant("pc"), str(sp["name"]))
+			assert(sp["shape"] in ["ball", "line", "cone"] and int(a["size"]) > 0 and str(a["save"]) != "" and bool(a["dice"]) and bool(a["half"]),
+				"%s has a shape and no save, size or damage to go with it" % sp["name"])
+	var foes := {"Goblin": [12, 5], "Ogre": [14, 6], "Bandit": [20, 5]}
+	_stage([4, 5], foes)
+	assert(Combat.blast("Fireball", [13, 5])["hit"] == ["Goblin", "Ogre"], "a 20 ft ball catches the two inside it")
+	assert(Combat.blast("Fireball", [8, 5])["hit"] == ["Goblin", "pc"], "...and you, if you stand in it")
+	var ray: Array = Combat.blast("Lightning Bolt", [12, 5])["hit"]
+	assert(ray.has("Goblin") and ray.has("Bandit") and not ray.has("Ogre"), "a line goes on past the first, and is one square wide")
+	var cone: Array = Combat.blast("Cone of Cold", [5, 5])["hit"]
+	assert(cone.has("Goblin") and cone.has("Ogre") and not cone.has("Bandit") and not cone.has("pc"), "a cone widens, and stops at 60 ft")
+	assert(Combat.blast("Cone of Cold", [3, 5])["hit"].is_empty(), "...and leaves what is behind you alone")
+	var used := int(GameState.sheet()["slots"]["3"]["used"])
+	assert(not bool(Combat.player_blast("Fireball", [2, 1])["spent"]) and int(GameState.sheet()["slots"]["3"]["used"]) == used, "a blast that catches no enemy costs nothing")
+	for y in Combat.MAP_ROWS:
+		Combat.set_edge([10, y], [11, y], "wall")
+	assert(not bool(Combat.blast("Fireball", [13, 5])["ok"]), "you cannot put one behind a wall")
+	assert(Combat.blast("Fireball", [9, 5])["hit"].is_empty() and Combat.blast("Lightning Bolt", [12, 5])["hit"].is_empty(), "...and a wall stops what bursts in front of it")
+	# The odds shown are the odds rolled, for a friend and for the hero as for a foe.
+	_stage([10, 5], foes)
+	Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 200, "hpMax": 200, "ac": 12, "init": 5, "side": "ally", "conditions": []})
+	var pos := Combat.positions()
+	pos["cmp0"] = [13, 4]
+	Combat.save_positions(pos)
+	var b := Combat.blast("Fireball", [12, 5])
+	assert(b["hit"].size() == 4 and b["hit"].has("cmp0") and b["hit"].back() == "pc", "friends are in it too: %s" % [b["hit"]])
+	var says := {}
+	for id in b["hit"]:
+		says[{"pc": "You", "cmp0": "Kara"}.get(id, id)] = Combat.forecast("pc", str(id), "Fireball", b["origin"])
+	assert(absf(float(says["You"]["chance"]) - float(int(says["You"]["dc"]) - 1 - int(says["You"]["save_mod"])) / 20.0) < 0.001, "the hero saves with the hero's own bonus")
+	var line := RegEx.create_from_string("(?m)^(?:The )?(\\w+) rolls? \\*\\*(-?\\d+)\\*\\* and (save|fail)s? → \\*\\*(\\d+) fire")
+	for i in 40:
+		for m in Combat.data()["combatants"]:
+			m["hp"] = 200
+		GameState.state["sheet"]["hp"] = 200
+		GameState.state["sheet"]["hpMax"] = 200
+		Combat._budget(Combat.data())["attacksLeft"] = 1
+		var res := Combat.player_blast("Fireball", [12, 5])
+		var told := line.search_all(str(res["msg"]))
+		assert(told.size() == 4, "everyone in it is told about: " + str(res["msg"]))
+		var full := {}
+		for t in told:
+			var f: Dictionary = says[t.get_string(1)]
+			var die := int(t.get_string(2)) - int(f["save_mod"])
+			var saved := t.get_string(3) == "save"
+			assert(die >= 1 and die <= 20 and saved == (int(t.get_string(2)) >= int(f["dc"])), "the board and the dice disagree: " + t.get_string(0))
+			full[saved] = int(t.get_string(4))
+		@warning_ignore("integer_division")
+		assert(full.size() < 2 or full[true] == full[false] / 2, "one roll of damage for all, and half of it on a save")
+	# Caught in your own fire: you can go down, but not on the blow that wins the fight.
+	_stage([10, 5], {"Goblin": [12, 5]})
+	Combat._hurt_pc(23)
+	assert(bool(Combat.player_blast("Fireball", [12, 5])["down"]), "8d6 to one hit point puts you down")
+	_stage([10, 5], {"Goblin": [12, 5]})
+	Combat._hurt_pc(23)
+	Combat.combatant("Goblin")["hp"] = 1
+	var last := Combat.player_blast("Fireball", [12, 5])
+	assert(bool(last["won"]) and not bool(last["down"]) and int(GameState.sheet()["hp"]) == 1, "the winning blow leaves you standing")
+	GameState.state["sheet"] = was
 
 
 ## The rules of the battlefield, each on the smallest field that shows it. The

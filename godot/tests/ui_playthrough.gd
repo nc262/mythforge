@@ -151,6 +151,8 @@ func _fight_it_out() -> void:
 	var foe_began := Combat.positions().duplicate(true)
 	var previews := 0
 	var rounds := 0
+	_ck(_game._md("*You hit for **5 damage**.*") == "[i]You hit for [b]5 damage[/b].[/i]", "fight: the stars of a combat line reach the page: " + _game._md("*You hit for **5 damage**.*"))
+	await _burn_them(asked)
 	for turn in 80:
 		if not Combat.active():
 			break
@@ -208,6 +210,52 @@ func _fight_it_out() -> void:
 	if _fails.size() == fails_before:
 		print("  fight: won in %d rounds; %d previews kept their word; %d reactions, every other one closed with Escape; began %s against %d" % [
 			rounds, previews, asked[0], began, foe_began.size() - 1])
+
+
+## A Fireball by hand: ready it, see who it catches, put it away, ready it, click.
+func _burn_them(asked: Array) -> void:
+	var board: Control = _game._battle_grid
+	var s := GameState.sheet()
+	s["spells"] = s.get("spells", []) + [{"name": "Fireball", "level": 3}]
+	s["slots"] = {"3": {"max": 1, "used": 0}}
+	GameState.set_sheet(s)
+	var foes := Combat.hostiles("pc")
+	var spots := {}
+	if Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	# The square that catches the most of them, out of all it can be aimed at.
+	for x in Combat.field_size().x:
+		for y in Combat.field_size().y:
+			var b := Combat.blast("Fireball", [x, y])
+			if bool(b["ok"]) and b["hit"].size() > spots.get("n", 0):
+				spots = {"n": b["hit"].size(), "at": [x, y]}
+	if spots.is_empty():
+		print("  fireball: nobody in sight of %d foes, not cast" % foes.size())
+		return
+	_game._on_combat_action("spl:Fireball")
+	_ck(board.armed == "Fireball", "fireball: choosing it does not ready it")
+	_game._on_combat_action("spl:Fireball")
+	_ck(board.armed == "", "fireball: choosing it again does not put it away")
+	_game._on_combat_action("spl:Fireball")
+	board._look_to(Vector2(int(spots["at"][0]), int(spots["at"][1])), true)
+	board._hover = spots["at"]
+	board._look()
+	_ck(board._pv.get("hit", []).size() == spots["n"] and board._pv["rows"].size() >= spots["n"], "fireball: the board does not say who is in it")
+	var hp := {}
+	for id in board._pv["hit"]:
+		hp[id] = int(Combat.combatant(str(id))["hp"])
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = board._origin() + board._cell_center(spots["at"])
+	board._gui_input(ev)
+	await get_tree().process_frame
+	for id in hp:
+		_ck(int(Combat.combatant(str(id)).get("hp", 0)) < hp[id], "fireball: %s was shown inside it and took nothing" % id)
+	_ck(board.armed == "" and int(GameState.sheet()["slots"]["3"]["used"]) == 1, "fireball: the slot was not spent")
+	await _pump(asked)
+	print("  fireball: caught %d of %d by one click" % [spots["n"], foes.size()])
 
 
 ## Let the table run until it is the player's again, closing what pops up: Escape

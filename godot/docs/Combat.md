@@ -40,6 +40,15 @@ Pointing at a foe tints in red every square it can strike next turn (`Combat.thr
 for a shooter, every square it can walk to. The rest of the time the tint is gold and
 is where you can walk.
 
+## Area spells
+A spell with a `shape` in `spells.json` is aimed at a square, not at a foe: `ball`
+(`size` feet round the square), `line` (one square wide) or `cone`, the last two from
+the hero for the spell's `range`. `Combat.blast` answers which squares and who is in
+them; the board draws that and `player_blast` rolls it. One roll of damage, a save
+each, friends and the hero included. Walls stop it, cover from where it bursts helps a
+DEX save, and one that would catch no enemy costs nothing. If the blast that wins the
+fight would also drop the hero, they are left on 1 HP.
+
 ## Pace
 Measured with both sides playing `Combat.plan`, 30 fights on each of four layouts
 against a goblin, a wolf, an ogre and a bandit: the first blow lands in round 1 and a
@@ -60,6 +69,6 @@ Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
 laid again at the new size when it opens.
 
 ## Checks
-`self_check` → `_battle_rules` (each rule, and 84 seated fields).
-`ui_playthrough` → `_fight_it_out` (a whole fight by clicking).
+`self_check` → `_battle_rules` (each rule, and 84 seated fields) and `_area_spells`.
+`ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first).
 Neither says how it looks or whether it is fun.

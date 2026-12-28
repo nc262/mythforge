@@ -9,6 +9,7 @@ uniform sampler2D reach : filter_nearest, hint_default_black;
 uniform vec4 area;                               // x, z, width, depth of the painted floor
 uniform vec2 field;                              // the squares that count
 uniform vec3 line : source_color;
+uniform float fill = 0.09;                       // how strongly the squares inside it are tinted
 uniform vec3 lamp : source_color;
 varying vec3 at;
 
@@ -70,8 +71,8 @@ void fragment() {
 			float side_x = texture(reach, (at.xz + vec2(to.x, 0.0)) / field).r * step(0.0, at.x + to.x) * step(at.x + to.x, field.x);
 			float side_z = texture(reach, (at.xz + vec2(0.0, to.y)) / field).r * step(0.0, at.z + to.y) * step(at.z + to.y, field.y);
 			float rim = max((1.0 - side_x) * (1.0 - smoothstep(0.05, 0.08, edge.x)), (1.0 - side_z) * (1.0 - smoothstep(0.05, 0.08, edge.y)));
-			c = mix(c, line, 0.09 + rim * 0.6);
-			own = line * (0.02 + rim * 0.25);
+			c = mix(c, line, fill + rim * 0.6);
+			own = line * (fill * 0.25 + rim * 0.25);
 		}
 	}
 	ALBEDO = c;

@@ -351,6 +351,8 @@
     "Wizard",
     "Sorcerer"
    ],
+   "shape": "ball",
+   "size": 20,
    "desc": "A bead of flame blooms into a 20-foot inferno — 8d6 fire damage, DEX save for half. The classic, for a reason."
   },
   {
@@ -363,6 +365,7 @@
     "Wizard",
     "Sorcerer"
    ],
+   "shape": "line",
    "desc": "A hundred-foot line of lightning — 8d6 lightning damage, DEX save for half. Punches through ranks."
   },
   {
@@ -585,7 +588,9 @@
     "Sorcerer",
     "Druid"
    ],
-   "desc": "Fist-sized hail hammers a wide circle — 2d8 bludgeoning + 4d6 cold, and the ground becomes difficult terrain."
+   "shape": "ball",
+   "size": 20,
+   "desc": "Fist-sized hail hammers a 20-foot circle — 7d6 cold damage, DEX save for half."
   },
   {
    "slug": "death-ward",
@@ -608,7 +613,8 @@
     "Wizard",
     "Sorcerer"
    ],
-   "desc": "A 60-foot blast of killing frost — 8d8 cold damage, CON save for half. What it kills, it leaves as statues of ice."
+   "shape": "cone",
+   "desc": "A 60-foot cone of killing frost — 8d8 cold damage, CON save for half. What it kills, it leaves as statues of ice."
   },
   {
    "slug": "hold-monster",
@@ -644,7 +650,9 @@
    "classes": [
     "Cleric"
    ],
-   "desc": "A column of divine fire falls from above — 4d6 fire + 4d6 radiant. Judgment, delivered vertically."
+   "shape": "ball",
+   "size": 10,
+   "desc": "A column of divine fire falls from above — 8d6 fire damage, half of it holy, DEX save for half. Judgment, delivered vertically."
   },
   {
    "slug": "telekinesis",
@@ -681,7 +689,9 @@
     "Sorcerer"
    ],
    "conc": true,
-   "desc": "A 20-foot sphere of biting locusts — 4d10 piercing, the area lightly obscured and difficult to cross."
+   "shape": "ball",
+   "size": 20,
+   "desc": "A 20-foot sphere of biting locusts — 4d10 piercing damage, CON save for half."
   },
   {
    "slug": "scrying",

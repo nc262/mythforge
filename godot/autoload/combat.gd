@@ -456,24 +456,15 @@ func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0,
 ## your DC, under the same reach, sight and cover as a weapon. Dice and save come
 ## from the spell's own description. Spends the whole action and the slot.
 func player_spell(target_id: String, nm: String) -> Dictionary:
-	var c := data()
 	var foe := combatant(target_id)
 	if foe.is_empty() or int(foe.get("hp", 0)) <= 0:
 		return {"msg": "", "fell": false, "won": false, "spent": true}
-	if str(current(c).get("id", "")) != "pc":
-		return {"msg": "✦ *It is not your turn.*", "fell": false, "won": false, "spent": false}
-	var b := _budget(c)
-	if int(b.get("attacksLeft", 0)) <= 0:
-		return {"msg": "✦ *Your action is spent — end your turn.*", "fell": false, "won": false, "spent": false}
-	# Asked BEFORE the slot is spent: a spell you could not aim costs nothing.
+	if shape_of(nm) != "":
+		return player_blast(nm, cell_of(target_id))
 	var f := forecast("pc", target_id, nm)
-	if not bool(f["ok"]):
-		return {"msg": "✦ *%s*" % f["why"], "fell": false, "won": false, "spent": false}
-	var cast := GameState.cast_spell(nm)
-	if cast == "" or cast.begins_with("✋"):
-		return {"msg": cast.trim_prefix("✋ "), "fell": false, "won": false, "spent": false}
-	b["attacksLeft"] = 0  # casting is your whole action
-	save(c)
+	var no := _pay_for(nm, str(f["why"]))
+	if no != "":
+		return {"msg": no, "fell": false, "won": false, "spent": false}
 	var a: Dictionary = f["atk"]
 	if str(a["save"]) != "":
 		var sroll := randi_range(1, 20)
@@ -497,6 +488,118 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 	var h := _hurt(target_id, int(r["dmg"]))
 	return {"msg": "✦ *You cast **%s** at the %s — %s → **%d %s damage**%s%s.*" % [nm, foe["name"], how, int(r["dmg"]), a["type"], _type_tag(a), h["left"]],
 		"fell": h["fell"], "won": h["won"], "spent": true}
+
+
+## Everything a cast needs before it happens, asked BEFORE the slot is spent: a
+## spell you could not aim (`why`) costs nothing. → "" and it is paid for, or why not.
+func _pay_for(nm: String, why: String) -> String:
+	var c := data()
+	if str(current(c).get("id", "")) != "pc":
+		return "✦ *It is not your turn.*"
+	var b := _budget(c)
+	if int(b.get("attacksLeft", 0)) <= 0:
+		return "✦ *Your action is spent — end your turn.*"
+	if why != "":
+		return "✦ *%s*" % why
+	var cast := GameState.cast_spell(nm)
+	if cast == "" or cast.begins_with("✋"):
+		return cast.trim_prefix("✋ ")
+	b["attacksLeft"] = 0  # casting is your whole action
+	save(c)
+	return ""
+
+
+## "" for a spell with one target; else "ball", "line" or "cone".
+func shape_of(nm: String) -> String:
+	return str(Rules.spell_named(nm).get("shape", "")) if nm != "" else ""
+
+
+## Where an area spell lands when aimed at this square, and who is in it. The board
+## draws this and `player_blast` rolls it. A ball bursts on the square; a line or a
+## cone leaves the hero toward it. Walls stop all three.
+## → {ok, why, cells: {"x,y": true}, origin, hit: [ids, the hero last]}
+func blast(nm: String, aim: Array) -> Dictionary:
+	var a := attack_of(combatant("pc"), nm)
+	var me := cell_of("pc")
+	var ball: bool = str(a["shape"]) == "ball"
+	var from: Array = [int(aim[0]), int(aim[1])] if ball else me
+	var out := {"ok": false, "why": "", "cells": {}, "origin": from, "hit": []}
+	if ball and distance(me, from) > int(a["long"]):
+		out["why"] = "That is %d ft away — %s carries %d ft." % [distance(me, from) * FEET_PER_CELL, nm, int(a["long"]) * FEET_PER_CELL]
+		return out
+	if ball and (_opaque(from) or not has_los(me, from)):
+		out["why"] = "You cannot see that spot from here."
+		return out
+	if not ball and distance(me, aim) == 0:
+		out["why"] = "Point it away from yourself."
+		return out
+	var dir := Vector2(int(aim[0]) - int(me[0]), int(aim[1]) - int(me[1])).normalized()
+	var far := int(a["size"])
+	var field := field_size()
+	for x in range(maxi(0, int(from[0]) - far), mini(field.x, int(from[0]) + far + 1)):
+		for y in range(maxi(0, int(from[1]) - far), mini(field.y, int(from[1]) + far + 1)):
+			var off := Vector2(x - int(from[0]), y - int(from[1]))
+			if off.length() > far + 0.2:   # the 0.2 rounds the tips off a small circle
+				continue
+			var along := off.dot(dir)
+			if not ball and (along <= 0.0 or absf(off.cross(dir)) > (0.5 if str(a["shape"]) == "line" else along * 0.5)):
+				continue
+			if not _opaque([x, y]) and has_los(from, [x, y]):
+				out["cells"]["%d,%d" % [x, y]] = true
+	var taken := _taken()
+	for sq in taken:
+		var id := str(taken[sq])
+		if out["cells"].has("%d,%d" % [sq.x, sq.y]) and not out["hit"].has(id):
+			out["hit"].append(id)
+	if out["hit"].has("pc"):
+		out["hit"].erase("pc")
+		out["hit"].append("pc")
+	out["ok"] = out["hit"].any(func(id): return combatant(str(id)).get("side") == "enemy")
+	if not out["ok"]:
+		out["why"] = "No enemy is in it."
+	return out
+
+
+func _opaque(c: Array) -> bool:
+	return not bool(ROLES.get(role_at(c), {}).get("los", true))
+
+
+## ✦ Cast an area spell at a square. One roll of damage, a save for everyone inside,
+## friends and the hero too. → player_spell's answer, plus {down, cells, origin, type}.
+func player_blast(nm: String, aim: Array) -> Dictionary:
+	var b := blast(nm, aim)
+	var no := _pay_for(nm, str(b["why"]))
+	if no != "":
+		return {"msg": no, "fell": false, "won": false, "spent": false}
+	var a := attack_of(combatant("pc"), nm)
+	var out := {"fell": false, "won": false, "spent": true, "down": false, "cells": b["cells"], "origin": b["origin"], "type": a["type"]}
+	var rolled := _damage(a)
+	var lines: Array[String] = ["✦ *You cast **%s** — %s save against DC %d." % [nm, a["save"], Rules.spell_save_dc(GameState.sheet())]]
+	for id in b["hit"]:
+		var f := forecast("pc", str(id), nm, b["origin"])
+		var total := randi_range(1, 20) + int(f["save_mod"])
+		var saved: bool = total >= int(f["dc"])
+		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"])))
+		if saved:
+			@warning_ignore("integer_division")
+			dmg = dmg / 2 if bool(a["half"]) else 0
+		var left := ""
+		if str(id) == "pc":
+			# The last foe burning with you leaves you standing, just: a won fight has
+			# no turns left to roll a death save on.
+			var after := _hurt_pc(mini(dmg, int(GameState.sheet()["hp"]) - 1) if bool(out["won"]) else dmg)
+			out["down"] = int(after["hp"]) <= 0
+			left = " — **you go down!**" if out["down"] else " (%d/%d left)" % [int(after["hp"]), int(after["hpMax"])]
+		else:
+			var h := _hurt(str(id), dmg)
+			left = h["left"]
+			if combatant(str(id)).get("side") == "enemy":
+				out["fell"] = out["fell"] or h["fell"]
+			out["won"] = out["won"] or h["won"]
+		lines.append("%s **%d** and %s → **%d %s damage**%s%s" % ["You roll" if str(id) == "pc" else _named(combatant(str(id))) + " rolls",
+			total, ("save" if saved else "fail") + ("" if str(id) == "pc" else "s"), dmg, a["type"], _type_tag(f["atk"]), left])
+	out["msg"] = "\n".join(lines) + "*"
+	return out
 
 
 ## Reactions the hero can take against an incoming hit (port of
@@ -551,13 +654,8 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 	if dmg <= 0:
 		return {"msg": "*%s — no damage gets through.*" % (note if note != "" else "You turn the blow aside"),
 			"gm": "[The %s's blow was turned aside — no damage. Narrate it briefly.]" % enemy["name"], "down": false}
-	var after := GameState.apply_hp(-dmg)
+	var after := _hurt_pc(dmg)
 	var down := int(after["hp"]) <= 0
-	var c := data()
-	for x in c["combatants"]:
-		if str(x.get("id", "")) == "pc":
-			x["hp"] = int(after["hp"])
-	save(c)
 	return {"msg": "*The %s hits you%s%s for **%d damage** (%d/%d left).%s*" % [enemy["name"],
 			" — **CRIT!**" if crit else "", (" — " + note) if note != "" else "", dmg,
 			int(after["hp"]), int(after["hpMax"]),
@@ -565,6 +663,15 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 		"gm": "[The %s hit me for %d (%d/%d HP).%s Narrate the blow briefly.]" % [enemy["name"], dmg,
 			int(after["hp"]), int(after["hpMax"]), " I am down and must roll death saves." if down else ""],
 		"down": down}
+
+
+## The hero's wounds live on the sheet and on the board. → {hp, hpMax}
+func _hurt_pc(dmg: int) -> Dictionary:
+	var after := GameState.apply_hp(-dmg)
+	var c := data()
+	combatant("pc")["hp"] = int(after["hp"])
+	save(c)
+	return after
 
 
 # ── The forecast: one answer for the preview, the dice and the enemy ────────
@@ -582,7 +689,7 @@ const COVER_RANK := ["none", "half", "three_quarters", "blocked"]
 ## reach, ranged, crit, type, heavy, save, auto, pierce}
 func attack_of(m: Dictionary, spell := "") -> Dictionary:
 	var a := {"name": "blow", "mod": 0, "n": 1, "sides": 6, "plus": 0, "mult": 1.0, "range": 0, "long": 0,
-		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false}
+		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false, "shape": "", "size": 0}
 	var b := body(m)
 	if str(m.get("id", "")) == "pc":
 		var s := GameState.sheet()
@@ -594,6 +701,8 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 			var cells := maxi(1, int(sp.get("range", 5 if desc.to_lower().begins_with("touch") else 60)) / FEET_PER_CELL)
 			a.merge({"name": spell, "mod": Rules.spell_attack(s), "n": de["n"], "sides": de["sides"], "plus": de["mod"],
 				"range": cells, "long": cells, "ranged": cells > 1, "type": _damage_word(desc),
+				"shape": str(sp.get("shape", "")),
+				"size": roundi(float(sp["size"]) / FEET_PER_CELL) if sp.has("size") else cells,
 				"auto": spell.nocasecmp_to("Magic Missile") == 0, "pierce": desc.contains("cover offers no protection"),
 				"half": RegEx.create_from_string("(?i)for half|half as much|takes half").search(desc) != null,
 				"dice": RegEx.create_from_string("\\d+d\\d+").search(desc) != null}, true)
@@ -641,12 +750,13 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 
 
 func _damage_word(desc: String) -> String:
-	var dt := RegEx.create_from_string("(?i)fire|cold|lightning|thunder|acid|poison|necrotic|radiant|force|psychic").search(desc)
+	var dt := RegEx.create_from_string("(?i)fire|cold|lightning|thunder|acid|poison|necrotic|radiant|force|psychic|piercing").search(desc)
 	return dt.get_string(0).to_lower() if dt else "force"
 
 
 ## `at` asks about a square the attacker is not on yet. `free` is a strike of
 ## opportunity: it happens as the target tears loose, so reach and sight are given.
+## For an area spell `at` is where it bursts from; `blast` has said who is inside.
 ## → {ok, why, chance 0..1, lo, hi, ac, cover, mode, notes: [[text, role]], atk, dist}
 func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free := false) -> Dictionary:
 	var att := combatant(att_id)
@@ -657,11 +767,13 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 	var a := attack_of(att, spell)
 	f["atk"] = a
 	var who := str(tgt.get("name", "foe"))
-	var from := footprint(at if not at.is_empty() else cell_of(att_id), int(body(att)["span"]))
+	var from := footprint(at if not at.is_empty() else cell_of(att_id), int(body(att)["span"]))   # the hero is 1x1, and only the hero casts
 	var to := cells_of(tgt_id)
 	var d := gap(from, to)
 	f["dist"] = d
-	if not free:
+	if str(a["shape"]) != "":
+		f["cover"] = "none" if d == 0 else COVER_RANK[mini(COVER_RANK.find(cover_from(from, to)), 2)]
+	elif not free:
 		if bool(a["ranged"]):
 			if d > int(a["long"]):
 				f["why"] = "The %s is %d ft away — past the %d ft your %s can carry." % [who, d * FEET_PER_CELL, int(a["long"]) * FEET_PER_CELL, a["name"]]
@@ -712,7 +824,10 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 	if bool(a["auto"]):
 		f["chance"] = 1.0
 	elif saves:
-		var save_mod := Rules.foe_save_mod(str(_beast(who).get("tier", "standard"))) + (cover_ac if str(a["save"]) == "DEX" else 0)
+		var save_mod := Rules.check_mod(GameState.sheet(), {"skill": "saving throw", "ability": a["save"]}) if tgt_id == "pc" \
+			else Rules.foe_save_mod(str(_beast(who).get("tier", "standard")))
+		if str(a["save"]) == "DEX":
+			save_mod += cover_ac
 		f["save_mod"] = save_mod
 		f["dc"] = Rules.spell_save_dc(GameState.sheet())
 		f["chance"] = clampf(float(int(f["dc"]) - 1 - save_mod) / 20.0, 0.0, 1.0)
@@ -723,7 +838,7 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 				p += 0.05
 		f["chance"] = p if str(f["mode"]) == "" else (1.0 - (1.0 - p) * (1.0 - p) if str(f["mode"]) == "adv" else p * p)
 	# Typed defences are math, so the preview may say so.
-	if str(att.get("side", "")) == "ally" and str(a["type"]) != "":
+	if str(att.get("side", "")) == "ally" and str(tgt.get("side", "")) == "enemy" and str(a["type"]) != "":
 		var e := _beast(who)
 		if e.get("vuln", []).has(a["type"]):
 			a["mult"] = 2.0

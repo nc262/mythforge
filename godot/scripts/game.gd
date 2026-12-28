@@ -2199,6 +2199,14 @@ func _cast_in_combat(nm: String) -> void:
 	var foes: Array = Combat.hostiles("pc")
 	if foes.is_empty():
 		return
+	if _armed_spell == nm:      # the same spell again puts it away
+		_arm("")
+		_say_system("✦ %s put away." % nm)
+		return
+	if Combat.shape_of(nm) != "":
+		_arm(nm)
+		_say_system("✦ %s ready — point at the board to see who it catches, click to cast. Esc puts it away." % nm)
+		return
 	if foes.size() == 1:
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
 		return
@@ -2209,6 +2217,21 @@ func _cast_in_combat(nm: String) -> void:
 func _arm(nm: String) -> void:
 	_armed_spell = nm
 	_battle_grid.armed = nm
+
+
+## Let an area spell go at a square.
+func _cast_at(cell: Array) -> void:
+	var r: Dictionary = Combat.player_blast(_armed_spell, cell)
+	if bool(r["spent"]):
+		_arm("")
+		_battle_grid.burst(r["cells"], r["origin"], str(r["type"]))
+		_sweeping = true       # see it land before anything asks a question over it
+		await _beat()
+		await _beat()
+		_sweeping = false
+	_deliver_player_hit(r)
+	if bool(r.get("down", false)) and not bool(r["fell"]):
+		_flush_round_gm()      # a finished foe tells the round itself
 
 
 ## ⚡ Reaction! The blow pends while you choose: Shield / Uncanny Dodge /
@@ -2231,6 +2254,9 @@ func _ask_reaction(pend: Dictionary, reactions: Array) -> Dictionary:
 func _on_grid_move(cell: Array) -> void:
 	if not _can_fight() or not _my_turn():
 		return
+	if Combat.shape_of(_armed_spell) != "":
+		_cast_at(cell)
+		return
 	var route: Dictionary = Combat.pc_route(cell)
 	if not route.is_empty():
 		await _walk_pc(route["path"])
@@ -2245,6 +2271,9 @@ func _on_grid_move(cell: Array) -> void:
 ## Click a foe's token: cast what is armed, or attack, walking up if need be.
 func _on_grid_token(id: String) -> void:
 	if not _can_fight() or not _my_turn():
+		return
+	if Combat.shape_of(_armed_spell) != "":
+		_cast_at(Combat.cell_of(id))
 		return
 	var m: Dictionary = Combat.combatant(id)
 	if m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0:
@@ -3425,6 +3454,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_open_character_screen("Destiny")
 	elif event.ctrl_pressed and event.keycode == KEY_H:
 		_open_character_screen()
+	elif event.keycode == KEY_ESCAPE and _armed_spell != "":
+		_arm("")
 	elif event.keycode == KEY_ESCAPE:
 		_msg.grab_focus()
 
@@ -3500,11 +3531,12 @@ func _bb(s: String) -> String:
 ## Roll-result lines use markdown ** ** — show them bold in our bubbles.
 func _md(s: String) -> String:
 	var out := _bb(s)
-	var parts := out.split("**")
-	if parts.size() % 2 == 1:
-		out = ""
-		for i in parts.size():
-			out += ("[b]%s[/b]" % parts[i]) if i % 2 == 1 else parts[i]
+	for mark in [["**", "b"], ["*", "i"]]:
+		var parts := out.split(mark[0])
+		if parts.size() % 2 == 1:      # an odd one out is a star somebody meant
+			out = ""
+			for i in parts.size():
+				out += ("[%s]%s[/%s]" % [mark[1], parts[i], mark[1]]) if i % 2 == 1 else parts[i]
 	return out
 
 

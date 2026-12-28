@@ -26,6 +26,7 @@ var _press_cell: Array = [-1, -1]
 var _pv := {}                  # what pointing here would do: {path, to, ok, title, rows}
 var _reach := {}               # squares the hero can still walk to, "x,y" -> cost
 var _reach_stale := true
+var _burst := {}               # a spell going off: {cells, from, ink, t 0..1}
 var _threat := {}              # foe id -> squares it can strike next turn
 var _card: Control = null
 # The camera. A field is bigger than the page, so the board shows part of it.
@@ -299,13 +300,18 @@ func pad_move(dx: int, dy: int) -> void:
 
 
 func pad_activate() -> void:
-	if _hover[0] < 0:
-		return
-	var who := _who_at(_hover)
+	if _hover[0] >= 0:
+		_pick([int(_hover[0]), int(_hover[1])])
+
+
+## An area spell is aimed at a square, whoever stands on it. Everything else is
+## aimed at whoever stands there, or is a place to walk.
+func _pick(cell: Array) -> void:
+	var who := "" if Combat.shape_of(armed) != "" else _who_at(cell)
 	if who != "":
 		token_clicked.emit(who)
 	else:
-		cell_clicked.emit([int(_hover[0]), int(_hover[1])])
+		cell_clicked.emit(cell)
 
 
 ## Whoever stands on this square. A large body answers for all of its squares; the
@@ -365,6 +371,8 @@ func _preview() -> Dictionary:
 	if _hover[0] < 0 or not bool(c.get("active", false)) or int(Combat.combatant("pc").get("hp", 0)) <= 0:
 		return {}
 	var mine: bool = str(Combat.current(c).get("id", "")) == "pc"
+	if mine and Combat.shape_of(armed) != "":
+		return _preview_blast()
 	var who := _who_at(_hover)
 	if who == "pc":
 		return {}
@@ -389,6 +397,65 @@ func _preview() -> Dictionary:
 		rows.append(["%s from the %s" % [Combat.COVER_WORD[cover], str(h.get("name", "foe"))] if cover != "none" \
 			else "In the open to the %s" % str(h.get("name", "foe")), "ink_dim" if cover == "none" else "gold"])
 	return {"path": route["path"], "ok": true, "title": "Move %d ft · %d left" % [int(route["cost"]) * Combat.FEET_PER_CELL, left * Combat.FEET_PER_CELL], "rows": rows}
+
+
+## The spell in your hand, as it would land on the square you point at.
+func _preview_blast() -> Dictionary:
+	var b := Combat.blast(armed, _hover)
+	var out := {"title": armed, "ok": b["ok"], "blast": b["cells"], "hit": b["hit"], "rows": []}
+	if not b["ok"]:
+		out["rows"].append([str(b["why"]), "danger"])
+	else:
+		var any := Combat.forecast("pc", "pc", armed, b["origin"])
+		out["rows"].append(["%d–%d %s damage · %s save for half" % [int(any["lo"]), int(any["hi"]), any["atk"]["type"], any["atk"]["save"]], "ink"])
+	if b["ok"] and int(Combat._budget(Combat.data())["attacksLeft"]) <= 0:
+		out["rows"].append(["Your action is spent this turn", "ink_soft"])
+	# Your own side first: that is the line you must not miss.
+	var ids: Array = b["hit"].duplicate()
+	ids.sort_custom(func(p, q): return Combat.combatant(str(p)).get("side") == "ally" and Combat.combatant(str(q)).get("side") != "ally")
+	for i in ids.size():
+		if i == 6 and ids.size() > 7:
+			out["rows"].append(["and %d more" % (ids.size() - 6), "ink_dim"])
+			break
+		var id := str(ids[i])
+		var f := Combat.forecast("pc", id, armed, b["origin"])
+		var odds := roundi(float(f["chance"]) * 100.0)
+		if id == "pc":
+			out["rows"].append(["You are in it   %d%% to fail the save" % odds, "danger"])
+		elif Combat.combatant(id).get("side") == "ally":
+			out["rows"].append(["Your friend %s is in it   %d%% to fail" % [str(Combat.combatant(id).get("name", "?")), odds], "danger"])
+		else:
+			out["rows"].append(["%s   %d%% to fail" % [str(Combat.combatant(id).get("name", "?")), odds], "ink_soft"])
+	if b["ok"]:
+		out["title"] = "%s   catches %d" % [armed, ids.size()]
+	return out
+
+
+const BURST_INK := {"fire": Color(1.0, 0.55, 0.2), "cold": Color(0.6, 0.86, 1.0), "lightning": Color(0.78, 0.84, 1.0)}
+
+
+## A cast going off: a wave of light through its squares, from where it burst.
+func burst(cells: Dictionary, from: Array, type: String) -> void:
+	if Ui.reduce_motion or cells.is_empty():
+		return
+	_burst = {"cells": cells, "from": Vector2(int(from[0]), int(from[1])), "ink": BURST_INK.get(type, Ui.c("gold")), "t": 0.0}
+	var tw := create_tween()
+	tw.tween_method(func(t): _burst["t"] = t; queue_redraw(), 0.0, 1.0, 0.6)
+	tw.tween_callback(func(): _burst = {}; queue_redraw())
+
+
+func _draw_burst(cs: Vector2) -> void:
+	var at: Array[Vector2] = []
+	var far := 1.0
+	for k in _burst["cells"]:
+		var p := Vector2(int(str(k).get_slice(",", 0)), int(str(k).get_slice(",", 1)))
+		at.append(p)
+		far = maxf(far, p.distance_to(_burst["from"]))
+	for p in at:
+		var late := float(_burst["t"]) * 1.6 - p.distance_to(_burst["from"]) / far * 0.7   # 0 when the wave gets here
+		var glow := clampf(late * 8.0, 0.0, 1.0) * clampf(1.0 - late * 1.2, 0.0, 1.0)
+		if glow > 0.0:
+			draw_texture_rect(Ui.glow_tex(), Rect2(p * cs, cs).grow(cs.x * 0.7), false, Color(_burst["ink"], glow * 0.8))
 
 
 func _preview_body(id: String, mine: bool) -> Dictionary:
@@ -456,16 +523,12 @@ func _gui_input(event: InputEvent) -> void:
 			_press_cell = cell
 			# Your own token lifts under the press — drop it to move, tap it to
 			# select. Foes and floor keep the immediate click (attack / move).
-			if pos.has("pc") and int(pos["pc"][0]) == cell[0] and int(pos["pc"][1]) == cell[1]:
+			if Combat.shape_of(armed) == "" and pos.has("pc") and int(pos["pc"][0]) == cell[0] and int(pos["pc"][1]) == cell[1]:
 				_drag_pc = true
 				_drag_pt = event.position
 				queue_redraw()
 				return
-			var who := _who_at(cell)
-			if who != "":
-				token_clicked.emit(who)
-			else:
-				cell_clicked.emit(cell)
+			_pick(cell)
 		elif _drag_pc:
 			_drag_pc = false
 			queue_redraw()
@@ -476,7 +539,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 ## Bring the table up to date, and re-render it only if something on it changed.
-func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color) -> void:
+func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, fill: float) -> void:
 	var cs := _cell_size()
 	var who: Array = []
 	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), hash([reach, ink])]
@@ -501,7 +564,7 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color) 
 	if hash([reach, ink]) != _reach_sig or _table.fresh:
 		_reach_sig = hash([reach, ink])
 		_table.fresh = false
-		_table.show_reach(reach, ink)
+		_table.show_reach(reach, ink, fill)
 	_table.stand(who)
 
 
@@ -567,9 +630,14 @@ func _draw() -> void:
 			_threat[foe] = Combat.threat(foe)
 		reach = _threat[foe]
 		tone = Ui.c("danger")
+	var fill := 0.09
+	if _pv.has("blast"):
+		reach = _pv["blast"]
+		tone = Ui.c("danger")
+		fill = 0.3
 	var laid: Dictionary = c.get("cells", {}) if c.get("cells") is Dictionary else {}
 	if not laid.is_empty():
-		_set_table(c, laid, reach, tone)
+		_set_table(c, laid, reach, tone, fill)
 		draw_texture_rect(_table.get_texture(), Rect2(_shake, size), false)
 	# The origin rides in the transform so everything below is board space.
 	draw_set_transform(_shake + _origin(), 0.0, Vector2.ONE)  # the whole field shudders
@@ -599,12 +667,19 @@ func _draw() -> void:
 			draw_line(_cell_center(way[i - 1]), _cell_center(way[i]), Ui.c("gold"), 3.0)
 		if way.size() > 1:
 			draw_circle(_cell_center(way.back()), cs.x * 0.16, Ui.c("gold"))
+		for id in _pv.get("hit", []):      # everyone the spell would catch, your own side in gold
+			var m := Combat.combatant(str(id))
+			var at := Combat.cell_of(str(id))
+			draw_rect(Rect2(Vector2(int(at[0]), int(at[1])) * cs, cs * int(Combat.body(m)["span"])).grow(-2.0),
+				Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger"), false, 3.0)
 		if _pv.has("to"):
 			var eye := _cell_center(way.back() if not way.is_empty() else pc_cell)
 			var aim := _seat(str(_pv["to"]))
 			var ink: Color = Ui.c("gold_soft") if bool(_pv["ok"]) else Ui.c("danger")
 			draw_line(eye, aim, Color(Ui.c("night"), 0.7), 4.0)
 			draw_dashed_line(eye, aim, ink, 2.0, 8.0)
+	if not _burst.is_empty():
+		_draw_burst(cs)
 	# ── Health and names, over everything that stands on the table ──
 	var font := get_theme_default_font()
 	for m in c.get("combatants", []):
