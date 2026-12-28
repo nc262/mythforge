@@ -358,7 +358,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	var lamp := DirectionalLight3D.new()
 	lamp.rotation_degrees = Vector3(-28, 24, 0)
 	lamp.light_color = Color("ffe9cc")
-	lamp.light_energy = 0.9
+	lamp.light_energy = 0.5
 	lamp.light_cull_mask = FIGURES
 	_field.add_child(lamp)
 	env.sky = Sky.new()

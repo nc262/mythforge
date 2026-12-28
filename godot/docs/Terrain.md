@@ -127,7 +127,7 @@ perspective: a square stays a rectangle on screen and clicks need no 3D maths.
   drawn two or three squares deep; past that there is only the dark.
 - **Figures** are models too. A foe is `assets3d/sculpts/<slug>.res` (`<slug>-cyber.res` in a
   world of that family, named as its painting is), sculpted from
-  its painting by `scripts/sculpt.py` (9 to 14 minutes of GPU each, about 2 MB in the game);
+  its painting by `scripts/sculpt.py` (5 to 14 minutes of GPU each, about 2 MB in the game);
   the hero is the paper doll, dressed as they are. They face their nearest enemy but never
   show you their back, lean back a little so you see faces, topple when they fall, and have
   a lamp of their own. Whoever has no sculpt still stands as a painted card.

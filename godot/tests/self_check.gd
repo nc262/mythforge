@@ -3344,7 +3344,7 @@ func _sculpts() -> void:
 	GameState.character["world_id"] = was
 	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", "")))
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
-	assert(files.has("goblin.res") and files.has("ogre.res"), "the sculpts are gone: %s" % [files])
+	assert(files.size() >= 12, "sculpts are missing: %s" % [files])
 	for f in files:
 		assert(known.any(func(s): return s != "" and (f.get_basename() == s or f.begins_with(s + "-"))), "%s is nobody in the bestiary, so nobody will ever see it" % f)
 		var m: Mesh = load("res://assets3d/sculpts/" + f)

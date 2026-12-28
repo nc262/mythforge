@@ -21,6 +21,8 @@ GODOT = os.environ.get("GODOT") or os.path.expandvars(
     r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe"
     r"\Godot_v4.7-stable_win64_console.exe")
 
+BACKWARDS = {"giant-spider"}      # came out facing away: look at every new one from the front
+
 
 def main(args: list) -> int:
     if len(args) < 2 or len(args) % 2:
@@ -35,7 +37,7 @@ def main(args: list) -> int:
                 sys.exit("no sculpt came out for %s" % slug)
         dst = os.path.join(OUT, slug + ".res")
         subprocess.run([GODOT, "--headless", "--log-file", raw + ".slim.log", "--path", os.path.join(ROOT, "godot"),
-                        "res://tools/slim_sculpt.tscn", "--", raw, dst], check=True)
+                        "res://tools/slim_sculpt.tscn", "--", raw, dst] + (["backwards"] if slug in BACKWARDS else []), check=True)
     return 0
 
 

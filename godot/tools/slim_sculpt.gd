@@ -1,17 +1,17 @@
 extends Node
 ## A raw sculpt (~290,000 faces, 11 MB) in, what a two-inch figure needs out: one Mesh
 ## resource with its skin inside, standing on y = 0, one unit tall, facing +Z.
-## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res
+## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res [backwards]
 const FACES := 45000
 const SKIN := 1024
 
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
-	get_tree().quit(0 if a.size() == 2 and slim(a[0], a[1]) else 1)
+	get_tree().quit(0 if a.size() >= 2 and slim(a[0], a[1], a.has("backwards")) else 1)
 
 
-func slim(from: String, to: String) -> bool:
+func slim(from: String, to: String, backwards: bool) -> bool:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED
@@ -32,6 +32,7 @@ func slim(from: String, to: String) -> bool:
 	for v in arrays[Mesh.ARRAY_VERTEX]:
 		box = box.expand(v)
 	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	var turn := Basis(Vector3.UP, PI if backwards else 0.0)
 	var at := {}
 	var idx := PackedInt32Array()
 	var pos := PackedVector3Array()
@@ -40,8 +41,8 @@ func slim(from: String, to: String) -> bool:
 	for i in pick:
 		if not at.has(i):
 			at[i] = pos.size()
-			pos.append((arrays[Mesh.ARRAY_VERTEX][i] - foot) / box.size.y)
-			nor.append(arrays[Mesh.ARRAY_NORMAL][i])
+			pos.append(turn * (arrays[Mesh.ARRAY_VERTEX][i] - foot) / box.size.y)
+			nor.append(turn * arrays[Mesh.ARRAY_NORMAL][i])
 			uv.append(arrays[Mesh.ARRAY_TEX_UV][i])
 		idx.append(at[i])
 	var out := []
@@ -54,8 +55,8 @@ func slim(from: String, to: String) -> bool:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	var was: BaseMaterial3D = raw.get_surface_material(0)
 	var skin := StandardMaterial3D.new()
-	skin.albedo_texture = _pack(was.albedo_texture)
-	var orm := _pack(was.metallic_texture)
+	skin.albedo_texture = _pack(was.albedo_texture, 1.28)      # the sculptor bleaches what it copies
+	var orm := _pack(was.metallic_texture, 1.0)
 	skin.metallic = 1.0
 	skin.metallic_texture = orm
 	skin.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
@@ -73,12 +74,14 @@ func slim(from: String, to: String) -> bool:
 	return true
 
 
-func _pack(t: Texture2D) -> Texture2D:
+func _pack(t: Texture2D, rich: float) -> Texture2D:
 	var img := t.get_image()
 	if img.is_compressed():
 		img.decompress()
 	if img.get_width() > SKIN:
 		img.resize(SKIN, SKIN, Image.INTERPOLATE_LANCZOS)
+	if rich != 1.0:
+		img.adjust_bcs(1.0, 1.1, rich)
 	img.generate_mipmaps()
 	var p := PortableCompressedTexture2D.new()
 	p.keep_compressed_buffer = true      # or it saves empty, and the figure is bright pink
