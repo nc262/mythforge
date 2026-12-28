@@ -61,8 +61,8 @@ allowed there for reasons that do **not** generalise back to the board:
 ### Edges — what is *between* two squares
 
 Stored on the **north** and **west** edge of each cell only, so every border has
-exactly one owner. A 16×10 grid therefore has 16×11 horizontal + 17×10 vertical
-= **346** addressable edges, with no duplicates to keep in sync.
+exactly one owner. A 24×12 grid therefore has 24×13 horizontal + 25×12 vertical
+= **612** addressable edges, with no duplicates to keep in sync.
 
 Key form: `"x,y,N"` and `"x,y,W"`.
 
@@ -153,14 +153,13 @@ railing · door · window · curtain · cliff
 Cells and edges are assembled from a **stencil**, not scattered randomly, or
 fights read as noise. A dozen archetypes — hall interior, cave mouth, shore,
 ridge, street, courtyard, bridge, clearing, cellar, deck, crossroads, ruin —
-each a 16×10 pattern of roles and edges. At fight time the engine picks the
+each a 24×12 pattern of roles and edges. At fight time the engine picks the
 stencil matching the scene and fills it with tiles skinned to the current world.
 A cave in Fimbulreach and a cave in Brasshaven share a stencil and share nothing
 else.
 
-`Combat.set_terrain_spec()` already parses a `[[terrain]]` tag and is currently
-dead code — the GM never emits it. Under this design the GM picks the *stencil*
-and dresses the fiction. Narration, not adjudication.
+The narrator does not lay ground: the `[[terrain]]` tag is gone from the engine and
+from the prompt. Narration, not adjudication.
 
 ## Order of work
 

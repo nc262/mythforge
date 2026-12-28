@@ -53,6 +53,8 @@ func _ready() -> void:
 		box.add_child(b3)
 	add_child(box)
 	confirmed.connect(func(): resolve.call(int(pend["dmg"]), ""))
+	# Escape or the X used to void the blow and leave the round waiting for ever.
+	canceled.connect(func(): resolve.call(int(pend["dmg"]), ""))
 
 
 ## A button that leads with hand-drawn art instead of an emoji glyph.

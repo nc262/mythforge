@@ -24,8 +24,19 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
+BT-1 to BT-8 are the battle overhaul in order; the rules so far are in
+[Combat.md](Combat.md). BT-1 comes first because the rest builds on it.
+
 | # | What the player gets | Kind | E |
 |---|---|---|---|
+| BT-1 | **A fight where position matters.** Rough and playable: bigger field, creature sizes and speeds, cover, sight, range, free strikes, Dash / Break away / Guard, odds shown before the click. If kept: look at it on screen, tune the numbers, show each foe's reach on hover | feature | L |
+| BT-2 | **Spells with a shape.** Fireball and Lightning Bolt hit one target today. Show the blast, cone or line on the board before casting, and hit everyone in it, friends too | feature | M |
+| BT-3 | **Healing and control in a fight.** Cure Wounds, Bless, Misty Step, Sleep and Hold Person cannot be cast in combat. Needs BT-5's conditions for the control half | feature | M |
+| BT-4 | **Mana and stamina.** One mana pool replaces the spell slot table; one stamina pool, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Same two pools everywhere, named per world family (cyber: charge) | feature | L |
+| BT-5 | **Being hurt changes what you can do.** Prone, slowed, held and frightened as a closed list that the forecast reads, plus a shove that puts foes there, or off a ledge | feature | M |
+| BT-6 | **Class features that do what they say.** Sneak Attack, Rage's resistance, Reckless Attack, Arcane Ward, Cutting Words and Wild Shape do nothing in a fight today | bug | M |
+| BT-7 | **Fights that end other ways.** Foes break and run when the fight turns; you flee by reaching the edge, which replaces the free "End combat" link | feature | M |
+| BT-8 | **Height and flanking.** High ground and a foe with an enemy behind it are worth something; doors open and shut; companions take a simple order | feature | L |
 | PY-19 | **Screens that use their space.** The chat log leaves the middle ~40 % of the window empty; the Record and the Appearance rune have the same problem. Default: anchor the chat to the bottom, and make the body render larger | feel | M |
 | AT-20 | **City pins and menu icons that fit the world.** Places on the map have pictures of their own now (`map_place.gd`), but the round pins in the three city maps and the marks in `MythIcon` are still one shared set: a Capsule Hotel and a coaching inn share one tankard | feature | S |
 | PY-23 | **Weapons and armour that fit the world.** Non-fantasy worlds still get medieval gear. Cyber is written but not painted; steam, norse, pirate, everyday and space are unwritten. Needs the names approved first, then ~1.2 h of GPU per world. Includes PY-29 | feature | L |

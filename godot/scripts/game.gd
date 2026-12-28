@@ -1497,6 +1497,7 @@ func _start_combat(foes: String) -> void:
 
 func _end_combat() -> void:
 	Mode.enter("Exploration")
+	_arm("")
 	var r: Dictionary = Combat.finish()
 	if str(r["note"]) != "":
 		_say_system(str(r["note"]).replace("*", ""))
@@ -1962,8 +1963,8 @@ var _rail_turn_id := ""             # whose chip pulsed last
 var _rail_chips := {}               # id → MythPortrait, reused across renders
 var _rail_ids: Array = []           # roster signature; rebuild only when it changes
 var _armed_spell := ""              # a combat spell waiting for its target click
-var _auto_round := false            # End Turn's auto-sweep paused on a reaction
-var _round_gm: Array[String] = []   # enemy-turn GM notes, streamed once per sweep
+var _sweeping := false              # others are acting; the board is not yours
+var _round_gm: Array[String] = []   # what happened this round, told to the GM once
 
 
 ## The one gate for every combat click. It still catches Mode drift, but the
@@ -1981,6 +1982,8 @@ func _can_fight() -> bool:
 		push_warning("Mode drift: a fight is active while the FSM sat in %s — " % Mode.state
 			+ "something started combat without entering it. Healing, but this is a bug.")
 		Mode.enter("Combat")
+	if _sweeping:
+		return false
 	if Mode.can("combat_action"):
 		return true
 	if Mode.busy:
@@ -1995,6 +1998,7 @@ func _on_combat_action(meta) -> void:
 		return
 	var m := str(meta)
 	if m == "cend":
+		_round_gm = []
 		_end_combat()
 		_last_player_msg = "The fight ends."
 		_stream(Composer.envelope("[I end the fight here. Narrate the aftermath of the battle briefly.%s]" % GameState.here_pin()))
@@ -2002,64 +2006,158 @@ func _on_combat_action(meta) -> void:
 	if m == "cnext":
 		_run_round()
 		return
+	if not _my_turn():
+		return
 	if m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
-		return
-	if m.begins_with("atk:"):
-		var res: Dictionary = Combat.player_attack(m.substr(4))
-		# B4: your swing gets the dice moment too — the tracker's math, the
-		# table's drama.
-		if res.has("roll") and str(res.get("msg", "")) != "":
-			await _animate_die(20, int(res["roll"]), str(res.get("caption", "Attack")))
-		_deliver_player_hit(res)
+	elif m.begins_with("man:"):
+		var did: Dictionary = Combat.maneuver(m.substr(4))
+		if str(did["msg"]) != "":
+			_say_system(str(did["msg"]), "boot")
+	elif m.begins_with("atk:"):
+		_strike(m.substr(4))
 
 
-## End Turn: everyone else acts on their own — enemies close and strike
-## (reactions still pend for your choice), companions swing — then play
-## returns to you. The GM hears one combined note per sweep, not one per foe.
+func _my_turn() -> bool:
+	var cur: Dictionary = Combat.current(Combat.data())
+	if str(cur.get("id", "")) == "pc":
+		return true
+	_say_system(("The %s is quicker than you — let it act first." if Combat.waiting() \
+		else "It is still the %s's turn — end it to come back to yours.") % str(cur.get("name", "foe")), "hourglass")
+	return false
+
+
+## Attack someone, walking up to them first if that is what it takes. One click,
+## and exactly what the board's preview promised: both ask `Combat.best_stance`.
+func _strike(id: String) -> void:
+	if not bool(Combat.forecast("pc", id)["ok"]):
+		var st: Dictionary = Combat.best_stance("pc", id, int(Combat.move_budget(Combat.data())["left"]))
+		if not st.is_empty() and int(Combat._budget(Combat.data()).get("attacksLeft", 0)) > 0:
+			if not await _walk_pc(st["path"]):
+				return
+			await _beat()
+	var res: Dictionary = Combat.player_attack(id)
+	# B4: your swing gets the dice moment too — the tracker's math, the
+	# table's drama.
+	if res.has("roll") and str(res.get("msg", "")) != "":
+		_sweeping = true   # the die is in the air; a second click is not a second swing
+		await _animate_die(20, int(res["roll"]), str(res.get("caption", "Attack")))
+		_sweeping = false
+	_deliver_player_hit(res)
+
+
+## Walk the hero down a path. Anyone whose reach it leaves strikes first, and you
+## may answer each blow. → false if the hero never arrived.
+func _walk_pc(path: Array) -> bool:
+	_sweeping = true
+	for h in Combat.provokers("pc", path):
+		Combat.spend_reaction(h)
+		if await _take_blow(Combat.enemy_turn(Combat.combatant(h), true)):
+			_sweeping = false
+			_flush_round_gm()
+			return false
+	_sweeping = false
+	return Combat.move_pc(path.back())
+
+
+## A foe's blow, start to finish: your reaction if you have one, the result on the
+## page, a note for the narrator. → true if it put the hero down.
+func _take_blow(r: Dictionary) -> bool:
+	if r.has("pending"):
+		r = await _ask_reaction(r["pending"], r["reactions"])
+	if str(r.get("msg", "")).contains("hits you"):
+		Sfx.play("hit")
+	if str(r.get("msg", "")) != "":
+		_say_me(_md(str(r["msg"])))
+	if str(r.get("gm", "")) != "":
+		_round_gm.append(str(r["gm"]))
+	_render_sheet()
+	_render_combat()
+	return bool(r.get("down", false))
+
+
+## A breath between actors, so a round reads as things happening in turn.
+func _beat() -> void:
+	if not Ui.reduce_motion:
+		await get_tree().create_timer(0.35).timeout
+
+
+## End Turn: everyone else acts on their own, then play returns to you. The GM
+## hears one combined note per round — your blows and theirs — not one per blow.
 func _run_round() -> void:
+	_sweeping = true
+	await _sweep()
+	_sweeping = false
+
+
+func _sweep() -> void:
+	# A foe that beat your initiative has not acted yet: it goes first.
+	var due: bool = Combat.waiting()
 	var guard := 0
 	while guard < 32:
 		guard += 1
-		Combat.next_turn()
+		if not due:
+			Combat.next_turn()
+		due = false
 		var c: Dictionary = Combat.data()
 		if not bool(c.get("active", false)):
 			return
 		var cur: Dictionary = Combat.current(c)
-		var cid := str(cur.get("id", ""))
-		if cid == "pc":
+		if str(cur.get("id", "")) == "pc":
 			_render_combat()
 			if Combat.pc_down().is_empty():
 				_say_system("Round %d — your turn: move on the board, attack, or cast." % int(c.get("round", 1)), "sword")
 			_flush_round_gm()
 			return
-		if cur.get("side") == "enemy" and int(cur.get("hp", 0)) > 0:
-			if not Combat.adjacent(cid, "pc"):
-				var moved := Combat.enemy_approach(cid)
-				if not Combat.adjacent(cid, "pc"):
-					if moved > 0:
-						_say_system("The %s closes in — %d ft nearer." % [str(cur.get("name", "?")), moved * Combat.FEET_PER_CELL])
-					continue
-			var r: Dictionary = Combat.enemy_turn(cur)
-			if r.has("pending"):
-				_auto_round = true
-				_reaction_overlay(r["pending"], r["reactions"])
-				return
-			if str(r.get("msg", "")) != "":
-				if str(r["msg"]).contains("hits you"):
-					Sfx.play("hit")
-				_say_me(_md(str(r["msg"])))
-			if str(r.get("gm", "")) != "":
-				_round_gm.append(str(r["gm"]))
-			_render_sheet()
-			if bool(r.get("down", false)):
-				_render_combat()
-				_flush_round_gm()
-				return
-		elif cid.begins_with("cmp"):
-			var cr: Dictionary = Combat.companion_turn(cur)
-			if str(cr["msg"]) != "":
-				_say_me(_md(str(cr["msg"])))
+		Combat.mark_acted()
+		if int(cur.get("hp", 0)) <= 0:
+			continue
+		if await _npc_acts(cur):
+			return
+		await _beat()
+
+
+## One foe or companion takes its turn. → true if the round stops here.
+func _npc_acts(cur: Dictionary) -> bool:
+	var id := str(cur["id"])
+	if Combat._incapable(cur):
+		_say_system("The %s can't act." % str(cur.get("name", "?")))
+		return false
+	var plan: Dictionary = Combat.plan(id)
+	var w: Dictionary = Combat.walk(id, plan["path"])
+	for line in w["lines"]:
+		_say_me(_md(str(line)))
+		_round_gm.append(str(line))
+	if bool(w["won"]):
+		var last := str(w["lines"].back())
+		_render_combat()
+		_how_do_you_want_to_do_this(last, true)
+		return true
+	if bool(w["fell"]):
+		return false
+	if int(w["moved"]) > 0:
+		await _beat()
+	var target := str(plan["target"])
+	if target == "":
+		if int(w["moved"]) > 0:
+			_say_system("%s closes in." % Combat._named(cur))
+		return false
+	if target == "pc":
+		if await _take_blow(Combat.enemy_turn(cur)):
+			_flush_round_gm()
+			return true
+		return false
+	var r: Dictionary = Combat.npc_blow(cur, target)
+	if str(r["msg"]) != "":
+		_say_me(_md(str(r["msg"])))
+		_round_gm.append(str(r["msg"]))
+	_render_combat()
+	if bool(r["won"]):
+		_end_combat()
+		_round_gm.append("[Victory — the last foe falls to %s. Narrate the finish, then the aftermath.]" % str(cur.get("name", "my companion")))
+		_flush_round_gm()
+		return true
+	return false
 
 
 func _flush_round_gm() -> void:
@@ -2087,70 +2185,52 @@ func _deliver_player_hit(r2: Dictionary) -> void:
 	if bool(r2["won"]) or bool(r2["fell"]):
 		_how_do_you_want_to_do_this(str(r2["msg"]), bool(r2["won"]))
 	else:
-		_last_player_msg = str(r2["msg"])
-		_stream(Composer.envelope(str(r2["msg"])))
+		# NOT STREAMED HERE. Every blow used to stop the table for a paragraph, so
+		# a hero who hit and still had movement waited four seconds to use it. The
+		# round is told once, whole, when the sweep comes back to you.
+		_round_gm.append(str(r2["msg"]))
 
 
 ## ✦ A combat cast: one living foe → cast now; several → arm it and click one.
 func _cast_in_combat(nm: String) -> void:
-	var foes: Array = Combat.data().get("combatants", []).filter(func(x): return x.get("side") == "enemy" and int(x.get("hp", 0)) > 0)
+	var foes: Array = Combat.hostiles("pc")
 	if foes.is_empty():
 		return
 	if foes.size() == 1:
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
 		return
-	_armed_spell = nm
+	_arm(nm)
 	_say_system("✦ %s armed — click your target on the board." % nm)
+
+
+func _arm(nm: String) -> void:
+	_armed_spell = nm
+	_battle_grid.armed = nm
 
 
 ## ⚡ Reaction! The blow pends while you choose: Shield / Uncanny Dodge /
 ## Parry / take the hit. Closing the dialog takes the hit — never voids it.
 ## ⚡ Reaction! — extracted to scenes/ui/reaction_prompt.gd (A0 #5). The play
 ## screen owns only the hit resolution + narration + round resume.
-func _reaction_overlay(pend: Dictionary, reactions: Array) -> void:
-	var enemy: Dictionary = pend["enemy"]
+func _ask_reaction(pend: Dictionary, reactions: Array) -> Dictionary:
 	var win := preload("res://scenes/ui/reaction_prompt.gd").new()
 	win.pend = pend
 	win.reactions = reactions
-	win.resolved.connect(func(dmg: int, note: String):
-		var r: Dictionary = Combat.resolve_enemy_hit(enemy, dmg, bool(pend["crit"]), note)
-		_deliver_enemy_result(r))
 	add_child(win)
 	win.popup_centered()
-
-
-func _deliver_enemy_result(r: Dictionary) -> void:
-	if str(r.get("msg", "")).contains("hits you"):
-		Sfx.play("hit")
-	if str(r.get("msg", "")) != "":
-		_say_me(_md(str(r["msg"])))
-	_render_sheet()
-	_render_combat()
-	if _auto_round:
-		_auto_round = false
-		if str(r.get("gm", "")) != "":
-			_round_gm.append(str(r["gm"]))
-		if bool(r.get("down", false)):
-			_flush_round_gm()
-		else:
-			_run_round()  # the sweep picks up where the reaction paused it
-		return
-	if str(r.get("gm", "")) != "":
-		_last_player_msg = str(r["msg"])
-		_stream(Composer.envelope(str(r["gm"])))
+	var answer: Array = await win.resolved
+	if str(answer[1]) != "":
+		Combat.spend_reaction("pc")   # one a round; taking the hit keeps it
+	return Combat.resolve_enemy_hit(pend["enemy"], int(answer[0]), bool(pend["crit"]), str(answer[1]))
 
 
 ## Click an open square on your turn: move there (spends the round's budget).
 func _on_grid_move(cell: Array) -> void:
-	if not _can_fight():
+	if not _can_fight() or not _my_turn():
 		return
-	var c: Dictionary = Combat.data()
-	if str(Combat.current(c).get("id", "")) != "pc":
-		_say_system("Not your turn — press Next › to advance.")
-		return
-	if Combat.move_pc(cell):
-		var left := int(Combat.move_budget(Combat.data()).get("left", 0))
-		_say_system("You move — %d ft of movement left." % (left * Combat.FEET_PER_CELL))
+	var route: Dictionary = Combat.pc_route(cell)
+	if not route.is_empty():
+		await _walk_pc(route["path"])
 	elif Combat._impassable(cell):
 		_say_system("Something solid stands there — no way through.")
 	else:
@@ -2159,29 +2239,20 @@ func _on_grid_move(cell: Array) -> void:
 		_say_system("No way through from here — blocked, taken, or out of reach.")
 
 
-## Click a foe's token: attack if you can reach it (melee adjacency or ranged).
+## Click a foe's token: cast what is armed, or attack, walking up if need be.
 func _on_grid_token(id: String) -> void:
-	if not _can_fight():
+	if not _can_fight() or not _my_turn():
 		return
-	var c: Dictionary = Combat.data()
-	var m := {}
-	for x in c.get("combatants", []):
-		if str(x.get("id", "")) == id:
-			m = x
-	if m.is_empty() or m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0:
+	var m: Dictionary = Combat.combatant(id)
+	if m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0:
 		return
-	if _armed_spell != "":
-		var spell_nm := _armed_spell
-		_armed_spell = ""
-		_deliver_player_hit(Combat.player_spell(id, spell_nm))
+	if _armed_spell == "":
+		_strike(id)
 		return
-	var wpn := GameState.item_by_id(str(GameState.inv().get("equipped", {}).get("weapon", "")))
-	var ranged: bool = Combat.weapon_props(str(wpn.get("name", "fists")))["ranged"]
-	if not ranged and not Combat.adjacent("pc", id):
-		_say_system("The %s is %d ft away — move in, or ready a ranged weapon." % [str(m.get("name", "?")),
-			Combat.distance(Combat.cell_of("pc"), Combat.cell_of(id)) * Combat.FEET_PER_CELL])
-		return
-	_on_combat_action("atk:" + id)
+	var r: Dictionary = Combat.player_spell(id, _armed_spell)
+	if bool(r["spent"]):
+		_arm("")   # a spell you could not aim stays in your hand
+	_deliver_player_hit(r)
 
 
 ## The table's favorite question: the killing blow belongs to the player.
@@ -2209,7 +2280,9 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 		if flourish != "":
 			_say_me(Ui.ico("sword", 16) + " " + _bb(flourish))
 		_last_player_msg = mech_msg
-		var frame := "%s\n[%s%s]" % [mech_msg,
+		var before := "" if _round_gm.is_empty() else "\n".join(_round_gm) + "\n"
+		_round_gm = []
+		var frame := before + "%s\n[%s%s]" % [mech_msg,
 			("My finishing flourish: " + flourish + ". ") if flourish != "" else "",
 			"Victory — the last foe falls! Narrate the killing blow in full cinema, then the aftermath." if won else "The foe falls — narrate the finish with cinema."]
 		_stream(Composer.envelope(frame))
@@ -2238,14 +2311,12 @@ func _render_combat() -> void:
 		_init_rail.visible = false
 		_rail_ids = []  # next fight rebuilds its own roster of chips
 	if fighting:
-		Combat.ensure_positions()
 		var here := str(GameState.state.get("world", {}).get("here", "")) if GameState.state.get("world") is Dictionary else ""
 		# R10 — the battlefield is LAID, not sampled. A stencil chosen from where
 		# the fiction says we are places ground, obstacles and walls; the world
 		# only decides which tiles dress it. Deterministic per fight, so a reload
 		# rebuilds the same field.
-		if Combat.data().get("cells") == null:
-			Combat.lay_battlefield(Combat.stencil_for(here), GameState.world_id(), int(c.get("round", 1)))
+		Combat.set_the_field(here)
 		_battle_grid.map_key = ""
 	# The room darkens toward ember-red while steel is out — ONCE per state
 	# change. (This fired on every combat save: stacked tint tweens pumped
@@ -2273,7 +2344,9 @@ func _render_combat() -> void:
 	var danger := Ui.c("danger").to_html(false)
 	var cur: Dictionary = Combat.current(c)
 	var lines: Array[String] = []
-	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]    [url=cnext]End turn ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1))])
+	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]    [url=cnext]%s ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
+		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn"])
+	var mine: bool = str(cur.get("id", "")) == "pc"
 	for m in Combat.order(c):
 		var here := "▶ " if str(m.get("id")) == str(cur.get("id")) else "   "
 		var hp := int(m.get("hp", 0))
@@ -2283,7 +2356,9 @@ func _render_combat() -> void:
 		var row := "%s[color=%s]%s[/color]  [color=%s]%s[/color][color=%s]%s[/color] %d/%d" % [here, color, _bb(str(m.get("name", "?"))),
 			color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(10 - bar_n), hp, hp_max]
 		if m.get("side") == "enemy" and hp > 0:
-			row += "   [url=atk:%s]%s attack[/url]" % [str(m.get("id")), Ui.ico("sword", 16)]
+			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
+			row += "   [url=atk:%s]%s attack%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16),
+				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
 		elif hp <= 0:
 			row += "   ✝"
 		lines.append(row)
@@ -2369,6 +2444,8 @@ func _combat_spell_row(c: Dictionary) -> String:
 	if not slot_parts.is_empty():
 		bits.append("[color=%s]Slots %s[/color]" % [dim, " ".join(slot_parts)])
 	if str(Combat.current(c).get("id", "")) == "pc":
+		for k in Combat.MANEUVERS:
+			bits.append("[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
 		bits.append("[color=%s]%s %d ft left[/color]" % [dim, Ui.ico("boot", 16), int(Combat.move_budget(c).get("left", 0)) * Combat.FEET_PER_CELL])
 	return "    ".join(bits)
 

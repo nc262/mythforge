@@ -576,6 +576,11 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 		if m["side"] == "enemy":
 			gob_id = str(m["id"])
 	var won := false
+	Combat.ensure_positions()
+	var toe_to_toe := Combat.positions()
+	toe_to_toe[gob_id] = [int(toe_to_toe["pc"][0]) + 1, int(toe_to_toe["pc"][1])]
+	Combat.save_positions(toe_to_toe)
+	_hero_turn()
 	for i in 200:
 		var r: Dictionary = Combat.player_attack(gob_id)
 		if bool(r["won"]):
@@ -586,6 +591,9 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 			Combat.next_turn()
 	assert(won, "fighter should eventually drop a goblin")
 	# Battle grid: seating, distance, movement budget, enemy approach
+	_hero_turn(true)
+	Combat.combatant(gob_id)["hp"] = 7   # the fallen block nothing, so stand him up
+	Combat.save_positions({})
 	var pos := Combat.ensure_positions()
 	assert(pos.has("pc") and pos.has(gob_id), "everyone gets a seat")
 	assert(Combat.distance([0, 0], [3, 4]) == 4)  # Chebyshev
@@ -597,7 +605,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(not Combat.move_pc(Combat.cell_of(gob_id)), "occupied squares refuse")
 	var d0 := Combat.distance(Combat.cell_of(gob_id), Combat.cell_of("pc"))
 	if d0 > 1:
-		Combat.enemy_approach(gob_id, 3)
+		Combat.walk(gob_id, Combat.plan(gob_id)["path"])
 		assert(Combat.distance(Combat.cell_of(gob_id), Combat.cell_of("pc")) < d0, "foes close in")
 
 	# R9-01 — reach is enforced in Combat.player_attack itself, not only on the
@@ -673,6 +681,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# Hand-place three roles and check the mechanics read them, not a colour.
 	var tc := Combat.data()
 	var tcells: Dictionary = tc["cells"]
+	tcells["6,9"] = "snow"
 	tcells["1,9"] = "shallows"     # difficult
 	tcells["8,9"] = "thicket"      # impassable and sight-blocking
 	tcells["14,9"] = "crates"      # cover
@@ -780,8 +789,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 		Combat.set_edge([4, wy], [5, wy], "")
 	assert(Combat.adjacent("pc", gob_id), "with the wall gone they are adjacent again")
 	# Water costs double: fresh round, teleport beside the shore, wade in
-	for i in Combat.order(Combat.data()).size():
-		Combat.next_turn()
+	_hero_turn(true)
 	var pos_t := Combat.positions()
 	pos_t["pc"] = [6, 9]
 	Combat.save_positions(pos_t)
@@ -794,11 +802,9 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# crossing dry land. (The previous code said as much: "destination-based
 	# difficult terrain; per-step path costs later".)
 	assert(int(Combat.move_budget(Combat.data()).get("left", 0)) == left0 - 3, "only the wet steps cost double")
-	assert(Combat.in_cover("pc") == false)
-	pos_t = Combat.positions()
-	pos_t["pc"] = [8, 8]
-	Combat.save_positions(pos_t)
-	assert(Combat.in_cover("pc"), "standing in the undergrowth grants cover")
+	assert(Combat.cover_between([12, 5], [6, 5]) == "none", "open ground hides nobody")
+	assert(Combat.cover_between([12, 8], [8, 8]) == "half", "standing in the undergrowth grants cover")
+	_battle_rules()
 
 	# Combat casting: engine-resolved, slot-enforced, one action a round
 	GameState.state["sheet"]["cls"] = "Wizard"
@@ -811,8 +817,8 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 		if str(m2.get("name", "")) == "Bandit":
 			bid = str(m2["id"])
 	assert(bid != "")
-	for i in Combat.order(Combat.data()).size():
-		Combat.next_turn()  # fresh round, fresh action
+	Combat.set_the_field("a clearing")
+	_hero_turn(true)  # fresh round, fresh action
 	var sp := Combat.player_spell(bid, "Magic Missile")
 	assert(bool(sp["spent"]) and str(sp["msg"]).contains("damage"), "missiles land")
 	assert(int(GameState.sheet()["slots"]["1"]["used"]) == 1, "the slot burned")
@@ -825,6 +831,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# resolved attacks without ever applying damage, so nothing died and there was
 	# nothing to pay for. Both fixed — so assert the whole chain reaches the sheet,
 	# because "it should work now" is not evidence.
+	Combat.combatant(gob_id)["hp"] = 0
 	var xp_before := int(GameState.sheet().get("xp", 0))
 	var fin := Combat.finish()
 	assert(int(fin["xp"]) >= 25)
@@ -3216,6 +3223,140 @@ The term for spell slots is "Echoes."
 ## Scoped to the worn pieces, not the whole doll: once hidden-surface removal
 ## landed, the BODY carries an override too, and walking everything found the
 ## skin's mask material first and asserted the dye against it.
+## Give the hero the turn (`fresh` = a new one, with a new action and new legs).
+func _hero_turn(fresh := false) -> void:
+	if fresh:
+		Combat.next_turn()
+	while str(Combat.current(Combat.data()).get("id", "")) != "pc":
+		Combat.next_turn()
+
+
+## Two foes and the hero on bare open ground, exactly where the rule needs them.
+func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
+	var bare := {}
+	for x in Combat.MAP_COLS:
+		for y in Combat.MAP_ROWS:
+			bare["%d,%d" % [x, y]] = "snow"
+	var who: Array = [{"id": "pc", "name": "Test", "hp": 24, "hpMax": 24, "ac": 12, "init": 30, "side": "ally", "conditions": []}]
+	var pos := {"pc": pc}
+	for nm in foes:
+		who.append({"id": nm, "name": nm, "hp": 200, "hpMax": 200, "ac": 12, "init": 5, "side": "enemy", "conditions": []})
+		pos[nm] = foes[nm]
+	GameState.state["sheet"]["hp"] = 24
+	GameState.state["inv"] = {"items": [{"id": "w", "name": weapon, "slot": "weapon"}], "equipped": {"weapon": "w"}}
+	Combat.save({"active": true, "round": 1, "turn": 0, "combatants": who, "cells": bare, "edges": {}})
+	Combat.save_positions(pos)
+
+
+## The rules of the battlefield, each on the smallest field that shows it. The
+## board's preview, the dice and the enemy all ask `Combat.forecast`, so these
+## check the forecast, and then that the other two really do ask it.
+func _battle_rules() -> void:
+	var held: Array = [Combat.data().duplicate(true), Combat.positions().duplicate(true),
+		GameState.state.get("inv", {}).duplicate(true), GameState.sheet().duplicate(true)]
+	# Reach and range.
+	_stage([4, 5], {"Bandit": [6, 5]})
+	assert(not bool(Combat.forecast("pc", "Bandit")["ok"]), "a sword does not reach 10 ft")
+	_stage([4, 5], {"Bandit": [6, 5]}, "Halberd")
+	assert(bool(Combat.forecast("pc", "Bandit")["ok"]), "a halberd reaches 10 ft")
+	_stage([0, 5], {"Bandit": [12, 5]}, "Sling")
+	assert(str(Combat.forecast("pc", "Bandit")["mode"]) == "dis", "past its range a shot is at disadvantage")
+	_stage([0, 5], {"Bandit": [3, 5]}, "Sling")
+	assert(str(Combat.forecast("pc", "Bandit")["mode"]) == "", "inside its range it is not")
+	var clear_shot := float(Combat.forecast("pc", "Bandit")["chance"])
+	# Cover belongs to a side: the wall that stops this shot does nothing from behind.
+	Combat.set_edge([2, 5], [3, 5], "low_wall")
+	var f := Combat.forecast("pc", "Bandit")
+	assert(str(f["cover"]) == "half" and is_equal_approx(float(f["chance"]), clear_shot - 0.10), "a low wall is +2 AC against a weapon")
+	assert(Combat.cover_between([9, 5], [3, 5]) == "none", "...and nothing to a shot from the other side")
+	Combat.set_edge([2, 5], [3, 5], "wall")
+	assert(not bool(Combat.forecast("pc", "Bandit")["ok"]), "no shot through a wall")
+	assert(not bool(Combat.forecast("Bandit", "pc")["ok"]), "...for them either")
+	assert(not bool(Combat.forecast("pc", "Bandit", "Fire Bolt")["ok"]), "...nor a spell")
+	# A shooter with a blade at its throat.
+	_stage([4, 5], {"Bandit": [5, 5], "Ogre": [15, 5]}, "Longbow")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "dis", "threatened, a bow is at disadvantage")
+	# What the preview promises is what the dice do.
+	_stage([4, 5], {"Bandit": [5, 5]})
+	f = Combat.forecast("pc", "Bandit")
+	var hits := 0
+	for i in 4000:
+		var r := Combat._roll(f)
+		if bool(r["hit"]):
+			hits += 1
+			assert(bool(r["crit"]) or (int(r["dmg"]) >= int(f["lo"]) and int(r["dmg"]) <= int(f["hi"])), "damage outside what was shown")
+	assert(absf(hits / 4000.0 - float(f["chance"])) < 0.04, "the odds shown are the odds rolled")
+	# Footprints.
+	_stage([2, 5], {"Ogre": [10, 5]})
+	assert(Combat.cells_of("Ogre").size() == 4, "an ogre fills 2x2")
+	for y in Combat.MAP_ROWS:
+		if y != 5:
+			Combat.set_edge([6, y], [7, y], "wall")
+	assert(Combat.reachable([10, 5], 99, "pc").has("5,5"), "a man fits a one-square door")
+	assert(not Combat.reachable([10, 5], 99, "Ogre").has("4,5"), "an ogre does not")
+	# Leaving a foe's reach is struck, once a round, unless you break away.
+	_stage([4, 5], {"Bandit": [5, 5], "Orc": [20, 1]})
+	var flee := [[4, 5], [3, 5], [2, 5]]
+	assert(Combat.provokers("pc", flee) == ["Bandit"], "leaving reach provokes the one who holds it")
+	assert(Combat.provokers("pc", [[4, 5], [4, 4]]).is_empty(), "circling a foe does not")
+	Combat.spend_reaction("Bandit")
+	assert(Combat.provokers("pc", flee).is_empty(), "one reaction a round")
+	_stage([4, 5], {"Bandit": [5, 5]})
+	assert(bool(Combat.maneuver("disengage")["spent"]) and Combat.provokers("pc", flee).is_empty(), "breaking away is safe")
+	assert(not bool(Combat.player_attack("Bandit")["spent"]), "...and costs the attack")
+	GameState.state["sheet"]["features"] = ["Uncanny Dodge"]
+	assert(Combat.available_reactions(15, 12) == ["dodge"], "a reaction in hand is offered")
+	Combat.spend_reaction("pc")
+	assert(Combat.available_reactions(15, 12).is_empty(), "a spent one is not")
+	# The enemy plays the same board: it stops in reach, and a shooter keeps its distance.
+	_stage([4, 5], {"Bandit": [9, 5]})
+	var p := Combat.plan("Bandit")
+	assert(str(p["target"]) == "pc", "a foe in walking range comes and strikes")
+	Combat.walk("Bandit", p["path"])
+	assert(bool(Combat.forecast("Bandit", "pc")["ok"]), "...from where it can")
+	_stage([4, 5], {"Combat Drone": [7, 5]})
+	p = Combat.plan("Combat Drone")
+	assert(str(p["target"]) == "pc" and Combat.distance(p["path"].back(), [4, 5]) > 3, "a shooter backs off and fires")
+	# One that beat your initiative is owed its turn; you are not owed theirs.
+	_stage([4, 5], {"Bandit": [5, 5]})
+	Combat.combatant("Bandit")["init"] = 40
+	assert(Combat.waiting(), "a quicker foe is waiting to act")
+	assert(not bool(Combat.player_attack("Bandit")["spent"]), "...and you cannot swing on its turn")
+	# Every ground, many ways: everyone seated on their feet, apart, with a way to meet.
+	var slowest := 0
+	var slow_who := ""
+	for stencil in ["hall", "cave", "shore", "ridge", "street", "clearing"]:
+		for sd in 12:
+			_stage([0, 0], {"Ogre": [0, 0], "Bandit": [0, 0], "Combat Drone": [0, 0], "Hydra": [0, 0]})
+			Combat.save_positions({})
+			Combat.lay_battlefield(stencil, "embervale", sd)
+			Combat.ensure_positions()
+			var at := "%s %d" % [stencil, sd]
+			var ways := Combat._flood(Combat.cell_of("pc"), 999, "pc")
+			var seen := {}
+			for m in Combat.data()["combatants"]:
+				var id := str(m["id"])
+				assert(Combat.can_stand(Combat.cell_of(id), int(Combat.body(m)["span"])), "%s: %s stands in something" % [at, id])
+				for c in Combat.cells_of(id):
+					assert(not seen.has(c), "%s: %s shares a square" % [at, id])
+					seen[c] = true
+				if id == "pc":
+					continue
+				assert(Combat.gap(Combat.cells_of("pc"), Combat.cells_of(id)) >= 5, "%s: %s starts on top of you" % [at, id])
+				assert(ways["cost"].keys().any(func(k): return Combat.touches([[k.x, k.y]], Combat.cells_of(id), 1)),
+					"%s: no way to reach %s" % [at, id])
+				var t0 := Time.get_ticks_msec()
+				Combat.plan(id)
+				if Time.get_ticks_msec() - t0 > slowest:
+					slowest = Time.get_ticks_msec() - t0
+					slow_who = "%s, %s" % [id, at]
+	print("  battle rules: 72 fields seated; slowest enemy plan %d ms (%s)" % [slowest, slow_who])
+	Combat.save(held[0])
+	Combat.save_positions(held[1])
+	GameState.state["inv"] = held[2]
+	GameState.state["sheet"] = held[3]
+
+
 func _first_override(doll: ModularDoll) -> Material:
 	var worn: Array[MeshInstance3D] = []
 	for slot in doll._extern:

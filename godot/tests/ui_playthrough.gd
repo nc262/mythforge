@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _turn_damage_heal()
 	await _turn("combat", "I ready my blade and step in.",
 		"A giant rat bursts from the dark, teeth bared! [[combat-start foes=\"giant rat\"]]", _check_combat)
+	await _fight_it_out()
 	if Combat.active():
 		Combat.save({"active": false})  # leave the fight before the level-up ceremony blocks play
 		await get_tree().process_frame
@@ -115,6 +116,111 @@ func _turn(label: String, msg: String, reply: String, check: Callable) -> void:
 			break
 	_ck(check.call(false), "turn '%s': the tag effect never landed" % label)
 	print("  turn %s: ok" % label)
+
+
+## A WHOLE FIGHT, PLAYED ON THE BOARD: click the foe, end the turn, answer what
+## comes, until the last one falls. `self_check` holds the rules; this proves the
+## play screen walks, strikes, sweeps and comes back to you without ever sticking.
+func _fight_it_out() -> void:
+	var fails_before := _fails.size()
+	var board: Control = _game._battle_grid
+	Combat.add_foe("Ogre")
+	# Enough hero to see it through, and a reaction to be asked about.
+	var s := GameState.sheet()
+	var was: Dictionary = s.duplicate(true)
+	s["hp"] = 400
+	s["hpMax"] = 400
+	s["level"] = 10   # far from the next one: no ceremony in the middle of this
+	s["xp"] = Rules.xp_for_level(10)
+	s["features"] = s.get("features", []) + ["Uncanny Dodge"]
+	GameState.set_sheet(s)
+	Combat.combatant("pc")["hp"] = 400
+	Combat.combatant("pc")["hpMax"] = 400
+	_game._render_combat()
+	for i in 4:
+		await get_tree().process_frame
+	_ck(board.size.y >= 300.0, "fight: the board is only %d px tall" % int(board.size.y))
+	var asked := [0]
+	var began := Combat.cell_of("pc")
+	var foe_began := Combat.positions().duplicate(true)
+	var previews := 0
+	var rounds := 0
+	for turn in 80:
+		if not Combat.active():
+			break
+		rounds = int(Combat.data()["round"])
+		if not Combat.waiting():
+			var foes := Combat.hostiles("pc")
+			var id := str(foes[0]["id"])
+			# What the board says before the click...
+			board._hover = Combat.cell_of(id)
+			board._look()
+			var pv: Dictionary = board._pv
+			_ck(not pv.is_empty() and pv["rows"].size() > 0, "fight: pointing at %s says nothing" % id)
+			if bool(pv.get("ok", false)):
+				previews += 1
+				_ck(str(pv["title"]).contains("%"), "fight: a legal attack shows no odds: " + str(pv["title"]))
+				var card := Rect2(board._card.position, board._card.size)
+				_ck(Rect2(Vector2.ZERO, board.size).grow(1.0).encloses(card), "fight: the preview card leaves the board: %s in %s" % [card, board.size])
+			var left := int(Combat._budget(Combat.data())["attacksLeft"])
+			_game._on_grid_token(id)
+			await _pump(asked)
+			# ...is what the click does.
+			_ck(not Combat.active() or not bool(pv.get("ok", false)) or left == 0 or int(Combat._budget(Combat.data())["attacksLeft"]) < left,
+				"fight: the board offered an attack on %s and the click did not make it" % id)
+			if not Combat.active():
+				break
+			# Out of reach: close the distance by hand, as far as the legs go.
+			if not bool(pv.get("ok", false)):
+				var ways := Combat.reachable(Combat.cell_of("pc"), int(Combat.move_budget(Combat.data())["left"]))
+				var near: Array = Combat.cell_of("pc")
+				for k in ways:
+					var c := [int(k.get_slice(",", 0)), int(k.get_slice(",", 1))]
+					if Combat.distance(c, Combat.cell_of(id)) < Combat.distance(near, Combat.cell_of(id)):
+						near = c
+				_game._on_grid_move(near)
+				await _pump(asked)
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	_ck(not Combat.active(), "fight: still going after 80 turns, round %d" % rounds)
+	_ck(asked[0] > 0, "fight: nobody ever landed a blow the hero could react to")
+	_ck(int(GameState.sheet()["hp"]) < 400, "fight: closing the reaction with Escape took no damage")
+	_ck(previews > 0, "fight: the board never previewed a legal attack")
+	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
+	GameState.set_sheet(was)
+	if _fails.size() == fails_before:
+		print("  fight: won in %d rounds; %d previews kept their word; %d reactions, every other one closed with Escape; began %s against %d" % [
+			rounds, previews, asked[0], began, foe_began.size() - 1])
+
+
+## Let the table run until it is the player's again, closing what pops up: Escape
+## on a reaction, "Strike" on a finishing blow.
+func _pump(asked: Array) -> void:
+	for i in 900:
+		await get_tree().process_frame
+		var open := false
+		for ch in _game.get_children():
+			if not (ch is AcceptDialog) or ch.is_queued_for_deletion():
+				continue
+			if ch is ConfirmationDialog and ch.title == "The foe is finished.":
+				ch.hide()   # as pressing the button does
+				ch.confirmed.emit()
+				open = true
+			elif ch.get_script() != null and str(ch.get_script().resource_path).ends_with("reaction_prompt.gd"):
+				asked[0] += 1
+				ch.hide()
+				if asked[0] % 2 == 1:
+					ch.canceled.emit()
+				else:
+					for b in ch.find_children("*", "Button", true, false):
+						if str(b.text).begins_with("Uncanny Dodge"):
+							b.pressed.emit()
+					await get_tree().process_frame
+					_ck(not Combat.can_react("pc"), "fight: a reaction was used and not spent")
+				open = true
+		if not open and not _game._sweeping and not Mode.busy:
+			return
+	_ck(false, "fight: the play screen stuck (sweeping=%s busy=%s mode=%s)" % [_game._sweeping, Mode.busy, Mode.state])
 
 
 ## THE TOWN MAP AND THE STORY ARE ONE TOWN. Measured before this existed: no

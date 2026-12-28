@@ -1,42 +1,53 @@
 # Combat
 
-Engine-owned, turn-based, tracker-driven (tactical grid roadmapped M2).
-Source: `autoload/combat.gd` — a faithful port of the web original's math.
+Engine-owned and turn-based. Rules: `autoload/combat.gd`. Board:
+`scenes/combat/battle_grid.gd`. Round flow: `_run_round` in `scripts/game.gd`.
+Ground, tiles and walls: [Terrain.md](Terrain.md).
 
-## Model
-`combat` world-state kind: `{active, round, turn, combatants[]}`;
-combatant: `{id, name, hp, hpMax, ac, init, side(ally|enemy), conditions[], ds?}`.
-Persists mid-round — a fight survives app restarts.
+## One forecast
+`Combat.forecast(attacker, target, spell, from_square)` is the only place that
+says whether an attack is legal, its odds and its damage. The board's preview
+shows it, `player_attack`/`player_spell` roll it, and `plan` uses it to choose
+where every foe and companion stands. **Add a combat rule there and all three
+have it; add it to one caller and the other two lie.** `self_check` rolls 4,000
+forecasts and compares.
 
-## Flow
-1. Entry: `[[combat-start foes="goblin x3, boss"]]` (xN multipliers, cap 6)
-   or the ported prose fallback (`detect_combat_start` + plausible-foe
-   denylist). Sting plays; screen tints ember-red; tracker panel opens.
-2. Initiative: d20 + DEX (hero), d20 flat (others); sorted order, ▶ marker.
-3. Player attack (`player_attack`): action budget per round (Extra Attack
-   ×2), weapon props from name (finesse/ranged pick DEX, versatile
-   two-hands when off-hand empty, heavy), d20 + abil + prof + magic atk vs
-   AC (12 unrevealed), Champion crits 19–20, crit doubles dice, Rage +2
-   melee, **bestiary typed defenses**: vuln ×2, resist ×½ (skeletons fear
-   maces, not rapiers).
-4. Enemy turn: atk = min(9, 3 + hpMax/15); dmg = hpMax/18 + d6 (crit ×2);
-   lands on the real sheet via `GameState.apply_hp`. Incapacitating
-   conditions skip the turn. *(Reactions overlay — Shield/Uncanny
-   Dodge/Parry — designed, roadmapped M2.)*
-5. Companions: strike a random living foe, scaled by their hpMax; wounds
-   persist to the sheet between fights.
-6. Death: at 0 HP the roll bar becomes ☠ death save — nat 20 revives at
-   1 HP, nat 1 double-fails, 3 successes stabilize, 3 failures = the
-   epitaph card (name/level/days/XP/gold) + GM final words.
-7. Victory: last foe falls → auto-finish, XP = Σ max(25, 2×hpMax), killing
-   blow streamed to the GM for cinema; `[[combat-end]]` covers flight/
-   surrender.
+## The rules
+- **Field** 24×12 squares of 5 ft. The sides open 40 ft apart, shooters behind.
+  The seed is random, so the same place is not the same map twice.
+- **Size** small and medium fill 1 square, large 2×2, huge 3×3. A body that does
+  not fit through a gap cannot use it.
+- **Speed** foes are slow 20, steady 30 or fast 40 ft; the hero's comes from
+  heritage, features, feats and plate too heavy for them. The fallen block nothing.
+- **Reach and range** by weapon (`RANGES`, `weapon_props`), spell (`range` in
+  `spells.json`, default 60 ft) and creature. Past range: disadvantage, out to 3×
+  for the hero and 2× for foes. A foe beside you: disadvantage on ranged attacks.
+- **Cover** is what the target stands behind *on the side facing the shot*, or in:
+  half +2, heavy +5. A big attacker or target uses its best angle.
+- **Sight** walls, pillars and thickets stop weapons and spells, both ways.
+- **Leaving a melee foe's reach** lets it strike once. Everyone has one reaction a
+  round, shared with Shield, Uncanny Dodge and Parry.
+- **Dash, Break away, Guard** cost the action (the first two are a bonus action
+  with Cunning Action).
 
-## GM contract in combat
-The GM narrates around engine-reported numbers, never generates its own —
-restated in the protocol every turn. Each mechanical event (hit, miss,
-enemy blow, death save) streams to the GM as the player's message.
+Creature size, speed and range are closed lists (`SIZES`, `SPEEDS`) read from the
+words of its bestiary entry, so a forged creature works without numbers. Name
+`size`, `speed` or `range` (feet) in the entry when the words mislead.
 
-## Tests
-`self_check.tscn` simulates a full fight to victory (budget cycling, XP
-paid, state cleared); `playthrough.tscn` runs one live vs the real model.
+## A round
+Clicking a foe walks up to it and strikes, if the preview says so. End turn runs
+`_sweep`: each other combatant plans, walks, strikes, with a short pause between.
+Whoever beat your initiative acts before you. The narrator tells the round once,
+at the end; a killing blow is told at once.
+
+Entry is `[[combat-start foes="goblin x3, boss"]]` or the prose fallback. At 0 HP
+the roll bar becomes a death save. The last foe falling pays XP and ends it.
+Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
+
+`combat` and `bmap` kinds persist mid-round. A save from the old 16×10 field is
+laid again at the new size when it opens.
+
+## Checks
+`self_check` → `_battle_rules` (each rule, and 72 seated fields).
+`ui_playthrough` → `_fight_it_out` (a whole fight by clicking).
+Neither says how it looks or whether it is fun.

@@ -2413,11 +2413,21 @@ func short_rest() -> Dictionary:
 	else:
 		note = "*You rest an hour, but you're out of Hit Dice (%d/%d spent) — a long rest is what you need to heal.*" % [pool, pool]
 		why = " but I am out of Hit Dice"
+	_rest_companions(s, 0.5)
 	set_sheet(s)
 	_recharge_features("short")
 	advance_time(1)
 	var gm := "[I take a short rest%s.%s Briefly narrate the pause, then continue.]" % [why, here_pin()]
 	return {"note": note, "gm": gm}
+
+
+## Those who travel with you rest when you do. Nothing healed them before, which
+## did not matter while nothing in a fight could hit them; now it can.
+func _rest_companions(s: Dictionary, share: float) -> void:
+	for cmp in s.get("companions", []):
+		var full := int(cmp.get("hpMax", 1))
+		var hp := int(cmp.get("hp", full))
+		cmp["hp"] = mini(full, hp + ceili((full - hp) * share))
 
 
 func long_rest() -> Dictionary:
@@ -2442,6 +2452,7 @@ func long_rest() -> Dictionary:
 			slots[l]["used"] = 0
 	if int(s.get("exhaustion", 0)) > 0:
 		s["exhaustion"] = int(s["exhaustion"]) - 1
+	_rest_companions(s, 0.5 if interrupted else 1.0)
 	set_sheet(s)
 	_recharge_features("long")
 	var c := clock()

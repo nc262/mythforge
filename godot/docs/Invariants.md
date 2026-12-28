@@ -20,6 +20,7 @@ at it. If the symptom was not checked, do not title the commit "fixed".
 
 | Invariant | Check | What it cost |
 |---|---|---|
+| `Combat.forecast` is the only place that decides whether an attack is legal, its odds and its damage. The board's preview, the dice and the enemy's choices all ask it. Never add a combat rule to one caller | `self_check` — *"the odds shown are the odds rolled"* | Cover was a rule for months and only spells read it: tables and low walls gave no protection from a weapon, and enemies ignored yours |
 | An art key whose PROMPT carries `world_flavor()` must carry the world family in the KEY. Build keys with `Art.race_key`/`item_key`/`beast_key`/`map_key`/`class_key`/`bg_key` — never by hand | `self_check` — *"art key '%s' is reused across worlds"* | A Tiefling painted in Embervale served back in Neonspire. The key was hand-spelled in six places; five drifted |
 | A world's key art is asked for with `Art.world_tex()` — the compiled package FIRST, then the cache. Never spell that fallback inline | `self_check` — *"%s spells the key-art fallback by hand"* | Fifth appearance of one root cause. `world_forge` asked the cache only, `adventure_forge` the package only |
 | Every world in `worlds.json` must be in `WorldSkin.BUILTIN` | `self_check` — *"shipped world '%s' is not in WorldSkin.BUILTIN"* | saltmarsh fell to the `fantasy` default and wore Embervale's entire art set |

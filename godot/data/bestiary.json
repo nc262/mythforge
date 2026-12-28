@@ -17,6 +17,7 @@
    "slug": "kobold",
    "name": "Kobold",
    "tier": "minor",
+   "speed": "steady",
    "worlds": [
     "embervale",
     "_"
@@ -201,6 +202,7 @@
    "slug": "hobgoblin",
    "name": "Hobgoblin",
    "tier": "standard",
+   "size": "medium",
    "worlds": [
     "embervale",
     "_"
@@ -251,6 +253,7 @@
    "slug": "troll",
    "name": "Troll",
    "tier": "dire",
+   "speed": "steady",
    "worlds": [
     "embervale",
     "_"
@@ -292,6 +295,8 @@
    "slug": "wyvern",
    "name": "Wyvern",
    "tier": "dire",
+   "size": "large",
+   "speed": "fast",
    "worlds": [
     "embervale",
     "_"
@@ -305,6 +310,9 @@
    "slug": "young-dragon",
    "name": "Young Dragon",
    "tier": "dire",
+   "size": "large",
+   "speed": "fast",
+   "range": 30,
    "worlds": [
     "embervale",
     "_"
@@ -347,6 +355,8 @@
    "slug": "security-mech",
    "name": "Security Mech",
    "tier": "dire",
+   "size": "large",
+   "range": 60,
    "worlds": [
     "neonspire"
    ],
@@ -438,6 +448,7 @@
    "slug": "zombie-dog",
    "name": "Zombie Hound",
    "tier": "minor",
+   "speed": "fast",
    "worlds": [
     "embervale",
     "_"
@@ -615,6 +626,7 @@
    "slug": "harpy",
    "name": "Harpy",
    "tier": "standard",
+   "speed": "fast",
    "worlds": [
     "embervale"
    ],
@@ -640,6 +652,8 @@
    "slug": "gelatinous-cube",
    "name": "Gelatinous Cube",
    "tier": "standard",
+   "size": "large",
+   "speed": "slow",
    "worlds": [
     "embervale"
    ],
@@ -772,6 +786,8 @@
    "slug": "ankheg",
    "name": "Ankheg",
    "tier": "standard",
+   "size": "large",
+   "range": 30,
    "worlds": [
     "embervale"
    ],
@@ -849,6 +865,7 @@
    "slug": "corp-assassin",
    "name": "Corp Asset",
    "tier": "standard",
+   "range": 80,
    "worlds": [
     "neonspire"
    ],
@@ -950,6 +967,9 @@
    "slug": "manticore",
    "name": "Manticore",
    "tier": "dire",
+   "size": "large",
+   "speed": "fast",
+   "range": 60,
    "worlds": [
     "embervale"
    ],
@@ -962,6 +982,7 @@
    "slug": "medusa",
    "name": "Medusa",
    "tier": "dire",
+   "range": 60,
    "worlds": [
     "embervale"
    ],
@@ -1051,6 +1072,8 @@
    "slug": "chimera",
    "name": "Chimera",
    "tier": "dire",
+   "size": "large",
+   "speed": "fast",
    "worlds": [
     "embervale"
    ],
@@ -1063,6 +1086,9 @@
    "slug": "frost-giant",
    "name": "Frost Giant",
    "tier": "dire",
+   "size": "huge",
+   "speed": "steady",
+   "range": 60,
    "worlds": [
     "embervale"
    ],
@@ -1090,6 +1116,8 @@
    "slug": "spider-tank",
    "name": "Spider Tank",
    "tier": "dire",
+   "size": "large",
+   "range": 80,
    "worlds": [
     "neonspire"
    ],
@@ -1106,6 +1134,7 @@
    "slug": "black-ice",
    "name": "Black Ice Construct",
    "tier": "dire",
+   "speed": "steady",
    "worlds": [
     "neonspire"
    ],
@@ -1135,6 +1164,7 @@
    "slug": "ai-warden",
    "name": "Rogue Warden AI",
    "tier": "dire",
+   "range": 60,
    "worlds": [
     "neonspire"
    ],

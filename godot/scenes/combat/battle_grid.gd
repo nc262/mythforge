@@ -4,6 +4,10 @@ extends Control
 ## the hero's portrait, bestiary paintings for the foes — ringed in their
 ## side's color with an HP arc and a name plate. Movement and reach math
 ## live in Combat; this draws and routes clicks.
+##
+## Point at anything on your turn and the board says what would happen: the way
+## there, who would strike you as you leave, what you would be standing behind,
+## the odds and the damage. It is `Combat.forecast`, the same one the dice use.
 
 signal cell_clicked(cell: Array)
 signal token_clicked(id: String)
@@ -20,6 +24,14 @@ var _lunge_off := Vector2.ZERO
 var _drag_pc := false          # your token lifts and rides the cursor
 var _drag_pt := Vector2.ZERO
 var _press_cell: Array = [-1, -1]
+var _pv := {}                  # what pointing here would do: {path, to, ok, title, rows}
+var _reach := {}               # squares the hero can still walk to, "x,y" -> cost
+var _reach_stale := true
+var _card: Control = null
+var armed := "":               # a spell waiting for its target
+	set(v):
+		armed = v
+		_look()
 
 
 func _ready() -> void:
@@ -36,13 +48,15 @@ func _ready() -> void:
 	# after the first time you touched it".
 	mouse_exited.connect(func():
 		_hover = [-1, -1]
-		queue_redraw())
+		_look())
 	custom_minimum_size = Vector2(Combat.MAP_COLS * 40, Combat.MAP_ROWS * 40)
 
 
 ## Tokens slide, blows land: diff the state, spawn the feedback, ease frames.
 func _on_combat_changed() -> void:
 	var c := Combat.data()
+	_reach_stale = true
+	_look.call_deferred()
 	if not bool(c.get("active", false)):
 		_disp.clear()
 		_hp_seen.clear()
@@ -57,7 +71,7 @@ func _on_combat_changed() -> void:
 		if _hp_seen.has(id) and hp != int(_hp_seen[id]) and not Ui.reduce_motion:
 			# _disp and _cell_center are BOARD space; these spawn child controls,
 			# which are control space — so the centred board's origin comes back.
-			var at: Vector2 = _disp.get(id, _cell_center(Combat.cell_of(id))) + _origin()
+			var at: Vector2 = _disp.get(id, _seat(id)) + _origin()
 			var delta := hp - int(_hp_seen[id])
 			Ui.rise_text(self, ("%+d" if delta > 0 else "%d") % delta,
 				Ui.c("gold") if delta > 0 else Ui.c("danger"), at + Vector2(-12, -34))
@@ -70,16 +84,21 @@ func _on_combat_changed() -> void:
 	queue_redraw()
 
 
-func _cell_center(cell: Array) -> Vector2:
+func _cell_center(cell: Array, span := 1) -> Vector2:
 	var cs := _cell_size()
-	return Vector2((int(cell[0]) + 0.5) * cs.x, (int(cell[1]) + 0.5) * cs.y)
+	return Vector2((int(cell[0]) + span * 0.5) * cs.x, (int(cell[1]) + span * 0.5) * cs.y)
+
+
+## The middle of everything a combatant stands on.
+func _seat(id: String) -> Vector2:
+	return _cell_center(Combat.cell_of(id), int(Combat.body(Combat.combatant(id)).get("span", 1)))
 
 
 func _process(delta: float) -> void:
 	var moving := false
 	var pos := Combat.positions()
 	for id in pos:
-		var target := _cell_center(pos[id])
+		var target := _seat(id)
 		var at: Vector2 = _disp.get(id, target)
 		if at.distance_to(target) > 0.5:
 			_disp[id] = at.lerp(target, 1.0 - exp(-10.0 * delta))
@@ -112,8 +131,8 @@ func _impact(at: Vector2) -> void:
 func _lunge(attacker_id: String, victim_id: String) -> void:
 	if attacker_id == "" or attacker_id == victim_id:
 		return
-	var a: Vector2 = _disp.get(attacker_id, _cell_center(Combat.cell_of(attacker_id)))
-	var v: Vector2 = _disp.get(victim_id, _cell_center(Combat.cell_of(victim_id)))
+	var a: Vector2 = _disp.get(attacker_id, _seat(attacker_id))
+	var v: Vector2 = _disp.get(victim_id, _seat(victim_id))
 	var dir := (v - a).normalized() * minf(a.distance_to(v) * 0.35, 22.0)
 	_lunge_id = attacker_id
 	var tw := create_tween()
@@ -166,18 +185,101 @@ func pad_move(dx: int, dy: int) -> void:
 	else:
 		_hover = [clampi(int(_hover[0]) + dx, 0, Combat.MAP_COLS - 1),
 			clampi(int(_hover[1]) + dy, 0, Combat.MAP_ROWS - 1)]
-	queue_redraw()
+	_look()
 
 
 func pad_activate() -> void:
 	if _hover[0] < 0:
 		return
-	var pos := Combat.positions()
-	for id in pos:
-		if int(pos[id][0]) == int(_hover[0]) and int(pos[id][1]) == int(_hover[1]):
-			token_clicked.emit(str(id))
-			return
-	cell_clicked.emit([int(_hover[0]), int(_hover[1])])
+	var who := _who_at(_hover)
+	if who != "":
+		token_clicked.emit(who)
+	else:
+		cell_clicked.emit([int(_hover[0]), int(_hover[1])])
+
+
+## Whoever stands on this square. A large body answers for all of its squares; the
+## fallen answer for none, so you can walk over them.
+func _who_at(cell: Array) -> String:
+	return str(Combat._taken().get(Vector2i(int(cell[0]), int(cell[1])), ""))
+
+
+## Work out the preview for the square under the cursor.
+func _look() -> void:
+	_pv = _preview()
+	if _card != null:
+		_card.queue_free()
+		_card = null
+	if not _pv.is_empty():
+		_card = MythTooltip.build(str(_pv["title"]), _pv["rows"])
+		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_card)
+		# Beside the square, on whichever side has room, never over it.
+		_card.reset_size()
+		var cs := _cell_size()
+		var at := Vector2(_hover[0], _hover[1]) * cs + _origin()
+		var x := at.x + cs.x * 1.6
+		if x + _card.size.x > size.x:
+			x = at.x - cs.x * 0.6 - _card.size.x
+		_card.position = Vector2(maxf(0.0, x), clampf(at.y - _card.size.y * 0.5, 0.0, maxf(0.0, size.y - _card.size.y)))
+	queue_redraw()
+
+
+func _preview() -> Dictionary:
+	var c := Combat.data()
+	if _hover[0] < 0 or not bool(c.get("active", false)) or int(Combat.combatant("pc").get("hp", 0)) <= 0:
+		return {}
+	var mine: bool = str(Combat.current(c).get("id", "")) == "pc"
+	var who := _who_at(_hover)
+	if who == "pc":
+		return {}
+	if who != "":
+		return _preview_body(who, mine)
+	if not mine:
+		return {}
+	var route := Combat.pc_route(_hover)
+	if route.is_empty():
+		return {}
+	var left := int(Combat.move_budget(c)["left"]) - int(route["cost"])
+	var rows: Array = []
+	for h in Combat.provokers("pc", route["path"]):
+		rows.append(["The %s strikes as you leave" % str(Combat.combatant(h).get("name", "foe")), "danger"])
+	# What you would be standing behind, from each of them.
+	for h in Combat.hostiles("pc").slice(0, 4):
+		var cover := Combat.cover_from(Combat.cells_of(str(h["id"])), [_hover])
+		rows.append(["%s from the %s" % [Combat.COVER_WORD[cover], str(h.get("name", "foe"))] if cover != "none" \
+			else "In the open to the %s" % str(h.get("name", "foe")), "ink_dim" if cover == "none" else "gold"])
+	return {"path": route["path"], "ok": true, "title": "Move %d ft · %d left" % [int(route["cost"]) * Combat.FEET_PER_CELL, left * Combat.FEET_PER_CELL], "rows": rows}
+
+
+func _preview_body(id: String, mine: bool) -> Dictionary:
+	var m := Combat.combatant(id)
+	var nm := str(m.get("name", "?"))
+	var b := Combat.body(m)
+	var traits := "%s · moves %d ft · %s" % [str(b["size"]).capitalize(), int(b["speed"]) * Combat.FEET_PER_CELL,
+		("shoots %d ft" % (int(b["range"]) * Combat.FEET_PER_CELL)) if int(b["range"]) > 0 else ("reaches %d ft" % (int(b["reach"]) * Combat.FEET_PER_CELL))]
+	if m.get("side") != "enemy" or not mine:
+		return {"title": nm, "rows": [[traits, "ink_dim"]]}
+	if int(Combat._budget(Combat.data())["attacksLeft"]) <= 0:
+		return {"title": nm, "rows": [["Your action is spent this turn", "ink_soft"], [traits, "ink_dim"]]}
+	var f := Combat.forecast("pc", id, armed)
+	var path: Array = []
+	var rows: Array = []
+	if not bool(f["ok"]) and armed == "":
+		var st := Combat.best_stance("pc", id, int(Combat.move_budget(Combat.data())["left"]))
+		if not st.is_empty():
+			f = st["f"]
+			path = st["path"]
+			rows.append(["Move %d ft first" % (int(st["cost"]) * Combat.FEET_PER_CELL), "ink_soft"])
+			for h in st["provokes"]:
+				rows.append(["The %s strikes as you leave" % str(Combat.combatant(h).get("name", "foe")), "danger"])
+	if not bool(f["ok"]):
+		return {"title": nm, "ok": false, "to": id, "path": [], "rows": [[str(f["why"]), "danger"], [traits, "ink_dim"]]}
+	var a: Dictionary = f["atk"]
+	rows.push_front(["%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) else "no damage"], "ink"])
+	rows.append_array(f["notes"])
+	rows.append([traits, "ink_dim"])
+	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -185,8 +287,10 @@ func _gui_input(event: InputEvent) -> void:
 		var c := _cell_at(event.position)
 		if _drag_pc:
 			_drag_pt = event.position
-		if c != _hover or _drag_pc:
+		if c != _hover:
 			_hover = c
+			_look()
+		elif _drag_pc:
 			queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var cell := _cell_at(event.position)
@@ -200,11 +304,11 @@ func _gui_input(event: InputEvent) -> void:
 				_drag_pt = event.position
 				queue_redraw()
 				return
-			for id in pos:
-				if int(pos[id][0]) == cell[0] and int(pos[id][1]) == cell[1]:
-					token_clicked.emit(str(id))
-					return
-			cell_clicked.emit(cell)
+			var who := _who_at(cell)
+			if who != "":
+				token_clicked.emit(who)
+			else:
+				cell_clicked.emit(cell)
 		elif _drag_pc:
 			_drag_pc = false
 			queue_redraw()
@@ -300,7 +404,10 @@ func _draw() -> void:
 	if my_turn and int(budget.get("left", 0)) > 0 and (_drag_pc or _hover[0] >= 0):
 		# R10 — glow what you can actually WALK to. The old test was Chebyshev
 		# distance, which lit squares on the far side of a wall.
-		var reach := Combat.reachable(pc_cell, int(budget["left"]))
+		if _reach_stale:
+			_reach = Combat.reachable(pc_cell, int(budget["left"]))
+			_reach_stale = false
+		var reach := _reach
 		for key in reach:
 			var rxy := str(key).split(",")
 			draw_rect(Rect2(Vector2(int(rxy[0]) * cs.x, int(rxy[1]) * cs.y), cs), Color(Ui.c("gold"), 0.16))
@@ -357,17 +464,35 @@ func _draw() -> void:
 		draw_line(Vector2(0, y * cs.y), Vector2(board.x, y * cs.y), grid_col)
 	if _hover[0] >= 0:
 		draw_rect(Rect2(Vector2(_hover[0] * cs.x, _hover[1] * cs.y), cs), Color(Ui.c("gold"), 0.5), false, 2.0)
+	# ── The preview: the way there, and the line to whoever you are aiming at ──
+	if not _pv.is_empty():
+		var way: Array = _pv.get("path", [])
+		for i in range(1, way.size()):
+			draw_line(_cell_center(way[i - 1]), _cell_center(way[i]), Color(Ui.c("night"), 0.8), 6.0)
+			draw_line(_cell_center(way[i - 1]), _cell_center(way[i]), Ui.c("gold"), 3.0)
+		if way.size() > 1:
+			draw_circle(_cell_center(way.back()), cs.x * 0.16, Ui.c("gold"))
+		if _pv.has("to"):
+			var eye := _cell_center(way.back() if not way.is_empty() else pc_cell)
+			var aim := _seat(str(_pv["to"]))
+			var ink: Color = Ui.c("gold_soft") if bool(_pv["ok"]) else Ui.c("danger")
+			draw_line(eye, aim, Color(Ui.c("night"), 0.7), 4.0)
+			draw_dashed_line(eye, aim, ink, 2.0, 8.0)
 	# ── Tokens: art discs ringed by their side, HP arc, name plate ──
 	var cur_id := str(Combat.current(c).get("id", ""))
 	var font := get_theme_default_font()
-	for m in c.get("combatants", []):
+	# The fallen first, so nobody standing is drawn underneath them.
+	var cast: Array = c.get("combatants", []).filter(func(m): return int(m.get("hp", 0)) <= 0) \
+		+ c.get("combatants", []).filter(func(m): return int(m.get("hp", 0)) > 0)
+	for m in cast:
 		var id := str(m.get("id", ""))
 		if not pos.has(id):
 			continue
-		var center: Vector2 = _disp.get(id, _cell_center(pos[id]))
+		var center: Vector2 = _disp.get(id, _seat(id))
 		if id == _lunge_id:
 			center += _lunge_off
-		var r := minf(cs.x, cs.y) * 0.46
+		var bod := Combat.body(m)
+		var r := cs.x * (0.36 if str(bod["size"]) == "small" else 0.46 * int(bod["span"]))
 		var alive := int(m.get("hp", 0)) > 0
 		var col: Color = Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger")
 		if not alive:

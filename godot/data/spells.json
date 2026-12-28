@@ -3,6 +3,7 @@
   {
    "slug": "fire-bolt",
    "name": "Fire Bolt",
+   "range": 120,
    "level": 0,
    "school": "Evocation",
    "classes": [
@@ -35,6 +36,7 @@
   {
    "slug": "eldritch-blast",
    "name": "Eldritch Blast",
+   "range": 120,
    "level": 0,
    "school": "Evocation",
    "classes": [
@@ -55,6 +57,7 @@
   {
    "slug": "produce-flame",
    "name": "Produce Flame",
+   "range": 30,
    "level": 0,
    "school": "Conjuration",
    "classes": [
@@ -122,6 +125,7 @@
   {
    "slug": "magic-missile",
    "name": "Magic Missile",
+   "range": 120,
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -192,6 +196,7 @@
   {
    "slug": "guiding-bolt",
    "name": "Guiding Bolt",
+   "range": 120,
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -202,6 +207,7 @@
   {
    "slug": "chromatic-orb",
    "name": "Chromatic Orb",
+   "range": 90,
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -246,6 +252,7 @@
   {
    "slug": "hex",
    "name": "Hex",
+   "range": 90,
    "conc": true,
    "level": 1,
    "school": "Enchantment",
@@ -267,6 +274,7 @@
   {
    "slug": "hunters-mark",
    "name": "Hunter's Mark",
+   "range": 90,
    "conc": true,
    "level": 1,
    "school": "Divination",
@@ -278,6 +286,7 @@
   {
    "slug": "divine-smite",
    "name": "Divine Smite",
+   "range": 5,
    "level": 1,
    "school": "Evocation",
    "classes": [
@@ -313,6 +322,7 @@
   {
    "slug": "scorching-ray",
    "name": "Scorching Ray",
+   "range": 120,
    "level": 2,
    "school": "Evocation",
    "classes": [
@@ -334,6 +344,7 @@
   {
    "slug": "fireball",
    "name": "Fireball",
+   "range": 150,
    "level": 3,
    "school": "Evocation",
    "classes": [
@@ -345,6 +356,7 @@
   {
    "slug": "lightning-bolt",
    "name": "Lightning Bolt",
+   "range": 100,
    "level": 3,
    "school": "Evocation",
    "classes": [
@@ -420,6 +432,7 @@
   {
    "slug": "spirit-guardians",
    "name": "Spirit Guardians",
+   "range": 15,
    "level": 3,
    "school": "Conjuration",
    "classes": [
@@ -457,6 +470,7 @@
   {
    "slug": "call-lightning",
    "name": "Call Lightning",
+   "range": 120,
    "level": 3,
    "school": "Conjuration",
    "classes": [
@@ -563,6 +577,7 @@
   {
    "slug": "ice-storm",
    "name": "Ice Storm",
+   "range": 300,
    "level": 4,
    "school": "Evocation",
    "classes": [
@@ -586,6 +601,7 @@
   {
    "slug": "cone-of-cold",
    "name": "Cone of Cold",
+   "range": 60,
    "level": 5,
    "school": "Evocation",
    "classes": [
@@ -656,6 +672,7 @@
   {
    "slug": "insect-plague",
    "name": "Insect Plague",
+   "range": 300,
    "level": 5,
    "school": "Conjuration",
    "classes": [
