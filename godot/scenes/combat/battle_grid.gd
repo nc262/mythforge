@@ -483,6 +483,8 @@ func _cost_rows(nm: String) -> Array:
 		rows.append(["%d %s, one for each click" % [n, "rays"] if n > 1 else "The last ray", "gold"])
 	if Combat.called(nm) or Combat.rays_left(nm) > 0:
 		rows.append(["Already paid for", "ink_soft"])
+	elif Rules.STAMINA_COST.has(nm):
+		rows.append(["Costs %d of your %d %s" % [Rules.STAMINA_COST[nm], int(GameState.sheet()["stamina"]), GameState.stamina_word()], "ink_soft"])
 	elif lv > 0:
 		rows.append(["Costs %d of your %d %s" % [Rules.mana_cost(lv + Combat.power()), int(GameState.sheet()["mana"]), GameState.mana_word()], "ink_soft"])
 	if Combat.spent(nm):
@@ -627,7 +629,7 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		var p := Combat.way_price(Combat.way())
 		if int(p["n"]) > 0:
 			rows.append(["%s: costs %d of your %d %s%s" % [Combat.WAYS[Combat.way()], p["n"], p["have"], p["of"],
-				{"shove": ", and your bonus action", "smite": ", if it lands"}.get(Combat.way(), "")], "ink_soft"])
+				{"shove": ", and your bonus action", "smite": ", if it lands", "stun": ", if it lands: CON save or its turn is lost"}.get(Combat.way(), "")], "ink_soft"])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 

@@ -816,6 +816,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_high_ground()
 	_dying_and_back()
 	_aid_and_control()
+	_monk()
 	_lasting_spells()
 	_control_spells()
 	_foes_cast()
@@ -3353,6 +3354,99 @@ func _lasting_spells() -> void:
 	Combat.player_spell("Goblin", "Scorching Ray")
 	Combat.next_turn()
 	assert(Combat.rays_left("Scorching Ray") == 0, "what you have not thrown is lost with the turn")
+	GameState.state["sheet"] = was
+
+
+## A monk's hands, legs and breath, and slipping what others take.
+func _monk() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	var be := func(lv: int, sub := ""):
+		GameState.state["sheet"].merge({"cls": "Monk", "classes": [], "subclass": sub, "level": lv, "race": "Human", "features": Rules.class_features_upto("Monk", lv), "feats": [], "featUses": {}, "conditions": [],
+			"spells": [], "stamina": 20, "mana": 0, "hpMax": 200, "abilities": {"STR": 10, "DEX": 18, "CON": 12, "INT": 10, "WIS": 16, "CHA": 10}}, true)
+	var stage := func(foes: Dictionary, weapon := "Quarterstaff"):
+		_stage([4, 5], foes, weapon)
+		GameState.state["sheet"]["hp"] = 200
+		Combat.combatant("pc").merge({"hp": 200, "hpMax": 200}, true)
+	# Dexterous, and the staff no worse than the hands. One blow with them after the action.
+	be.call(5)
+	stage.call({"Ogre": [5, 5]})
+	var f := Combat.forecast("pc", "Ogre")
+	assert(int(f["atk"]["mod"]) == 7 and int(f["hi"]) == 12, "a staff on DEX: %s" % [f["atk"]])
+	assert(Combat.pc_move_cells() == 8, "10 ft more of walk")
+	for i in 3:
+		assert(bool(Combat.player_attack("Ogre")["spent"]), "two blows and a third, not %d" % i)
+	assert(Combat.spent("") and not bool(Combat.player_attack("Ogre")["spent"]), "...and no fourth")
+	# A flurry: two for two stamina and the bonus action, once.
+	stage.call({"Ogre": [5, 5]}, "Shortsword")
+	assert(bool(Combat.maneuver("flurry")["spent"]) and int(GameState.sheet()["stamina"]) == 18 and not bool(Combat.maneuver("flurry")["spent"]) and not bool(Combat.maneuver("patient")["spent"]) and int(GameState.sheet()["stamina"]) == 18, "one bonus action")
+	assert(str(Combat.forecast("pc", "Ogre")["atk"]["name"]) == "Shortsword", "the blade first")
+	for i in 2:
+		Combat.player_attack("Ogre")
+	assert(str(Combat.forecast("pc", "Ogre")["atk"]["name"]) == "bare fists", "then the hands")
+	for i in 2:
+		assert(bool(Combat.player_attack("Ogre")["spent"]))
+	assert(Combat.spent(""))
+	# Legs and guard.
+	stage.call({"Ogre": [5, 5]})
+	var left := int(Combat.move_budget(Combat.data())["left"])
+	assert(bool(Combat.maneuver("wind")["spent"]) and Combat.provokers("pc", [[4, 5], [3, 5], [2, 5]]).is_empty() and not Combat.spent(""), "past anyone, with your action still in hand")
+	assert(int(Combat.move_budget(Combat.data())["left"]) == left + 8, "%d ft further" % left)
+	stage.call({"Ogre": [5, 5]})
+	Combat.maneuver("patient")
+	assert(str(Combat.forecast("Ogre", "pc")["mode"]) == "dis" and not Combat.spent(""), "on guard, and still swinging")
+	# Mail and a shield spoil it, leather does not; nobody else has it.
+	for pair in [["Chain Mail", 6, false], ["Traveler's Leathers", 2, true]]:
+		stage.call({"Ogre": [5, 5]})
+		GameState.state["inv"]["items"].append({"id": "a", "name": pair[0], "slot": "armor", "acBonus": pair[1]})
+		GameState.state["inv"]["equipped"]["armor"] = "a"
+		assert(Combat.martial() == pair[2], pair[0])
+	# Stunning: paid for when it lands, once a turn, and it costs the foe its turn.
+	var hits := 0
+	var stuns := 0
+	for i in 200:
+		be.call(5)
+		stage.call({"Ogre": [5, 5]})
+		Combat.set_way("stun")
+		var r := Combat.player_attack("Ogre")
+		var hit: bool = str(r["msg"]).contains("damage")
+		assert(int(GameState.sheet()["stamina"]) == (18 if hit else 20) and Combat.ways().has("stun") != hit, "a miss is free: %s" % r["msg"])
+		hits += int(hit)
+		if Combat.has_cond("Ogre", "stunned"):
+			stuns += 1
+			assert(Combat._incapable(Combat.combatant("Ogre")) and str(Combat.forecast("pc", "Ogre")["mode"]) == "adv")
+			Combat.shake_off("Ogre")
+			assert(not Combat.has_cond("Ogre", "stunned"), "for one turn")
+	assert(stuns > hits / 5 and stuns < hits, "%d stunned of %d hit" % [stuns, hits])
+	# The Open Hand's flurry trips; the Shadow's step lands you unseen, for one blow.
+	be.call(5, "Way of the Open Hand")
+	stage.call({"Ogre": [5, 5]})
+	Combat.maneuver("flurry")
+	assert(str(Combat.forecast("pc", "Ogre")["atk"]["leaves"]) == "")
+	Combat._budget(Combat.data())["attacksLeft"] = 0
+	assert(str(Combat.forecast("pc", "Ogre")["atk"]["leaves"]) == "prone", "an open hand trips")
+	be.call(5, "Way of Shadow")
+	stage.call({"Ogre": [14, 5]})
+	assert(bool(Combat.player_blast("Shadow Step", [13, 5])["spent"]) and Combat.cell_of("pc") == [13, 5] and int(GameState.sheet()["stamina"]) == 17, "a step of 45 ft")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "adv")
+	Combat.player_attack("Ogre")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "", "it has seen you now")
+	assert(not Rules.spells.any(func(sp): return sp["name"] == "Shadow Step" and not sp["classes"].is_empty()), "nobody learns it as a spell")
+	# Arrows, not clubs. Then a clear head, and fire that finds nobody there.
+	assert(Combat.available_reactions(15, 12, true) == ["deflect"] and Combat.available_reactions(15, 12).is_empty())
+	be.call(7)
+	stage.call({"Hellhound": [5, 5]})
+	Combat._lay_on("pc", {"name": "frightened", "by": "the fear", "from": "Hellhound", "save": "WIS", "dc": 99, "left": 3})
+	Combat.shake_off("pc")
+	assert(not Combat.has_cond("pc", "frightened"), "stillness of mind")
+	var a := Combat.attack_of(Combat.combatant("Hellhound"), "breath")
+	assert(Combat._slip("pc", a, true, 9) == 0 and Combat._slip("pc", a, false, 18) == 9 and Combat._slip("Hellhound", a, false, 18) == 18, "evasion")
+	var odds := float(Combat.forecast("Hellhound", "pc", "breath")["chance"])
+	GameState.state["sheet"]["features"].append("Danger Sense (…)")
+	assert(absf(float(Combat.forecast("Hellhound", "pc", "breath")["chance"]) - odds * odds) < 0.001, "danger sense")
+	be.call(5)
+	GameState.state["sheet"]["features"] = []
+	stage.call({"Ogre": [5, 5]})
+	assert(Combat.hands(Combat._budget(Combat.data())) == 0 and Combat.maneuver("flurry")["spent"] == false and int(Combat.attack_of(Combat.combatant("pc"))["mod"]) == 3, "a clerk with a staff")
 	GameState.state["sheet"] = was
 
 

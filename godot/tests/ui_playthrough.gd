@@ -215,6 +215,7 @@ func _fight_it_out() -> void:
 	await _up_the_hill(asked)
 	await _hold_ground(asked)
 	await _strange_magic(asked)
+	await _bare_hands(asked)
 	await _down_and_out(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
@@ -513,6 +514,12 @@ func _check_stronger(board: Control) -> void:
 func _check_effort(board: Control) -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
 	GameState.set_sheet(GameState.sheet().merged({"stamina": 9, "features": ["Second Wind (…)"]}, true))
+	var mine: Dictionary = Combat._budget(Combat.data())
+	mine["bonusUsed"] = true
+	_game._render_combat()
+	for link in ["way:shove", "feat:Second"]:
+		_ck(not str(_game._combat_panel.text).contains("[url=" + link), "effort: %s is offered with no bonus action left" % link)
+	mine["bonusUsed"] = false
 	_game._render_combat()
 	var panel := str(_game._combat_panel.text)
 	for link in ["way:hard", "way:shove", "man:sprint", "feat:Second"]:
@@ -581,6 +588,50 @@ func _hold_ground(asked: Array) -> void:
 	_ck(Combat.zones().is_empty() or not Combat.active(), "wall: the fight is over and it burns on")
 	GameState.state["sheet"] = was
 	print("  held ground: three rays and a wall of fire")
+
+
+## A monk by hand: the links are there, a flurry gives two blows, an arrow can be slapped away.
+func _bare_hands(asked: Array) -> void:
+	var was := GameState.sheet().duplicate(true)
+	var kit: Dictionary = GameState.inv().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Monk", "classes": [], "subclass": "Way of Shadow", "level": 5, "hp": 400, "hpMax": 400, "companions": [], "conditions": [], "spells": [],
+		"features": Rules.class_features_upto("Monk", 5), "stamina": 12}, true)
+	GameState.state["inv"] = {"items": [], "equipped": {}}
+	_game._start_combat("Ogre")
+	await _pump(asked)
+	if Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	var foe: Dictionary = Combat.hostiles("pc")[0]
+	foe["hp"] = 900
+	foe["hpMax"] = 900
+	_bring_one_near()
+	_game._render_combat()
+	var row: String = _game._combat_panel.text
+	for word in ["man:flurry", "man:patient", "man:wind", "way:stun", "spl:Shadow%20Step", "fists\u00a0×1"]:
+		_ck(row.contains(word), "monk: the panel has no %s" % word)
+	_game._on_combat_action("man:flurry")
+	_ck(_game._combat_panel.text.contains("fists\u00a0×2") and int(GameState.sheet()["stamina"]) == 10, "monk: a flurry bought nothing, or was not paid for")
+	for i in 4:
+		_ck(not Combat.spent(""), "monk: only %d blows" % i)
+		await _game._strike(str(foe["id"]))
+	_ck(Combat.spent(""), "monk: a fifth blow")
+	var win := preload("res://scenes/ui/reaction_prompt.gd").new()
+	win.pend = {"enemy": foe, "total": 20, "ac": 12, "dmg": 30, "crit": false}
+	win.reactions = ["deflect"]
+	var got := []
+	win.resolved.connect(func(dmg, note): got.append_array([dmg, note]))
+	add_child(win)
+	for b in win.find_children("*", "Button", true, false):
+		if b.text.begins_with("Deflect"):
+			b.pressed.emit()
+	_ck(got.size() == 2 and int(got[0]) < 30 and str(got[1]) != "", "monk: the arrow hit all the same: %s" % [got])
+	await _next_round(asked)
+	_game._end_combat()
+	await _pump(asked)
+	GameState.state["sheet"] = was
+	GameState.state["inv"] = kit
+	print("  bare hands: four blows, a flurry and an arrow")
 
 
 ## Haste on yourself, a foe sent out of the world and back, a hellhound's breath, and a

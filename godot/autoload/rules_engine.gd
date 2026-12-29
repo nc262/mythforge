@@ -102,7 +102,7 @@ var _armor_re := RegEx.create_from_string("(?i)plate|chain ?mail|chain shirt|spl
 
 func weapon_die(nm: String) -> String:
 	var n := nm.to_lower()
-	for pat in [["dagger|knife|sickle|dart", "1d4"], ["greatsword|greataxe|maul|halberd|glaive|pike|claymore", "1d12"],
+	for pat in [["dagger|knife|sickle|dart|\\bfists?\\b", "1d4"], ["greatsword|greataxe|maul|halberd|glaive|pike|claymore", "1d12"],
 			["longsword|battleaxe|warhammer|morningstar|flail|longbow|trident|crossbow|broadsword", "1d8"]]:
 		if RegEx.create_from_string("(?i)" + pat[0]).search(n):
 			return pat[1]
@@ -965,7 +965,8 @@ func mana_from_slots(s: Dictionary) -> int:
 ## What effort costs, for anyone. Like mana it is one pool on the character's own
 ## sheet, its size worked out here; unlike mana an hour's rest fills it.
 const STAMINA_COST := {"hard": 2, "shove": 2, "sprint": 3,
-	"Second Wind": 4, "Rage": 4, "Action Surge": 4, "Combat Maneuver": 2}
+	"Second Wind": 4, "Rage": 4, "Action Surge": 4, "Combat Maneuver": 2,
+	"flurry": 2, "patient": 2, "wind": 2, "stun": 2, "Shadow Step": 3}
 
 
 ## Four, a tough body's share, and a point for each level of a class that lives by

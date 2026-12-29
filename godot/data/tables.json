@@ -416,11 +416,11 @@
   },
   "Monk": {
    "1": [
-    "Martial Arts (d4 unarmed, bonus-action strike)",
+    "Martial Arts (your hands strike for a d6 and grow with you, and once more for your bonus action; nothing heavier than leather)",
     "Unarmored Defense (AC = 10 + DEX + WIS)"
    ],
    "2": [
-    "Ki (Flurry of Blows, Patient Defense, Step of the Wind)"
+    "Ki (Flurry of Blows, Patient Guard, Step of the Wind, for stamina; and 10 ft more of walk)"
    ],
    "3": [
     "Monastic Tradition",
@@ -857,6 +857,8 @@
   },
   "deafened": {},
   "stunned": {
+   "against": "adv",
+   "still": true,
    "save": "dis"
   },
   "paralyzed": {
@@ -1044,11 +1046,11 @@
   "Monk": [
    {
     "name": "Way of the Open Hand",
-    "line": "Your Flurry of Blows can knock foes prone, shove them away, or deny their reactions."
+    "line": "Your Flurry of Blows can knock foes off their feet."
    },
    {
     "name": "Way of Shadow",
-    "line": "Spend ki to teleport between shadows and cast darkness or silence."
+    "line": "Step out of one shadow into another up to 60 ft away, for stamina, and strike from where nobody is looking."
    }
   ],
   "Paladin": [

@@ -8,13 +8,14 @@ extends AcceptDialog
 signal resolved(dmg: int, note: String)
 
 var pend: Dictionary = {}     # {enemy, total, ac, dmg, crit}
-var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock"]
+var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock", "deflect"]
 
 
 func _ready() -> void:
 	# PY-12 — dressed like every other dialog. Three of five never were, and
 	# Session Zero was the worst of them: an unstyled grey box over a skinned screen.
 	Ui.dress_dialog(self)
+	get_theme_stylebox("panel").set_content_margin_all(20)
 	title = "Reaction!"
 	ok_button_text = "Take the hit"
 	var box := VBoxContainer.new()
@@ -61,6 +62,13 @@ func _ready() -> void:
 			else:
 				resolve.call(maxi(0, int(pend["dmg"]) - off), "your mockery takes %d off the blow" % off))
 		box.add_child(b4)
+	if reactions.has("deflect"):
+		var b5 := _ico_button("swirl", "Deflect — knock the shot aside: 1d10 + your DEX + your level off the damage")
+		b5.pressed.connect(func():
+			var s := GameState.sheet()
+			var off := randi_range(1, 10) + Rules.ability_mod(int(s["abilities"].get("DEX", 10))) + int(s.get("level", 1))
+			resolve.call(maxi(0, int(pend["dmg"]) - off), "your palm knocks %d off the shot" % off))
+		box.add_child(b5)
 	add_child(box)
 	confirmed.connect(func(): resolve.call(int(pend["dmg"]), ""))
 	# Escape or the X used to void the blow and leave the round waiting for ever.

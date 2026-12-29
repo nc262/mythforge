@@ -241,6 +241,13 @@ Rough: the numbers below have been simulated, not played.
 | Channel Divinity | undead within 30 ft save (WIS) or are frightened of you |
 | Colossus Slayer, Brutal Critical, Savage Attacks, Relentless Endurance, Assassin, Sculpt Spells, Disciple of Life, War Caster, Alert, Feral Instinct | as their names promise, with nothing to press |
 
+| Martial Arts | hands and any weapon that is neither heavy nor shot: DEX if it is better, a d6 at least, d8 from level 5, d10 from 11, d12 from 17. When your action is spent, one more blow with bare hands for your bonus action: just click again. Not in anything heavier than leather, nor with a shield (`martial()`) |
+| Ki | stamina, not a pool of its own. For 2 and your bonus action: Flurry (two blows with the hands instead of one), Patient guard, or Step of the wind (move again, no parting blows). And 10 ft more of walk |
+| Stunning Strike | a way to swing: 2 stamina if it lands, once a turn. CON save or the foe loses its next turn, with advantage against it until then |
+| Open Hand, Shadow | a flurry's blows knock down (STR save); Shadow Step, 3 stamina and your bonus action: 60 ft to ground you can see, and advantage on your next blow |
+| Deflect Missiles | asked for when a shot lands: 1d10 + DEX + level off it |
+| Evasion, Danger Sense, Stillness of Mind | DEX saves for half cost you nothing, or half if you fail; advantage on them; fear is gone at the end of your turn |
+
 - Dice on top of a weapon's are `extras` on the attack (`_add_extras`), so the card's range,
   the roll and a critical all count them. `ways()` lists the swings this hero has right now.
 - A gift of blood is not in `features`: ask `GameState.has_trait`, which looks at both.
@@ -255,6 +262,10 @@ spells cast:
 | Druid | 0% | 24%, Circle of the Moon 91% |
 | Paladin | 97% | 100% |
 | Hunter | 76% | 94% |
+| Monk | 12% | 81% spending nothing, 92% on flurries, 97% on stuns |
+
+The same way of playing (every attack used) gives a fighter 78%, 89% on hard blows. At level
+9 with a friend against a troll and an ogre: monk 97%, fighter 73%. That is the one to watch.
 
 ## Height, flanking, doors and orders
 Rough: simulated and looked at, not played.

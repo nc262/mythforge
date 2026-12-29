@@ -2900,6 +2900,8 @@ func _castable() -> Array[String]:
 		return out
 	var offensive := RegEx.create_from_string("\\d+d\\d+")
 	var soothing := RegEx.create_from_string("(?i)heal|restore|regain|cure|mend")
+	if str(s.get("subclass", "")) == "Way of Shadow" and int(s["stamina"]) >= Rules.STAMINA_COST["Shadow Step"]:
+		out.append("Shadow Step")
 	for sp in s.get("spells", []):
 		var nm := str(sp.get("name", ""))
 		var desc := str(Rules.spell_named(nm).get("desc", ""))
@@ -2929,7 +2931,7 @@ func _combat_spell_row(c: Dictionary) -> String:
 	var dim := Ui.c("ink_dim").to_html(false)
 	var parts: Array = _castable().map(func(nm):
 		var lv := int(Rules.spell_named(nm).get("level", 0))
-		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, 0 if Combat.called(nm) or Combat.rays_left(nm) > 0 else Rules.mana_cost(lv)] if lv > 0 else ""))
+		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, 0 if Combat.called(nm) or Combat.rays_left(nm) > 0 else Rules.mana_cost(lv)] if lv > 0 else ("\u00a0[color=%s]%d[/color]" % [dim, Rules.STAMINA_COST[nm]] if Rules.STAMINA_COST.has(nm) else "")))
 	var bits: Array[String] = []
 	if not parts.is_empty():
 		bits.append("   ".join(parts))
@@ -2944,9 +2946,12 @@ func _combat_spell_row(c: Dictionary) -> String:
 		bits.append("\n[color=%s]Keeping up %s[/color]\n" % [Ui.c("gold").to_html(false), _bb(Combat.holding())])
 	if str(Combat.current(c).get("id", "")) == "pc":
 		bits.append("\n" + _effort_row(s))
-		var verbs: Array = Combat.MANEUVERS.keys().filter(func(k): return k != "sprint").map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
+		var verbs: Array = Combat.MANEUVERS.keys().filter(func(k): return not Rules.STAMINA_COST.has(k)).map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
 		bits.append("\n" + "    ".join(verbs) + "\n")
 		bits.append("[color=%s]%s %d ft left[/color]" % [dim, Ui.ico("boot", 16), int(Combat.move_budget(c).get("left", 0)) * Combat.FEET_PER_CELL])
+		var more := Combat.hands(Combat._budget(c))
+		if more > 0:
+			bits.append("[color=%s]fists\u00a0×%d[/color]" % [dim, more])
 	return "    ".join(bits)
 
 
@@ -2958,9 +2963,11 @@ func _pool_bar(word: String, have: int, top: int, ink: String) -> String:
 ## Your stamina and everything it buys, with prices. What you cannot afford is dim.
 func _effort_row(s: Dictionary) -> String:
 	var dim := Ui.c("ink_dim").to_html(false)
+	var used: bool = bool(Combat._budget(Combat.data()).get("bonusUsed", false))
 	var buys: Array = Combat.ways().map(func(w): return ["way:" + w, Combat.WAYS[w], w])
 	var uses: Array[String] = []
-	buys.append(["man:sprint", Combat.MANEUVERS["sprint"][0], "sprint"])
+	for k in ["sprint"] + (Combat.KI if Combat.martial() and GameState.has_trait("Ki (") else []):
+		buys.append(["man:" + k, Combat.MANEUVERS[k][0], k])
 	var seen := {}
 	for f in s.get("features", []):
 		var key := GameState.feature_action_key(str(f))
@@ -2977,7 +2984,7 @@ func _effort_row(s: Dictionary) -> String:
 		var price := Combat.way_price(b[2])
 		var cost := int(price["n"])
 		var nm := str(b[1]).replace(" ", "\u00a0")
-		if int(price["have"]) < cost:
+		if int(price["have"]) < cost or (used and (str(b[2]) in ["shove"] + Combat.KI or GameState.feature_turn(str(b[2])) == "bonus action")):
 			return "[color=%s]%s\u00a0%d[/color]" % [dim, nm, cost]
 		if Combat.way() == str(b[2]):
 			nm = "[color=%s]▸\u00a0%s[/color]" % [Ui.c("gold").to_html(false), nm]

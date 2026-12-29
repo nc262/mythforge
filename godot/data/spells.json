@@ -328,6 +328,18 @@
    "desc": "A bonus action and you are 30 feet away in silver mist. The great escape, bottled."
   },
   {
+   "slug": "shadow-step",
+   "name": "Shadow Step",
+   "does": "step",
+   "shape": "spot",
+   "range": 60,
+   "bonus": true,
+   "level": 0,
+   "school": "Ki",
+   "classes": [],
+   "desc": "Out of one shadow and into another, up to 60 feet away. Your next blow comes from where nobody is looking."
+  },
+  {
    "slug": "hold-person",
    "name": "Hold Person",
    "does": "paralyzed",
