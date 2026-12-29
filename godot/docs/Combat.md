@@ -229,7 +229,7 @@ Rough: the numbers below have been simulated, not played.
 
 | | What it does in a fight |
 |---|---|
-| Sneak Attack | its dice once a round, with a light or ranged weapon, if you have advantage or a friend stands beside the target; never at disadvantage |
+| Sneak Attack | its dice once a round, with a light or ranged weapon, if you have advantage, a friend stands beside the target, or nobody on your side is left standing; never at disadvantage |
 | Rage | foes' blows do half (the Bear totem: everything does), you cannot be knocked down, and it ends with the fight |
 | Reckless | a way to swing, free: advantage on your melee blows this turn, and on every blow at you until your next |
 | Smite | a way to swing: +2d8, 3d8 on undead and fiends, for a first level spell's mana, paid only if it lands |
@@ -429,6 +429,24 @@ Measured with `Combat.plan` playing the friends: of 400 left alone 36% died. In 
 party should win (92-98% won) somebody died in 0-8% of them; against two ogres and a
 bandit at level 5 (40% won) in 53%. The guards are set so a fighter wins 83-100% of
 those fights on full health and 55-91% on half; a lone level 1 rogue on half wins 32%.
+
+## Alone
+Foes have 55, 75, 95 and 115% of their written health at levels 1 to 4, 180% at 5 (when
+fighters get a second attack) and 20% more each level (`_foe_pace`); XP makes up for the
+softer start. No blow takes the hero from full health to the ground: it leaves 1 HP.
+
+Won, alone against two bandits at arm's length, 200 simulated fights each (* = not run):
+
+| Level | 1 | 2 | 3 | 4 | 5 | 8 |
+|---|---|---|---|---|---|---|
+| Fighter, before | 54% | 58% | 45% | 56% | 94% | 99% |
+| Fighter | 57% | 66% | 74% | 80% | 94% | * |
+| Rogue, before | 14% | * | 7% | * | 12% | * |
+| Rogue | 62% | * | 71% | 76% | 82% | 94% |
+
+The fighter and the later rogue use hard blows; the earlier rogue did not, and with them
+it won 44% at level 3 and 26% at 5. An ogre alone: a fighter wins 51-58% at levels 2 to 4
+(27-38% before). Wizards and clerics are still weak alone: BT-21.
 
 `combat` and `bmap` kinds persist mid-round. A save from the old 16×10 field is
 laid again at the new size when it opens.

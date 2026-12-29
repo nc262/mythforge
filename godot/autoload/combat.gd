@@ -47,11 +47,16 @@ func difficulty() -> float:
 	return clampf(float(GameState.rule("difficulty", 1.0)), 0.5, 2.0)
 
 
-## Foes keep pace with the hero, +20% health a level, and the first two levels are a
-## start: at full health one bandit beat a new fighter in 38 fights of 100, now in 15.
+## Foes keep pace with the hero, +20% health a level, and the first four levels are a
+## climb: a hero hits no harder until the fifth, so foes who were already at full health
+## made level 3 the worst of all (BT-19: two bandits, 54% 58% 45% 56%, then 94%).
 func _foe_pace() -> float:
 	var lv := int(GameState.sheet().get("level", 1))
-	return {1: 0.55, 2: 0.9}.get(lv, 1.0 + 0.2 * (lv - 1))
+	return {1: 0.55, 2: 0.75, 3: 0.95, 4: 1.15}.get(lv, _full_pace())
+
+
+func _full_pace() -> float:
+	return 1.0 + 0.2 * (int(GameState.sheet().get("level", 1)) - 1)
 
 
 func enemy_hp_guess(nm: String) -> int:
@@ -1649,8 +1654,15 @@ func _to_mist(down: bool) -> String:
 func _hurt_pc(dmg: int) -> Dictionary:
 	var held := GameState.soaking()
 	var beast := GameState.in_form()
-	var up: bool = not GameState.sheet().get("featUses", {}).has("Relentless")
+	var was := GameState.sheet()
+	var up: bool = not was.get("featUses", {}).has("Relentless")
+	var fresh: bool = int(was["hp"]) == int(was["hpMax"]) and int(was["hp"]) > 1
 	var s := GameState.apply_hp(-dmg)
+	# BT-19: a new hero has 12 HP and a bandit's critical hit does 18. Nobody goes from
+	# unhurt to dying before they have had a turn to do something about it.
+	var spared: bool = fresh and int(s["hp"]) <= 0
+	if spared:
+		s = GameState.apply_hp(1)
 	var after := {"hp": int(s["hp"]), "hpMax": int(s["hpMax"]), "lost": ""}
 	held -= GameState.soaking()
 	dmg -= held
@@ -1658,6 +1670,8 @@ func _hurt_pc(dmg: int) -> Dictionary:
 		after["lost"] = "\n*%d of it never reaches you%s.*" % [held, ", and the beast falls away" if beast and not GameState.in_form() else ""]
 	if up and s.get("featUses", {}).has("Relentless"):
 		after["lost"] += "\n*You should have fallen. You do not.*"
+	if spared:
+		after["lost"] += "\n*It would have felled you, but you were fresh: you are still up, just.*"
 	var c := data()
 	combatant("pc")["hp"] = after["hp"]
 	save(c)
@@ -2010,8 +2024,9 @@ func _middle(at: Array) -> Vector2:
 
 
 ## What the hero's training adds to this blow at this target. Sneak Attack wants a light
-## or ranged weapon, and either advantage or a friend beside the target; it and Colossus
-## Slayer come once a round.
+## or ranged weapon, and either advantage, a friend beside the target, or no friend left
+## standing (BT-19: a rogue alone never had it, and won less from level 5 than at 4). It
+## and Colossus Slayer come once a round.
 func _add_extras(f: Dictionary, tgt: Dictionary, at: Array, helped: bool, hindered: bool) -> void:
 	var a: Dictionary = f["atk"]
 	var used: Dictionary = _budget(data()).get("once", {})
@@ -2022,11 +2037,11 @@ func _add_extras(f: Dictionary, tgt: Dictionary, at: Array, helped: bool, hinder
 		if str(t).begins_with("Sneak Attack "):
 			dice = maxi(dice, int(str(t).trim_prefix("Sneak Attack ").get_slice("d", 0)))
 	if dice > 0 and not used.has("Sneak Attack") and not hindered and not GameState.in_form() and (props["ranged"] or props["finesse"]):
-		if helped or data()["combatants"].any(func(m): return m.get("side") == "ally" and m["id"] != "pc" and int(m.get("hp", 0)) > 0 \
-				and not _incapable(m) and gap(cells_of(str(m["id"])), at) <= 1):
+		var pals: Array = data()["combatants"].filter(func(m): return m.get("side") == "ally" and m["id"] != "pc" and int(m.get("hp", 0)) > 0 and not _incapable(m))
+		if helped or pals.is_empty() or pals.any(func(m): return gap(cells_of(str(m["id"])), at) <= 1):
 			a["extras"].append({"n": dice, "sides": 6, "why": "Sneak Attack", "once": true})
 		else:
-			f["notes"].append(["No sneak attack: you need advantage, or a friend beside it", "ink_soft"])
+			f["notes"].append(["No sneak attack: you need advantage, a friend beside it, or to be on your own", "ink_soft"])
 	if str(s.get("subclass", "")) == "Hunter" and not used.has("Colossus Slayer") and int(tgt["hp"]) < int(tgt["hpMax"]):
 		a["extras"].append({"n": 1, "sides": 8, "why": "Colossus Slayer", "once": true})
 	for e in a["extras"]:
@@ -4213,7 +4228,7 @@ func finish(tended := false) -> Dictionary:
 	var slain: Array = c.get("combatants", []).filter(func(m): return m.get("side") == "enemy" and int(m.get("hp", 1)) <= 0)
 	var xp := 0
 	for m in slain:
-		xp += maxi(25, roundi(int(m.get("hpMax", 10)) * 2 / minf(1.0, _foe_pace())))      # an easier start teaches as much
+		xp += maxi(25, roundi(int(m.get("hpMax", 10)) * 2 * _full_pace() / _foe_pace()))      # an easier start teaches as much
 	# Companion wounds carry between fights (synced back to the sheet).
 	var s := GameState.sheet()
 	s["conditions"] = s.get("conditions", []).filter(func(cd): return not _cond_name(cd).begins_with("raging"))

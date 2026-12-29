@@ -3805,7 +3805,7 @@ func _waking_features() -> void:
 	GameState.state["sheet"]["level"] = 6
 	assert(Combat.available_reactions(15, 12).has("mist"))
 	for dmg in [10, 999]:
-		GameState.state["sheet"].merge({"hp": 200, "conditions": []}, true)
+		GameState.state["sheet"].merge({"hp": 199, "conditions": []}, true)
 		Combat.combatant("pc")["conditions"] = []
 		pos = Combat.positions()
 		pos["pc"] = [4, 5]
@@ -4322,12 +4322,32 @@ func _class_features() -> void:
 		Combat.combatant("pc").merge({"hp": 40, "hpMax": 40}, true)
 	var why := func(f: Dictionary) -> Array: return f["atk"]["extras"].map(func(e): return e["why"])
 
-	# Sneak Attack: the biggest one you have, with a friend beside it or advantage, a light
-	# weapon, once a round, and the dice keep the card's word.
+	# BT-19: no single blow takes the unhurt from full health to the ground, and the next
+	# one does. Foes never grow tougher faster than they did the level before by much: a
+	# hero hits no harder from 1 to 4, and 3 used to be the worst level of all.
+	be.call("Fighter", "", [], {"race": "Human"})
+	stage.call({"Goblin": [5, 5]})
+	assert(int(Combat._hurt_pc(99)["hp"]) == 1 and int(Combat._hurt_pc(99)["hp"]) == 0, "felled in one blow, or never")
+	var last := 0.0
+	for lv in range(1, 12):
+		be.call("Fighter", "", [], {"level": lv})
+		var pace := Combat._foe_pace()
+		assert(pace > last and (lv >= 5 or lv == 1 or pace - last < 0.21), "level %d: foes jump from %.2f to %.2f" % [lv, last, pace])
+		last = pace
+
+	# Sneak Attack: the biggest one you have, with a friend beside it, nobody left on your
+	# side or advantage, a light weapon, once a round, and the dice keep the card's word.
+	var pal := func(at: Array):
+		var cc := Combat.data()
+		cc["combatants"].append({"id": "cmp0", "name": "Pal", "hp": 9, "hpMax": 9, "ac": 12, "init": 1, "side": "ally", "conditions": []})
+		Combat.save(cc)
+		Combat.save_positions(Combat.positions().merged({"cmp0": at}))
 	be.call("Rogue", "", ["Sneak Attack 1d6 (…)", "Sneak Attack 3d6"])
 	stage.call({"Goblin": [5, 5]}, "Shortsword")
+	assert(why.call(Combat.forecast("pc", "Goblin")) == ["Sneak Attack"], "a rogue on their own has no sneak attack")
+	pal.call([1, 5])
 	var alone := Combat.forecast("pc", "Goblin")
-	assert(why.call(alone).is_empty(), "a sneak attack on a foe looking right at you")
+	assert(why.call(alone).is_empty(), "a sneak attack with your friend across the room")
 	Combat._lay_on("Goblin", {"name": "prone"})
 	var f := Combat.forecast("pc", "Goblin")
 	assert(why.call(f) == ["Sneak Attack"] and int(f["hi"]) == int(alone["hi"]) + 18 and int(f["lo"]) == int(alone["lo"]) + 3, "sneak attack adds 3d6: %s to %s" % [alone["hi"], f["hi"]])
@@ -4337,10 +4357,7 @@ func _class_features() -> void:
 	Combat._use_extras(f["atk"])
 	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "two sneak attacks in a round")
 	stage.call({"Goblin": [5, 5]}, "Shortsword")
-	var c := Combat.data()
-	c["combatants"].append({"id": "cmp0", "name": "Pal", "hp": 9, "hpMax": 9, "ac": 12, "init": 1, "side": "ally", "conditions": []})
-	Combat.save(c)
-	Combat.save_positions(Combat.positions().merged({"cmp0": [6, 5]}))
+	pal.call([6, 5])
 	assert(why.call(Combat.forecast("pc", "Goblin")) == ["Sneak Attack"], "a friend beside it is not enough")
 	Combat._lay_on("pc", {"name": "prone"})
 	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "a sneak attack at disadvantage")
@@ -4697,7 +4714,8 @@ func _running_away() -> void:
 	assert(w.has("out") and Combat.cell_of("Goblin") == p["path"][-2] and not Combat.won(), "it stands at the rim: %s" % [w])
 	Combat.depart("Goblin")
 	assert(Combat.won() and Combat.hostiles("pc").is_empty() and not Combat.ensure_positions().has("Goblin"), "gone, and off the board")
-	assert(Combat.finish()["xp"] == roundi(400 / minf(1.0, Combat._foe_pace())), "driving it off teaches as much as killing it")
+	var worth := roundi(400 * Combat._full_pace() / Combat._foe_pace())      # before it levels you up
+	assert(Combat.finish()["xp"] == worth, "driving it off teaches as much as killing it")
 	# Boxed in, it has nothing to lose.
 	_stage([4, 5], {"Goblin": [6, 5]})
 	var c := Combat.data()
