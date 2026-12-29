@@ -293,6 +293,28 @@ func _dig(a: Vector2i, b: Vector2i, open: String, wide: int) -> void:
 			p.y += signi(d.y)
 
 
+## Two or three gaps in the rim, three squares wide, each dug through to the open
+## ground: a place you cannot leave is a trap, for you and for whoever runs from you.
+func _ways_out(on: String) -> void:
+	var first := rng.randi() % 4
+	for turn in [0, 2, 1].slice(0, 2 + rng.randi() % 2):
+		var d: Vector2i = SIDES[(first + turn) % 4]
+		var along := Vector2i(absi(d.y), absi(d.x))
+		var p := Vector2i(rng.randi_range(w / 5, w * 4 / 5 - 3), rng.randi_range(h / 5, h * 4 / 5 - 3)) * along \
+			+ Vector2i(w - 1 if d.x > 0 else 0, h - 1 if d.y > 0 else 0)
+		var near := Vector2i(-1, -1)
+		for q in cells:
+			if _open(q) and (near.x < 0 or (q - p).length_squared() < (near - p).length_squared()):
+				near = q
+		_dig(p.clamp(Vector2i.ONE, Vector2i(w - 4, h - 4)), near, on, 3)
+		for n in 3:
+			for deep in 3:
+				var q := p + along * n - d * deep
+				if not _open(q):
+					cells[q] = on
+				keep[q] = true
+
+
 ## Patches of another ground, never on anything but `on`.
 func _patches(role: String, n: int, spread: int, on: String) -> void:
 	for i in n:
@@ -324,6 +346,7 @@ func _cave() -> void:
 	for i in range(1, mids.size()):
 		_dig(mids[i - 1], mids[i], on, 2)
 	_join("outcrop", on, 2)
+	_ways_out(on)
 	_patches("shallows", 2, 40, on)
 	_patches("scree", 4, 12, on)
 	_scatter("rubble", 16, _all(), on)
@@ -336,6 +359,7 @@ func _wood() -> void:
 	var open := str(g["open"])
 	_grow("thicket", open, 0.40)
 	_join("thicket", open, 3)
+	_ways_out(open)
 	_patches(str(g["rough"]), 9, 12, open)
 	_scatter("boulder", 13, _all(), open)
 	_scatter("thicket", 18, _all(), open)
@@ -348,6 +372,7 @@ func _ridge() -> void:
 	var open := str(g["open"])
 	_grow("outcrop", open, 0.39)
 	_join("outcrop", open, 3)
+	_ways_out(open)
 	# Ledges follow the shape of the land: a lip wherever the height steps.
 	var lie := FastNoiseLite.new()
 	lie.seed = rng.randi()
@@ -437,6 +462,7 @@ func _dungeon() -> void:
 	for i in 2:
 		_corridor(mids[rng.randi() % mids.size()], mids[rng.randi() % mids.size()], floor_role)
 	_join("solid", floor_role, 2)
+	_ways_out(floor_role)
 	_scatter("rubble", 14, _all(), floor_role)
 
 

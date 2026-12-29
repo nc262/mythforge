@@ -140,15 +140,15 @@ A fighter, 80 to 174 simulated fights a row, an hour's rest before each. Share w
 |---|---|---|---|
 | Level 2 alone, orc and bandit | 36% | 46% | 43% |
 | Level 5 alone, ogre and bandit | 43% | 48% | 49% |
-| Level 5 and a friend, 2 ogres and a bandit | 88% | 95% | 91% |
-| Level 9 and a friend, troll and 2 ogres | 69% | 69% | 78% |
+| Level 5 and a friend, ogre and bandit | 88% | 95% | 91% |
+| Level 9 and a friend, troll and ogre | 69% | 69% | 78% |
 
 A surge gives a whole action, and casting, Dash or Lay on Hands uses one of the two. Until
 BT-6 it gave nothing when it was the first thing done in a round.
 
 A shove cost an attack at first, and no way of using it came near a hard blow (level 5
 alone, ogre and bandit: 7% and 40% against 46%). For a bonus action it is level with one:
-48% there, and 93% against 95% with a friend against 2 ogres and a bandit, no ledges
+48% there, and 93% against 95% with a friend against the same two, no ledges
 counted. Which side of a ledge is the low one is not known yet, so either way is a fall.
 
 ## Class features
@@ -172,7 +172,8 @@ Rough: the numbers below have been simulated, not played.
   the roll and a critical all count them. `ways()` lists the swings this hero has right now.
 - A gift of blood is not in `features`: ask `GameState.has_trait`, which looks at both.
 
-Alone at level 5 against 2 ogres and a bandit, 30 to 137 simulated fights a row, no spells cast:
+At level 5 with a friend against an ogre and a bandit, 30 to 137 simulated fights a row, no
+spells cast:
 
 | | Without its features | With them |
 |---|---|---|
@@ -181,6 +182,39 @@ Alone at level 5 against 2 ogres and a bandit, 30 to 137 simulated fights a row,
 | Druid | 0% | 24%, Circle of the Moon 91% |
 | Paladin | 97% | 100% |
 | Hunter | 76% | 94% |
+
+## Getting out of it
+Rough: simulated, not played.
+
+- **Every field has a way out.** `field_layout._ways_out` cuts two or three gaps three
+  squares wide in the rim of a cave, dungeon, wood or ridge; streets, shores and the yard
+  round a building are open anyway. `self_check` finds one from every seat of 84 fields,
+  12 squares off as a rule.
+- **A foe's nerve** (`lose_heart`, as its turn begins): a WIS save when it is down to a
+  quarter of its health, and one when half its side is gone. DC 10; 15 for a coward, who
+  asks at the first friend to fall; at advantage while you are nearly down yourself.
+  `nerve` in the bestiary is "none" or "low", and an invented foe's is read off its words.
+  Undead, machines, orcs and fanatics never run.
+- **Routed**, it runs twice its walk a turn for the nearest rim that is not past you,
+  strikes nobody, and gives you a free blow as it goes. With no way out it turns and fights.
+  Gone, it is worth the same XP as dead. When only runners are left you can let them go.
+- **You** run by the link in the panel, as far as your legs go each turn, and are out with a
+  step to spare at the rim. Sprint and Dash help; whoever you turn your back on strikes. You
+  keep the XP for whoever is already beaten. It replaced "End combat", which was free.
+- The narrator's `[[combat-end]]` is ignored while it is only telling a round and a foe is
+  still fighting: hearing that one goblin ran, it could send them all home. It still works
+  when you talk your way out.
+
+A fighter, 69 to 139 simulated fights a row:
+
+| | Nobody runs | Foes can break |
+|---|---|---|
+| Level 2 alone, 3 goblins | 86% won, 4.9 rounds | 96%, 3.0 rounds |
+| Level 3 alone, 2 bandits | 63%, 6.5 rounds | 83%, 4.6 rounds |
+| Level 5 and a friend, 2 ogres and a bandit | 21%, 7.9 rounds | 33%, 7.9 rounds |
+
+Running from a hopeless fight alone (3 orcs, 3 wolves, or 2 ogres and a bandit): at once,
+216 of 246 got away; at 70% health 64 of 90; at 40% 88 of 249.
 
 ## Cantrips and whole fights
 A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.
@@ -220,7 +254,8 @@ Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
 laid again at the new size when it opens.
 
 ## Checks
-`self_check` → `_battle_rules` (each rule, and 84 seated fields), `_area_spells`
-and `_class_features`.
-`ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first).
+`self_check` → `_battle_rules` (each rule, and 84 seated fields), `_area_spells`,
+`_class_features` and `_running_away`.
+`ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first) and
+`_run_for_it`.
 Neither says how it looks or whether it is fun.

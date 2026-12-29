@@ -916,6 +916,7 @@ func _send(raw: String) -> void:
 	_set_check({})
 	_say_me(_bb(msg))
 	_last_player_msg = msg
+	_told_round = false
 	_lang_retry = 0  # fresh turn: the language guard's one retry is available again
 	if not GameState.is_dm():
 		_stream(msg)  # companions get your words, not a rules envelope
@@ -1352,7 +1353,10 @@ func _apply_world_tags(tags: Array) -> void:
 			"combat-start":
 				_start_combat(str(a.get("foes", a.get("foe", "Enemy"))))
 			"combat-end":
-				_end_combat()
+				# Yours to talk your way to. Told what the dice did, the narrator may not
+				# send home a foe that is still fighting because another one ran.
+				if not _told_round or Combat.all_routed():
+					_end_combat()
 			"scene":
 				var place := str(a.get("place", "")).strip_edges()
 				if place != "":
@@ -2013,6 +2017,13 @@ func _on_combat_action(meta) -> void:
 	var m := str(meta)
 	if m == "cend":
 		_round_gm = []
+		if Combat.all_routed():
+			for foe in Combat.hostiles("pc"):
+				Combat.depart(str(foe["id"]))
+			_end_combat()
+			_last_player_msg = "I let them run."
+			_stream(Composer.envelope("[The last of them are running and I let them go. They are alive, and beaten. Narrate the aftermath briefly.%s]" % GameState.here_pin()))
+			return
 		_end_combat()
 		_last_player_msg = "The fight ends."
 		_stream(Composer.envelope("[I end the fight here. Narrate the aftermath of the battle briefly.%s]" % GameState.here_pin()))
@@ -2022,7 +2033,9 @@ func _on_combat_action(meta) -> void:
 		return
 	if not _my_turn():
 		return
-	if m.begins_with("spl:"):
+	if m == "flee":
+		await _flee()
+	elif m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
 	elif m == "pow":
 		_stronger()
@@ -2095,7 +2108,36 @@ func _walk_pc(path: Array) -> bool:
 			_render_combat()
 			return false
 	_sweeping = false
-	return Combat.move_pc(path.back())
+	return path.back() == Combat.OFF or Combat.move_pc(path.back())
+
+
+## Run for the way out, as far as your legs carry you this turn; from the rim, with a
+## step to spare, you are gone. Whoever you turn your back on strikes as for any walk.
+func _flee() -> void:
+	var way := Combat.way_out("pc")
+	if way.is_empty():
+		_say_system("There is no way out: they are standing in it, or you dare not go near.")
+		return
+	var run := Combat.leg(way, int(Combat.move_budget(Combat.data())["left"]))
+	if run["path"].size() < 2 and not bool(run["out"]):
+		_say_system("You have no more steps in you this turn. End it, and keep running.")
+		return
+	_arm("")
+	if run["path"].size() > 1 and not await _walk_pc(run["path"]):
+		return
+	if not bool(run["out"]):
+		_say_system("You run for it: %d ft to go." % ((int(way["costs"].back()) - int(way["costs"][run["path"].size() - 1]) + 1) * Combat.FEET_PER_CELL), "boot")
+		_render_combat()
+		return
+	if not await _walk_pc([run["path"].back(), Combat.OFF]):
+		return
+	var behind := ", ".join(Combat.hostiles("pc").map(func(m): return str(m["name"])))
+	var before := "" if _round_gm.is_empty() else "\n".join(_round_gm).replace("*", "") + "\n"
+	_round_gm = []
+	_say_system("You get away. The fight is behind you, and so are they: %s." % behind, "boot")
+	_end_combat()
+	_last_player_msg = "I run, and get away."
+	_stream(Composer.envelope("%s[I broke off the fight and got clear, with whoever was fighting beside me. Not beaten, and still out there: %s. Narrate the escape briefly.%s]" % [before, behind, GameState.here_pin()]))
 
 
 ## A foe's blow, start to finish: your reaction if you have one, the result on the
@@ -2171,6 +2213,10 @@ func _npc_acts(cur: Dictionary) -> bool:
 	if Combat._incapable(cur):
 		_say_system("%s is %s and cannot act." % [Combat._named(cur), Combat.shown(cur)])
 		return false
+	var broke := Combat.lose_heart(id)
+	if broke != "":
+		_say_me(_md(broke))
+		_round_gm.append(broke)
 	var plan: Dictionary = Combat.plan(id)
 	var w: Dictionary = Combat.walk(id, plan["path"])
 	for line in w["lines"]:
@@ -2185,6 +2231,21 @@ func _npc_acts(cur: Dictionary) -> bool:
 		return false
 	if int(w["moved"]) > 0:
 		await _beat()
+	if w.has("out"):
+		var gone := "%s gets away." % Combat._named(cur)
+		Combat.depart(id)
+		_say_system(gone, "boot")
+		_round_gm.append(gone)
+		_render_combat()
+		if not Combat.won():
+			return false
+		var told := Composer.fight_text()
+		var notes := "\n".join(_round_gm)
+		_round_gm = []
+		_end_combat()
+		_last_player_msg = notes
+		_stream(Composer.fight_turn(notes + "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]", told))
+		return true
 	if plan.has("wake"):
 		var line := Combat.rouse(id, str(plan["wake"]))
 		_say_me(_md(line))
@@ -2194,7 +2255,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 	var target := str(plan["target"])
 	if target == "":
 		if int(w["moved"]) > 0:
-			_say_system("%s %s." % [Combat._named(cur), "backs away, afraid" if plan.has("flees") else "closes in"])
+			_say_system("%s %s." % [Combat._named(cur), ("runs for the way out" if Combat.has_cond(id, "routed") else "backs away, afraid") if plan.has("flees") else "closes in"])
 		return false
 	if target == "pc":
 		if await _take_blow(Combat.enemy_turn(cur)):
@@ -2214,12 +2275,16 @@ func _npc_acts(cur: Dictionary) -> bool:
 	return false
 
 
+var _told_round := false      # the narrator is telling what the dice did, not answering you
+
+
 func _flush_round_gm() -> void:
 	if _round_gm.is_empty():
 		return
 	var notes := "\n".join(_round_gm)
 	_round_gm = []
 	_last_player_msg = notes
+	_told_round = true
 	_stream(Composer.fight_turn(notes))
 
 
@@ -2412,6 +2477,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 		if flourish != "":
 			_say_me(Ui.ico("sword", 16) + " " + _bb(flourish))
 		_last_player_msg = mech_msg
+		_told_round = true
 		var before := "" if _round_gm.is_empty() else "\n".join(_round_gm) + "\n"
 		_round_gm = []
 		var frame := before + "%s\n[%s%s]" % [mech_msg,
@@ -2481,13 +2547,15 @@ func _render_combat() -> void:
 	var danger := Ui.c("danger").to_html(false)
 	var cur: Dictionary = Combat.current(c)
 	var lines: Array[String] = []
-	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    [url=cend]End combat[/url]" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
-		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn"])
 	var mine: bool = str(cur.get("id", "")) == "pc"
+	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    %s" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
+		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)])
 	var srow := _combat_spell_row(c)   # above the roster: seven fighters push it off the panel
 	if srow != "":
 		lines.append(srow + "\n")
 	for m in Combat.order(c):
+		if m.has("gone"):
+			continue
 		var here := "▶ " if str(m.get("id")) == str(cur.get("id")) else "   "
 		var state: String = Combat.shown(m) if int(m.get("hp", 0)) > 0 else ""
 		var hp := int(m.get("hp", 0))
@@ -2507,6 +2575,21 @@ func _render_combat() -> void:
 	_render_init_rail(c, cur)
 
 
+## How you can leave from here: let the last of them run, or run yourself. A field
+## with no way out at all is one an old save brought with it.
+func _leaving(c: Dictionary, mine: bool) -> String:
+	_battle_grid.way_out = []
+	if Combat.all_routed():
+		return "[url=cend]Let them go[/url]"
+	if not mine:
+		return ""
+	var way := Combat.way_out("pc")
+	if way.is_empty():
+		return "[url=cend]End combat[/url]" if Combat.way_out("pc", true).is_empty() else "[color=%s]No way out[/color]" % Ui.c("ink_dim").to_html(false)
+	_battle_grid.way_out = way["path"].back()
+	return "[url=flee]%s[/url]" % ("Get out ›" if bool(Combat.leg(way, int(Combat.move_budget(c)["left"]))["out"]) else "Run for it [color=%s]%d ft[/color]" % [Ui.c("ink_dim").to_html(false), (int(way["costs"].back()) + 1) * Combat.FEET_PER_CELL])
+
+
 ## The initiative rail: everyone in the fight as a face, in turn order —
 ## ally gold, enemy danger, the current actor swollen with a halo and pulsed.
 ## Reconciled in place: the chips are BUILT once per roster change and then
@@ -2515,7 +2598,7 @@ func _render_combat() -> void:
 func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 	_init_rail.visible = true
 	var cur_id := str(cur.get("id", ""))
-	var order := Combat.order(c)
+	var order := Combat.order(c).filter(func(m): return not m.has("gone"))
 	var ids: Array = order.map(func(m): return str(m.get("id", "")))
 	if ids != _rail_ids:
 		for ch in _init_rail.get_children():

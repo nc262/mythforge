@@ -811,6 +811,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_stamina()
 	_brought_low()
 	_class_features()
+	_running_away()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -3777,6 +3778,65 @@ func _class_features() -> void:
 	GameState.state["sheet"] = was
 
 
+## A fight can end with feet as well as steel: theirs when their nerve goes, yours by
+## the edge of the field.
+func _running_away() -> void:
+	var was := GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"features": [], "conditions": [], "race": "Human", "feats": []}, true)
+	var nerve := func(nm: String) -> String: return str(Combat.traits_of(nm)["nerve"])
+	assert(nerve.call("Goblin") == "low" and nerve.call("Skeleton") == "none" and nerve.call("Hobgoblin") == "some" and nerve.call("Combat Drone") == "none", "the bestiary's nerve: %s" % [["Goblin", "Skeleton", "Hobgoblin", "Combat Drone"].map(nerve)])
+	assert(nerve.call("Clockwork Sentry") == "none" and nerve.call("Cowardly Poacher") == "low" and nerve.call("Border Rider") == "some", "...and an invented foe's, by its words: %s" % [["Clockwork Sentry", "Cowardly Poacher", "Border Rider"].map(nerve)])
+	# Asked once for each reason, never while it is whole and in company.
+	var ran := {"Goblin": 0, "Hobgoblin": 0, "Zombie": 0}
+	for nm in ran:
+		for i in 60:
+			_stage([4, 5], {nm: [8, 5], "Bandit": [9, 2]})
+			assert(Combat.lose_heart(nm) == "", "%s ran from nothing" % nm)
+			Combat._hurt("Bandit", 999)
+			var said := Combat.lose_heart(nm)
+			assert((said != "") == Combat.has_cond(nm, "routed") and Combat.lose_heart(nm) == "", "asked twice for one reason")
+			ran[nm] += int(said != "")
+	assert(ran["Zombie"] == 0 and ran["Goblin"] > ran["Hobgoblin"] and ran["Hobgoblin"] > 4 and ran["Goblin"] < 60, "who ran, of 60: %s" % [ran])
+	_stage([4, 5], {"Goblin": [8, 5]})
+	Combat._hurt("Goblin", 140)
+	assert(Combat.lose_heart("Goblin") == "" and Combat.combatant("Goblin")["asked"].is_empty(), "it is still well enough")
+	Combat._hurt("Goblin", 20)
+	Combat.lose_heart("Goblin")
+	assert(Combat.combatant("Goblin")["asked"] == ["hurt"], "badly hurt is a reason")
+	# It runs without a blow, for the nearest rim that is not past you, twice its walk a turn.
+	_stage([4, 5], {"Goblin": [5, 5]})
+	Combat._lay_on("Goblin", {"name": "routed"})
+	assert(Combat.all_routed() and Combat.shown(Combat.combatant("Goblin")) == "fleeing", "routed")
+	var p := Combat.plan("Goblin")
+	assert(p.has("flees") and str(p["target"]) == "" and p["path"].back() == Combat.OFF and int(p["path"][-2][0]) >= 5, "its way out: %s" % [p])
+	assert(Combat.provokers("Goblin", p["path"]) == ["pc"], "it turns its back on you for nothing")
+	Combat.spend_reaction("pc")
+	var w := Combat.walk("Goblin", p["path"])
+	assert(w.has("out") and Combat.cell_of("Goblin") == p["path"][-2] and not Combat.won(), "it stands at the rim: %s" % [w])
+	Combat.depart("Goblin")
+	assert(Combat.won() and Combat.hostiles("pc").is_empty() and not Combat.ensure_positions().has("Goblin"), "gone, and off the board")
+	assert(Combat.finish()["xp"] == 400, "driving it off teaches as much as killing it")
+	# Boxed in, it has nothing to lose.
+	_stage([4, 5], {"Goblin": [6, 5]})
+	var c := Combat.data()
+	for x in range(3, 9):
+		for y in range(3, 8):
+			if x in [3, 8] or y in [3, 7]:
+				c["cells"]["%d,%d" % [x, y]] = "outcrop"
+	Combat.save(c)
+	Combat._lay_on("Goblin", {"name": "routed"})
+	assert(Combat.way_out("Goblin").is_empty() and str(Combat.plan("Goblin")["target"]) == "pc", "cornered, it fights")
+	assert(Combat.way_out("pc", true).is_empty(), "...and so are you")
+	# Your own way: as far as your legs go, and out only with a step to spare.
+	_stage([8, 5], {"Orc": [9, 5]})
+	var way := Combat.way_out("pc")
+	var cost := int(way["costs"].back())
+	assert(cost > 0 and not bool(Combat.leg(way, cost)["out"]) and bool(Combat.leg(way, cost + 1)["out"]) and Combat.leg(way, cost - 1)["path"].size() == way["path"].size() - 1, "a leg of %s" % [way])
+	assert(Combat.provokers("pc", [Combat.cell_of("pc"), Combat.OFF]) == ["Orc"], "stepping off beside a foe is free")
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
+	GameState.state["sheet"] = was
+
+
 ## Mending, blessing, stepping away, and spells that take hold.
 func _aid_and_control() -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
@@ -4004,6 +4064,9 @@ func _battle_rules() -> void:
 	var slowest := 0
 	var slow_who := ""
 	var stuck := 0
+	var cornered := 0
+	var runs: Array = []
+	var way_ms := 0
 	var sizes := {}
 	for stencil in Combat.STENCILS:
 		for sd in 12:
@@ -4037,11 +4100,22 @@ func _battle_rules() -> void:
 				if Time.get_ticks_msec() - t0 > slowest:
 					slowest = Time.get_ticks_msec() - t0
 					slow_who = "%s, %s" % [id, at]
+				cornered += int(id != "Hydra" and Combat.way_out(id, true).is_empty())
+			# Nobody is laid a trap: there is a way off every field, and not only a mousehole.
+			var t1 := Time.get_ticks_msec()
+			var off := Combat.way_out("pc", true)
+			way_ms = maxi(way_ms, Time.get_ticks_msec() - t1)
+			assert(not off.is_empty(), "%s: no way out" % at)
+			runs.append(int(off["costs"].back()))
 			# No square you could stand on is walled off from the rest.
 			var walk: Dictionary = Combat._walk_from(Combat.cell_of("pc"), 9999, 1)["cost"]
 			for x in Combat.field_size().x:
 				for y in Combat.field_size().y:
 					assert(Combat._impassable([x, y]) or walk.has(Vector2i(x, y)), "%s: nobody can get to %d,%d" % [at, x, y])
+	assert(cornered <= 3, "%d foes of 252 have nowhere to run" % cornered)
+	runs.sort()
+	assert(runs[0] >= 1 and runs[42] >= 6, "you start on the doorstep: %s" % [runs])
+	print("  ways out: %d to %d squares off, %d as a rule; %d of 252 foes cornered; found in %d ms at worst" % [runs[0], runs[-1], runs[42], cornered, way_ms])
 	assert(stuck <= 2, "an ogre is seated where it can never reach you in %d of 84 fights" % stuck)
 	assert(sizes.size() > 60, "two fights in a row should not be on the same size of field (%d sizes)" % sizes.size())
 	for said in [["The Old Tavern", "", "", "hall"], ["Frosthold", "settlement", "", "street"], ["Frosthold", "settlement", "The Cellar", "dungeon"],

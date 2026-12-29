@@ -211,10 +211,39 @@ func _fight_it_out() -> void:
 	_ck(int(GameState.sheet()["hp"]) < 400, "fight: closing the reaction with Escape took no damage")
 	_ck(previews > 0, "fight: the board never previewed a legal attack")
 	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
+	await _run_for_it(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
 		print("  fight: won in %d rounds; %d previews kept their word; %d reactions, every other one closed with Escape; began %s against %d" % [
 			rounds, previews, asked[0], began, foe_began.size() - 1])
+
+
+## Out by the edge of the field, by the link in the panel; and letting the last one go.
+func _run_for_it(asked: Array) -> void:
+	_game._start_combat("Orc")
+	await _pump(asked)
+	_ck(Combat.active() and not _game._combat_panel.text.contains("End combat"), "flee: a fight you can still end for free")
+	Combat.combatant(str(Combat.hostiles("pc")[0]["id"]))["hp"] = 900
+	var turns := 0
+	while Combat.active() and turns < 20:
+		turns += 1
+		if not Combat.waiting():
+			_ck(_game._combat_panel.text.contains("[url=flee]") or Combat.way_out("pc").is_empty(), "flee: the panel offers no way out")
+			_game._on_combat_action("flee")
+			await _pump(asked)
+		if Combat.active():
+			_game._on_combat_action("cnext")
+			await _pump(asked)
+	_ck(not Combat.active() and Mode.state == "Exploration", "flee: still there after %d turns of running" % turns)
+	_game._start_combat("Goblin")
+	await _pump(asked)
+	Combat._lay_on(str(Combat.hostiles("pc")[0]["id"]), {"name": "routed"})
+	_game._render_combat()
+	_ck(_game._combat_panel.text.contains("Let them go"), "flee: the last of them runs and you must chase it")
+	_game._on_combat_action("cend")
+	await _pump(asked)
+	_ck(not Combat.active(), "flee: letting them go ends nothing")
+	print("  ran for it: away in %d turns" % turns)
 
 
 ## The spells that do not hurt anybody, each by the button and the board a player uses.
@@ -465,7 +494,7 @@ func _pump(asked: Array) -> void:
 						if str(b.text).begins_with("Uncanny Dodge"):
 							b.pressed.emit()
 					await get_tree().process_frame
-					_ck(Combat.data().get("_react", {}).get("used", []).has("pc"), "fight: a reaction was used and not spent")   # not can_react: a new round may have begun
+					_ck(not Combat.active() or Combat.data().get("_react", {}).get("used", []).has("pc"), "fight: a reaction was used and not spent")   # not can_react: a new round may have begun; or you dodged the last blow and were gone
 				open = true
 		if not open and not _game._sweeping and not Mode.busy:
 			return

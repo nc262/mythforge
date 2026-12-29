@@ -2,6 +2,7 @@
  "entries": [
   {
    "slug": "goblin",
+   "nerve": "low",
    "name": "Goblin",
    "tier": "minor",
    "worlds": [
@@ -15,6 +16,7 @@
   },
   {
    "slug": "kobold",
+   "nerve": "low",
    "name": "Kobold",
    "tier": "minor",
    "speed": "steady",
@@ -29,6 +31,7 @@
   },
   {
    "slug": "skeleton",
+   "nerve": "none",
    "name": "Skeleton",
    "tier": "minor",
    "worlds": [
@@ -49,6 +52,7 @@
   },
   {
    "slug": "giant-rat",
+   "nerve": "low",
    "name": "Giant Rat",
    "tier": "minor",
    "worlds": [
@@ -75,6 +79,7 @@
   },
   {
    "slug": "slime",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Slime",
    "tier": "minor",
@@ -96,6 +101,7 @@
   },
   {
    "slug": "street-thug",
+   "nerve": "low",
    "name": "Street Thug",
    "tier": "minor",
    "worlds": [
@@ -110,6 +116,7 @@
   },
   {
    "slug": "scav-drone",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Scav Drone",
    "tier": "minor",
@@ -123,6 +130,7 @@
   },
   {
    "slug": "orc",
+   "nerve": "none",
    "name": "Orc",
    "tier": "standard",
    "worlds": [
@@ -136,6 +144,7 @@
   },
   {
    "slug": "bandit",
+   "nerve": "low",
    "name": "Bandit",
    "tier": "standard",
    "worlds": [
@@ -148,6 +157,7 @@
   },
   {
    "slug": "cultist",
+   "nerve": "none",
    "name": "Cultist",
    "tier": "standard",
    "worlds": [
@@ -160,6 +170,7 @@
   },
   {
    "slug": "zombie",
+   "nerve": "none",
    "name": "Zombie",
    "tier": "standard",
    "worlds": [
@@ -176,6 +187,7 @@
   },
   {
    "slug": "ghoul",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Ghoul",
    "tier": "standard",
@@ -231,6 +243,7 @@
   },
   {
    "slug": "combat-drone",
+   "nerve": "none",
    "name": "Combat Drone",
    "tier": "standard",
    "worlds": [
@@ -286,6 +299,7 @@
   },
   {
    "slug": "golem",
+   "nerve": "none",
    "name": "Stone Golem",
    "tier": "dire",
    "worlds": [
@@ -334,6 +348,7 @@
   },
   {
    "slug": "demon",
+   "nerve": "none",
    "leaves": "frightened",
    "name": "Demon",
    "tier": "dire",
@@ -362,6 +377,7 @@
   },
   {
    "slug": "security-mech",
+   "nerve": "none",
    "name": "Security Mech",
    "tier": "dire",
    "size": "large",
@@ -388,6 +404,7 @@
   },
   {
    "slug": "twig-blight",
+   "nerve": "none",
    "name": "Twig Blight",
    "tier": "minor",
    "worlds": [
@@ -400,6 +417,7 @@
   },
   {
    "slug": "shadow",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Shadow",
    "tier": "minor",
@@ -419,6 +437,7 @@
   },
   {
    "slug": "giant-bat",
+   "nerve": "low",
    "name": "Giant Bat",
    "tier": "minor",
    "worlds": [
@@ -445,6 +464,7 @@
   },
   {
    "slug": "sprite-swarm",
+   "nerve": "low",
    "name": "Biting Sprite Swarm",
    "tier": "minor",
    "worlds": [
@@ -457,6 +477,7 @@
   },
   {
    "slug": "zombie-dog",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Zombie Hound",
    "tier": "minor",
@@ -475,6 +496,7 @@
   },
   {
    "slug": "gutter-drake",
+   "nerve": "low",
    "name": "Gutter Drake",
    "tier": "minor",
    "worlds": [
@@ -491,6 +513,7 @@
   },
   {
    "slug": "razor-gull",
+   "nerve": "low",
    "name": "Razor Gull Flock",
    "tier": "minor",
    "worlds": [
@@ -503,6 +526,7 @@
   },
   {
    "slug": "taser-drone",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Riot Drone",
    "tier": "minor",
@@ -516,6 +540,7 @@
   },
   {
    "slug": "chrome-rat",
+   "nerve": "low",
    "name": "Chrome Rat",
    "tier": "minor",
    "worlds": [
@@ -528,6 +553,7 @@
   },
   {
    "slug": "script-kiddie",
+   "nerve": "low",
    "name": "Script Kiddie",
    "tier": "minor",
    "worlds": [
@@ -541,6 +567,7 @@
   },
   {
    "slug": "guard-dog",
+   "nerve": "low",
    "leaves": "prone",
    "name": "Guard Dog",
    "tier": "minor",
@@ -555,6 +582,7 @@
   },
   {
    "slug": "pickpocket",
+   "nerve": "low",
    "name": "Pickpocket",
    "tier": "minor",
    "worlds": [
@@ -569,6 +597,7 @@
   },
   {
    "slug": "swarm-bees",
+   "nerve": "none",
    "name": "Furious Swarm",
    "tier": "minor",
    "worlds": [
@@ -583,6 +612,7 @@
   },
   {
    "slug": "bugbear",
+   "nerve": "low",
    "name": "Bugbear",
    "tier": "standard",
    "worlds": [
@@ -596,6 +626,7 @@
   },
   {
    "slug": "gnoll",
+   "nerve": "low",
    "leaves": "prone",
    "name": "Gnoll",
    "tier": "standard",
@@ -609,6 +640,7 @@
   },
   {
    "slug": "wight",
+   "nerve": "none",
    "name": "Wight",
    "tier": "standard",
    "worlds": [
@@ -621,6 +653,7 @@
   },
   {
    "slug": "specter",
+   "nerve": "none",
    "leaves": "frightened",
    "name": "Specter",
    "tier": "standard",
@@ -653,6 +686,7 @@
   },
   {
    "slug": "mimic",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Mimic",
    "tier": "standard",
@@ -667,6 +701,7 @@
   },
   {
    "slug": "gelatinous-cube",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Gelatinous Cube",
    "tier": "standard",
@@ -686,6 +721,7 @@
   },
   {
    "slug": "rust-monster",
+   "nerve": "low",
    "name": "Rust Monster",
    "tier": "standard",
    "worlds": [
@@ -698,6 +734,7 @@
   },
   {
    "slug": "cockatrice",
+   "nerve": "low",
    "leaves": "slowed",
    "name": "Cockatrice",
    "tier": "standard",
@@ -724,6 +761,7 @@
   },
   {
    "slug": "wererat",
+   "nerve": "low",
    "name": "Wererat",
    "tier": "standard",
    "worlds": [
@@ -761,6 +799,7 @@
   },
   {
    "slug": "gargoyle",
+   "nerve": "none",
    "name": "Gargoyle",
    "tier": "standard",
    "worlds": [
@@ -778,6 +817,7 @@
   },
   {
    "slug": "animated-armor",
+   "nerve": "none",
    "name": "Animated Armor",
    "tier": "standard",
    "worlds": [
@@ -837,6 +877,7 @@
   },
   {
    "slug": "imp",
+   "nerve": "low",
    "name": "Imp",
    "tier": "standard",
    "worlds": [
@@ -863,6 +904,7 @@
   },
   {
    "slug": "cyber-hound",
+   "nerve": "none",
    "leaves": "prone",
    "name": "Cyberhound",
    "tier": "standard",
@@ -901,6 +943,7 @@
   },
   {
    "slug": "net-phantom",
+   "nerve": "none",
    "leaves": "frightened",
    "name": "Net Phantom",
    "tier": "standard",
@@ -914,6 +957,7 @@
   },
   {
    "slug": "chrome-zombie",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Chrome Zombie",
    "tier": "standard",
@@ -930,6 +974,7 @@
   },
   {
    "slug": "stalker-rig",
+   "nerve": "none",
    "name": "Stalker Rig",
    "tier": "standard",
    "worlds": [
@@ -955,6 +1000,7 @@
   },
   {
    "slug": "con-artist",
+   "nerve": "low",
    "name": "Con Artist",
    "tier": "standard",
    "worlds": [
@@ -981,6 +1027,7 @@
   },
   {
    "slug": "loan-shark",
+   "nerve": "low",
    "name": "Loan Shark",
    "tier": "standard",
    "worlds": [
@@ -1037,6 +1084,7 @@
   },
   {
    "slug": "vampire-spawn",
+   "nerve": "none",
    "leaves": "frightened",
    "name": "Vampire Spawn",
    "tier": "dire",
@@ -1056,6 +1104,7 @@
   },
   {
    "slug": "flesh-golem",
+   "nerve": "none",
    "name": "Flesh Golem",
    "tier": "dire",
    "worlds": [
@@ -1071,6 +1120,7 @@
   },
   {
    "slug": "stone-golem",
+   "nerve": "none",
    "leaves": "slowed",
    "name": "Stone Golem",
    "tier": "dire",
@@ -1136,6 +1186,7 @@
   },
   {
    "slug": "deathless-scholar",
+   "nerve": "none",
    "name": "Deathless Scholar",
    "tier": "dire",
    "worlds": [
@@ -1148,6 +1199,7 @@
   },
   {
    "slug": "spider-tank",
+   "nerve": "none",
    "name": "Spider Tank",
    "tier": "dire",
    "size": "large",
@@ -1166,6 +1218,7 @@
   },
   {
    "slug": "black-ice",
+   "nerve": "none",
    "name": "Black Ice Construct",
    "tier": "dire",
    "speed": "steady",
@@ -1184,6 +1237,7 @@
   },
   {
    "slug": "vat-brute",
+   "nerve": "none",
    "name": "Vat Brute",
    "tier": "dire",
    "worlds": [
@@ -1196,6 +1250,7 @@
   },
   {
    "slug": "ai-warden",
+   "nerve": "none",
    "name": "Rogue Warden AI",
    "tier": "dire",
    "range": 60,

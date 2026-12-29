@@ -99,6 +99,13 @@ var _slows_re := RegEx.create_from_string("(?i)paraly[sz]|\\bnumb(s|ing|ed)?\\b|
 var _scares_re := RegEx.create_from_string("(?i)\\bterrif|\\bdread|\\bnightmare|\\bhorrif")
 ## What a blow can leave behind, and the save that shrugs it off.
 const LEAVES := {"prone": "STR", "slowed": "CON", "frightened": "WIS"}
+## Who never runs, and who runs early. A bestiary entry may say so outright: `nerve`
+## is "none" (there is nothing in it to break) or "low".
+## A kind is read off the name: a hobgoblin's story mentions goblins.
+var _steady_re := RegEx.create_from_string("(?i)golem|construct|automaton|\\bdrones?\\b|\\bmech\\b|robot|turret|\\booze|slime|\\bswarm|clockwork|elemental|\\bdemon")
+var _craven_re := RegEx.create_from_string("(?i)scaveng|pickpocket|\\bthug|\\bgoblin|kobold|\\brats?\\b")
+var _fearless_re := RegEx.create_from_string("(?i)mindless|fearless|\\bno fear|immune to fear|fanatic|\\bmachine\\b|animated")
+var _timid_re := RegEx.create_from_string("(?i)coward|craven|skittish|\\bflees? (when|at|if|the moment)|\\bscatters? (when|at|if)|timid|brittle morale|panicky")
 var _traits := {}
 var _beasts := {}
 var _props := {}
@@ -129,7 +136,12 @@ func traits_of(nm: String) -> Dictionary:
 	var leaves := str(e.get("leaves", ""))
 	if not e.has("leaves") and not shoots:
 		leaves = "prone" if _trips_re.search(acts) else ("slowed" if _slows_re.search(acts) else ("frightened" if _scares_re.search(acts) else ""))
-	_traits[ck] = {"size": size, "span": int(SIZES[size]), "speed": int(SPEEDS[pace]),
+	var nerve := str(e.get("nerve", ""))
+	if nerve == "":
+		var ways := acts + " " + str(e.get("weakness", ""))
+		var called := nm + " " + str(e.get("name", ""))
+		nerve = "none" if _steady_re.search(called) or _fearless_re.search(ways) else ("low" if _craven_re.search(called) or _timid_re.search(ways) else "some")
+	_traits[ck] = {"size": size, "nerve": nerve, "span": int(SIZES[size]), "speed": int(SPEEDS[pace]),
 		"range": rng, "reach": 2 if size == "huge" else 1, "leaves": leaves if LEAVES.has(leaves) else ""}
 	return _traits[ck]
 
@@ -1673,10 +1685,106 @@ func best_stance(id: String, tgt_id: String, budget: int, spell := "", fl := {})
 	return best
 
 
+# ── Getting out of it ───────────────────────────────────────────────────────
+## One step past the rim: the last square of a path that leaves the field.
+const OFF := [-99, -99]
+
+
+## The way off the field for `id`: the nearest stretch of rim it can walk to, sooner
+## one that does not lead past an enemy. → {path, costs} or {} (cornered).
+## `anyway` looks through the bodies in the way: is there a way out at all?
+func way_out(id: String, anyway := false) -> Dictionary:
+	var span := int(body(combatant(id))["span"])
+	var fl := _walk_from(cell_of(id), 999, span) if anyway else _flood(cell_of(id), 999, id)
+	var size := field_size()
+	var them := hostiles(id).map(func(h): return cells_of(str(h["id"])))
+	var best := Vector2i(-1, -1)
+	var least := 9999
+	for sq in fl["cost"]:
+		if sq.x > 0 and sq.y > 0 and sq.x + span < size.x and sq.y + span < size.y:
+			continue
+		var cost := int(fl["cost"][sq])
+		for t in them:
+			cost += maxi(0, 6 - gap([[sq.x, sq.y]], t))
+		if cost < least:
+			least = cost
+			best = sq
+	if best.x < 0:
+		return {}
+	var path := _path(fl, best)
+	return {"path": path, "costs": path.map(func(p): return int(fl["cost"][Vector2i(p[0], p[1])]))}
+
+
+## As much of that way as `legs` allow. `out`: with a step to spare at the end of it.
+func leg(way: Dictionary, legs: int) -> Dictionary:
+	var path: Array = []
+	for i in way["path"].size():
+		if int(way["costs"][i]) <= legs:
+			path.append(way["path"][i])
+	return {"path": path, "out": path.size() == way["path"].size() and int(way["costs"].back()) < legs}
+
+
+## Does this foe's nerve hold? Asked as its turn begins, once when it is down to a
+## quarter of its health and once when half its side is gone (for a coward, the first
+## of them). Undead, machines and the mindless are never asked, and neither is
+## anything with nowhere to run. → what to say, "" while it stands
+func lose_heart(id: String) -> String:
+	var m := combatant(id)
+	var kind := str(traits_of(str(m.get("name", "")))["nerve"])
+	if m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0 or kind == "none" or has_cond(id, "routed") or _incapable(m) or undead(m):
+		return ""
+	var band: Array = data()["combatants"].filter(func(x): return x.get("side") == "enemy")
+	var lost := band.filter(func(x): return int(x.get("hp", 0)) <= 0).size()
+	var asked: Array = m.get("asked", [])
+	var why := ""
+	if lost > 0 and (kind == "low" or lost * 2 >= band.size()) and not asked.has("lost"):
+		asked.append("lost")
+		why = "with its friends falling"
+	if int(m["hp"]) * 4 <= int(m["hpMax"]) and not asked.has("hurt"):
+		asked.append("hurt")
+		why = "badly hurt"
+	m["asked"] = asked
+	if why == "" or way_out(id).is_empty():
+		return ""
+	# It smells blood: nobody runs from a hero who is about to drop.
+	var you := combatant("pc")
+	var f := {"mode": "adv" if int(you.get("hp", 1)) * 3 <= int(you.get("hpMax", 1)) else "", "save_mod": _foe_save(m), "dc": 15 if kind == "low" else 10, "bless": 0}
+	var sv := _save(f)
+	save(data())
+	if bool(sv["saved"]):
+		return ""
+	_lay_on(id, {"name": "routed"})
+	return "*%s, %s, loses its nerve (WIS save %s %+d = **%d** vs %d) and **runs for it**.*" % [_named(m), why, sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
+
+
+## Everyone still standing against you is running.
+func all_routed() -> bool:
+	var foes := hostiles("pc")
+	return not foes.is_empty() and foes.all(func(m): return has_cond(str(m["id"]), "routed"))
+
+
+## Off the field and out of the fight, alive. Out of it is what 0 HP already means to
+## everything that counts, so `gone` is only for who asks what became of it.
+func depart(id: String) -> void:
+	var m := combatant(id)
+	m["hp"] = 0
+	m["gone"] = true
+	m["conditions"] = []
+	var pos := positions()
+	pos.erase(id)
+	save(data())
+	save_positions(pos)
+
+
 ## What a foe or companion does with its turn → {target ("" = no attack), path}.
 func plan(id: String) -> Dictionary:
 	var here := cell_of(id)
 	var speed := int(body(combatant(id))["speed"])
+	if has_cond(id, "routed"):
+		var way := way_out(id)
+		if not way.is_empty():      # cornered, it turns and fights
+			var run := leg(way, speed * 2)
+			return {"target": "", "path": run["path"] + ([OFF] if bool(run["out"]) else []), "flees": true}
 	var fl := _flood(here, speed, id)
 	var wake := _sleeper_for(id, fl)
 	if not wake.is_empty():
@@ -1803,6 +1911,9 @@ func walk(id: String, path: Array) -> Dictionary:
 		out["won"] = r["won"]
 		if bool(r["fell"]):
 			return out
+	if path.back() == OFF:      # it has the legs to be gone; whoever moves it says `depart`
+		path = path.slice(0, -1)
+		out["out"] = true
 	var pos := positions()
 	pos[id] = path.back()
 	save_positions(pos)
@@ -2595,7 +2706,7 @@ func ensure_positions() -> Dictionary:
 		+ order(c).filter(func(m): return str(m.get("id", "")) != "pc")
 	for m in roster:
 		var id := str(m.get("id", ""))
-		if pos.has(id):
+		if pos.has(id) or m.has("gone"):
 			continue
 		if home.is_empty() and pos.has("pc"):
 			save_positions_quietly(pos)
@@ -2865,5 +2976,5 @@ func finish() -> Dictionary:
 	save_positions({})  # the board clears with the field
 	var note := ""
 	if xp > 0:
-		note = str(GameState.award_xp(xp, "%d foe%s defeated" % [slain.size(), "" if slain.size() == 1 else "s"])["note"])
+		note = str(GameState.award_xp(xp, "%d foe%s %s" % [slain.size(), "" if slain.size() == 1 else "s", "beaten or driven off" if slain.any(func(m): return m.has("gone")) else "defeated"])["note"])
 	return {"note": note, "xp": xp}

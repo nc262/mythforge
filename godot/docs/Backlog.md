@@ -24,14 +24,13 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
-BT-7 to BT-11 are the rest of the battle overhaul, in order; the rules so far are in
+BT-8 to BT-11 are the rest of the battle overhaul, in order; the rules so far are in
 [Combat.md](Combat.md).
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
 | AT-24 | **Every foe a sculpted figure.** Twenty-two of 84 are done, all for fantasy worlds; the rest stand as painted cards. For each: describe it in `scripts/paint_foe.py` (no holes, no long shaggy fur, nothing hanging from the belt: they sculpt badly), paint, count its legs and heads at full size, `scripts/sculpt.py`, then look at it from four sides. About 7 minutes of GPU each. Foes a story or a forged world invents need it too, or the nearest one that exists | feature | L |
 | AT-25 | **The hero and companions as good as the foes.** A hero in cloth, leather, mail or plate is a sculpt now, man or woman, with their own skin, hair colour, weapon and shield. Left: helmets, hair styles, horns, tails and dragonborn; companions, who are still cards; the other worlds | feature | L |
-| BT-7 | **Fights that end other ways.** Foes break and run when the fight turns; you flee by reaching the edge, which replaces the free "End combat" link | feature | M |
 | BT-8 | **Height and flanking.** Ledges know their low side (a shove over one is a fall either way today); high ground and a foe with an enemy behind it are worth something; doors open and shut; companions take a simple order | feature | L |
 | BT-9 | **Spells that stay, and spells that split.** Wall of Fire, Spirit Guardians, Call Lightning and Insect Plague should hold their ground for more than one turn; the first three still strike one target once. Scorching Ray throws one of its three rays | feature | M |
 | BT-10 | **The rest of the control spells.** Haste, Banishment, Greater Invisibility and Polymorph still do nothing in a fight, and no foe casts anything | feature | M |

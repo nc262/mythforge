@@ -815,6 +815,9 @@
   "slowed": {
    "half": true
   },
+  "routed": {
+   "shown": "fleeing"
+  },
   "raging": {
    "badge": true
   },

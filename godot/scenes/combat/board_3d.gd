@@ -320,6 +320,9 @@ func _dress_edges(cells: Dictionary, stencil: String, fam: String, p: Props) -> 
 	if role == "":
 		return
 	for x in range(-1, cols + 1):
+		# A way out with rocks behind it does not look like one. (A shore is open all along.)
+		if stencil != "shore" and range(-1, 2).any(func(i): return Combat.can_stand([x + i, 0], 1)):
+			continue
 		for y in [-1, -2]:
 			if not _dark(cells, x, y) and hash("%d|%d" % [x * 31, y]) % 10 < (9 if role == "outcrop" else 6):
 				p.place(Props.pick(fam, role, x, y), x, y)

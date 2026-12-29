@@ -46,6 +46,9 @@ var armed := "":               # a spell waiting for its target
 		_look()
 
 
+var way_out: Array = []      # the square you would leave the field by, [] for none
+
+
 func _ready() -> void:
 	# PY-14 — self-drawn: a theme change does not repaint us, so ask.
 	Ui.repaint_on_skin(self)
@@ -85,6 +88,9 @@ func _on_combat_changed() -> void:
 	for m in c.get("combatants", []):
 		var id := str(m.get("id", ""))
 		var hp := int(m.get("hp", 0))
+		if m.has("gone"):      # it left; nobody struck it
+			_hp_seen.erase(id)
+			continue
 		if _hp_seen.has(id) and hp != int(_hp_seen[id]) and not Ui.reduce_motion:
 			# _disp and _cell_center are BOARD space; these spawn child controls,
 			# which are control space — so the centred board's origin comes back.
@@ -716,6 +722,20 @@ func _point_out(c: Dictionary, pos: Dictionary, cs: Vector2) -> void:
 		draw_string(font, tp, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ui.c("ink_dim") if armed == "" else Ui.c("gold_soft"))
 
 
+## An arrow off the field where you would leave it.
+func _mark_way_out(cs: Vector2) -> void:
+	var f := Combat.field_size()
+	var x := int(way_out[0])
+	var y := int(way_out[1])
+	var way := Vector2.LEFT if x == 0 else (Vector2.UP if y == 0 else (Vector2.RIGHT if x == f.x - 1 else Vector2.DOWN))
+	var at := _cell_center(way_out)
+	var side := way.orthogonal()
+	for ink in [[Color(Ui.c("night"), 0.8), 1.25], [Ui.c("gold"), 1.0]]:
+		var k: float = cs.x * float(ink[1])
+		draw_colored_polygon(PackedVector2Array([at + way * k * 0.38, at - way * k * 0.12 + side * k * 0.3, at - way * k * 0.12 + side * k * 0.1,
+			at - way * k * 0.36 + side * k * 0.1, at - way * k * 0.36 - side * k * 0.1, at - way * k * 0.12 - side * k * 0.1, at - way * k * 0.12 - side * k * 0.3]), ink[0])
+
+
 func _draw() -> void:
 	var cs := _cell_size()
 	var board := _board_size()
@@ -788,6 +808,8 @@ func _draw() -> void:
 			var ink: Color = Ui.c("gold_soft") if bool(_pv["ok"]) else Ui.c("danger")
 			draw_line(eye, aim, Color(Ui.c("night"), 0.7), 4.0)
 			draw_dashed_line(eye, aim, ink, 2.0, 8.0)
+	if my_turn and not way_out.is_empty():
+		_mark_way_out(cs)
 	if not _burst.is_empty():
 		_draw_burst(cs)
 	# ── Health and names, over everything that stands on the table ──

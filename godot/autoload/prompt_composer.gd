@@ -101,21 +101,23 @@ func fight_text() -> String:
 	var up: Array[String] = []
 	var down: Array[String] = []
 	var friends: Array[String] = []
+	var ran: Array[String] = []
 	for m in c.get("combatants", []):
 		var hp := int(m.get("hp", 0))
 		var who := str(m.get("name", "?"))
 		if str(m.get("id", "")) == "pc":
 			continue
 		if hp <= 0:
-			down.append(who)
+			(ran if m.has("gone") else down).append(who)
 			continue
 		if hp * 2 <= int(m.get("hpMax", 1)):
 			who += " (badly hurt)"
 		if Combat.shown(m) != "":
 			who += " (%s)" % Combat.shown(m)
 		(friends if m.get("side") == "ally" else up).append(who)
-	return "[A FIGHT IS HAPPENING RIGHT NOW, round %d. Everyone here is in it or running from it: no greetings, no trade, no change of place. Facing me: %s. Fallen: %s.%s]" % [int(c.get("round", 1)),
+	return "[A FIGHT IS HAPPENING RIGHT NOW, round %d. Everyone here is in it or running from it: no greetings, no trade, no change of place. Facing me: %s. Fallen: %s.%s%s]" % [int(c.get("round", 1)),
 		", ".join(up) if not up.is_empty() else "nobody left standing", ", ".join(down) if not down.is_empty() else "none yet",
+		(" Ran away: %s." % ", ".join(ran)) if not ran.is_empty() else "",
 		(" Fighting beside me: %s." % ", ".join(friends)) if not friends.is_empty() else ""]
 
 
