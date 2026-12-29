@@ -2239,12 +2239,15 @@ func running_troubles() -> Array:
 ##
 ## You too: you wake on borrowed time, half your health at most, with the same quest for
 ## your own life. Falling again costs LOAN_FALL days of it. When the days run out the dead
-## are gone for good, and if that is you, so is the tale. A permadeath table has no way back.
+## are gone for good. If that is you, the world goes on: a new hero can step into it. Now
+## and then the dead turn out to have a twin. A permadeath table has none of this.
 ##
 ## `world.fallen` = {name or "pc": {status: waiting | back | lost, died, until, place,
-## price, was: the companion as they were}}.
+## price, was: the companion as they were, twin: who has turned up, hero: they were yours}}.
 const DAYS_TO_RETURN := 7
 const LOAN_FALL := 2
+const TWIN_CHANCE := 0.34
+const BORN := ["twin", "triplet", "quadruplet", "quintuplet"]
 
 
 func _fallen_book() -> Dictionary:
@@ -2396,6 +2399,92 @@ func end_rite(beaten: bool) -> String:
 	return ""
 
 
+## Tamsin's twin is Bamsin. Parents run out of ideas.
+func twin_name(nm: String) -> String:
+	var words := nm.strip_edges().split(" ", false)
+	if words.is_empty():
+		return "Bob"
+	var at := 1 if words.size() > 1 and words[0].to_lower().trim_suffix(".") in ["sir", "lady", "lord", "dame", "captain", "brother", "sister", "old", "the", "dr"] else 0
+	var rest := words[at]
+	while rest.length() > 2 and not rest.left(1).to_lower() in ["a", "e", "i", "o", "u", "y"]:
+		rest = rest.substr(1)
+	var letters := ["B", "D", "F", "K", "M", "R", "T", "Z"]
+	letters.shuffle()
+	for l in letters:
+		var out := words.duplicate()
+		out[at] = l + rest.to_lower()
+		var said := " ".join(out)
+		if said != nm and not _fallen_book().has(said) and not sheet().get("companions", []).any(func(c): return str(c.get("name", "")) == said):
+			return said
+	return nm + " the Other"
+
+
+## What kind of sibling turns up for `nm`: the twin of a twin is a triplet.
+func _born(nm: String) -> int:
+	var who: Dictionary = sheet() if nm == "pc" else _fallen_book()[nm].get("was", {})
+	return mini(int(who.get("born", 0)) + 1, BORN.size())
+
+
+func twin_line(nm: String) -> String:
+	return "Someone is at the door with the same face, the same boots and the same bad haircut. \"%s. The %s. You're telling me it never came up?\"" % [_fallen_book()[nm]["twin"], BORN[_born(nm) - 1]]
+
+
+func twin_of(nm: String) -> String:
+	return str(_fallen_book().get(nm, {}).get("twin", ""))
+
+
+## Companions whose twin is waiting for an answer.
+func twins() -> Array:
+	return _fallen_book().keys().filter(func(k): return k != "pc" and _fallen_book()[k].has("twin"))
+
+
+## The twin takes the place of the dead: same skills, same everything. → who came
+func take_twin(nm: String) -> String:
+	var rec: Dictionary = _fallen_book()[nm]
+	var who := str(rec["twin"])
+	var born := _born(nm)
+	rec.erase("twin")
+	if nm == "pc":
+		var of := str(sheet().get("name", ""))
+		bury_hero()
+		var s := sheet()
+		s.merge({"name": who, "born": born, "twin_of": of, "conditions": [], "hp": int(s["hpMax"]), "mana": Rules.mana_max(s), "stamina": Rules.stamina_max(s)}, true)
+		set_sheet(s)
+		return who
+	var c: Dictionary = rec["was"].duplicate(true)
+	c.merge({"name": who, "born": born, "twin_of": nm, "hp": int(c.get("hpMax", 1))}, true)
+	var s := sheet()
+	s["companions"] = s.get("companions", []) + [c]
+	set_sheet(s)
+	save_kind("world", state["world"])
+	return who
+
+
+## The hero is gone for good and the world is not. They are remembered under their own
+## name, and somebody else may be the hero now.
+func bury_hero() -> void:
+	var nm := str(sheet().get("name", "The old hero"))
+	var rec: Dictionary = _fallen_book()["pc"]
+	_fallen_book().erase("pc")
+	rec.merge({"hero": true, "was": {"born": int(sheet().get("born", 0))}}, true)
+	rec["until"] = int(clock().get("day", 1))
+	_fallen_book()[nm] = rec
+	for q in state.get("quests", []):
+		if str(q.get("fallen", "")) == "pc" and str(q.get("status", "")) == "failed":
+			q.merge({"fallen": nm, "title": "The end of %s" % nm, "desc": "%s's days ran out on day %d." % [nm, rec["until"]]}, true)
+	save_kind("quests", state.get("quests", []))
+	save_kind("world", state["world"])
+
+
+## Clear the table for a hero made from nothing. Whoever travelled with the last one stays,
+## and the pack is buried with its owner.
+func make_way() -> void:
+	bury_hero()
+	var s := sheet()
+	set_sheet({"companions": s.get("companions", [])})
+	save_kind("inv", {"slots": 24, "items": [], "equipped": {}})
+
+
 ## You fell again on borrowed time: it costs you days. → is there any left?
 func fall_on_loan() -> bool:
 	var rec: Dictionary = _fallen_book()["pc"]
@@ -2415,9 +2504,13 @@ func _creep_fallen() -> void:
 			continue
 		if today > int(rec["until"]):
 			rec["status"] = "lost"
+			if randf() < TWIN_CHANCE:
+				rec["twin"] = twin_name(str(sheet().get("name", "")) if nm == "pc" else nm)
 			save_kind("world", state["world"])
 			_file_fallen(nm, "failed", "The days ran out. %s gone for good." % ("You are" if nm == "pc" else "%s is" % nm))
 			trouble_news.emit("Your borrowed time is up." if nm == "pc" else "The days have run out. %s is gone for good." % nm)
+			if nm != "pc" and rec.has("twin"):
+				trouble_news.emit(twin_line(nm))
 		elif today == int(rec["until"]):
 			trouble_news.emit("This is the last day %s can be brought back." % ("you" if nm == "pc" else nm))
 
@@ -2434,7 +2527,10 @@ func fallen_text() -> String:
 			"waiting":
 				out.append("I died on day %d and walk on borrowed time: cold, half alive, and people notice. Only %s can end that." % [rec["died"], rite()["rite"]] if nm == "pc" else "%s is DEAD since day %d and is not here: no words, no deeds, no return. Only %s can bring them back, and the game says when it does." % [nm, rec["died"], rite()["rite"]])
 			"lost":
-				out.append("My time is up: I am DEAD for good. Tell my end, and nothing after it." if nm == "pc" else "%s is DEAD for good, and can only be remembered." % nm)
+				out.append("My time is up: I am DEAD for good. Tell my end, and nothing after it." if nm == "pc" else ("%s is DEAD for good, and can only be remembered." % nm) + (" They were the hero of this tale before me: what is remembered up to day %d is their doing, not mine." % int(rec["until"]) if rec.has("hero") else ""))
+	for c in [sheet()] + sheet().get("companions", []):
+		if c.has("twin_of"):
+			out.append("%s the living %s of the dead %s: same face, same skills, not the same person." % ["I am" if not c.has("role") else "%s is" % c["name"], BORN[int(c["born"]) - 1], c["twin_of"]])
 	return "THE DEAD: %s" % " ".join(out) if not out.is_empty() else ""
 
 

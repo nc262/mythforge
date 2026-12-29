@@ -299,8 +299,15 @@ on to them. The buttons for it stand above the box you type in. They come back o
 their health. `rites` in `tables.json` has the keeper, the rite and the guards for each
 kind of world. Raise Dead lets you hold it anywhere, Revivify on the day itself. Your own
 death is the same quest, on borrowed time: you wake on half your health and can have no
-more until it is won. Fall again and it costs two of the days. When they run out, the
-dead are gone, and if that is you the tale is over; so it is at once at a permadeath table.
+more until it is won. Fall again and it costs two of the days.
+
+When the days run out, the dead are gone. If that is you, the world goes on: "Make a new
+hero for this world" starts somebody else at level 1, with a new pack, the friends who are
+left and everything as it stood (`GameState.make_way`). One time in three the dead turn
+out to have a twin (`TWIN_CHANCE`): the same person in all but name, level, pack and gold
+included for your own, taken in or not as you like. A twin's twin is a triplet. The old
+hero is remembered under their own name. A permadeath table has none of this: the dead
+are gone at once, and your death ends the save.
 
 The dead are in every envelope (`fallen_text`) and the narrator cannot recruit them back.
 

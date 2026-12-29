@@ -3857,6 +3857,31 @@ func _dying_and_back() -> void:
 	GameState.state["clock"] = GameState.clock().merged({"day": int(GameState.clock().get("day", 1)) + 6}, true)
 	GameState._creep_fallen()
 	assert(GameState.tale_over() and GameState.fallen().has("Brenna"), "your days ran out before hers")
+	# Gone for good, and the twin at the door: hers for her, yours for you.
+	GameState.fallen()["Brenna"]["until"] = 0
+	var seen := {}
+	for i in 60:
+		GameState._fallen_book()["Brenna"].merge({"status": "waiting", "until": 0}, true)
+		GameState._fallen_book()["Brenna"].erase("twin")
+		GameState._creep_fallen()
+		seen[GameState.twin_of("Brenna")] = true
+	assert(seen.has("") and seen.size() > 2 and not seen.has("Brenna"), "the twin always comes, or never: %s" % [seen.keys()])
+	GameState._fallen_book()["Brenna"].merge({"twin": "Drenna", "was": {"name": "Brenna", "role": "guard", "level": 1, "hpMax": 12, "hp": 0}}, true)
+	GameState.take_twin("Brenna")
+	var dr: Dictionary = GameState.sheet()["companions"].back()
+	assert(str(dr["name"]) == "Drenna" and int(dr["hp"]) == 12 and GameState.twins().is_empty(), "the twin did not join")
+	assert(GameState.fallen_text().contains("Drenna is the living twin of the dead Brenna"), "the narrator does not know who that is")
+	GameState.state["sheet"]["name"] = "Sir Oswin"
+	assert(GameState.twin_name("Sir Oswin").begins_with("Sir ") and GameState.twin_name("Sir Oswin").ends_with("oswin"), GameState.twin_name("Sir Oswin"))
+	GameState._fallen_book()["pc"]["twin"] = "Sir Boswin"
+	GameState.take_twin("pc")
+	assert(not GameState.tale_over() and str(GameState.sheet()["name"]) == "Sir Boswin" and int(GameState.sheet()["hp"]) == 20 and int(GameState.sheet()["gold"]) == 20, "not the same person in all but name")
+	assert(GameState.fallen_text().contains("Sir Oswin is DEAD") and GameState.fallen_text().contains("I am the living twin"), "nobody remembers Oswin")
+	GameState.lay_low("pc")
+	GameState.fallen()["pc"].merge({"until": 0, "twin": "Sir Koswin"}, true)
+	assert(GameState.twin_line("pc").contains("The triplet"), "a twin's twin is a triplet")
+	GameState.make_way()
+	assert(GameState.sheet()["companions"].size() == 1 and str(GameState.sheet()["name"]) == "" and GameState.inv()["items"].is_empty() and not GameState.tale_over(), "the table was not cleared for a new hero")
 	# A permadeath table has no way back; and every world has a rite whose guards exist.
 	GameState.state["world"] = {"here": "Nowhere", "rules": {"permadeath": true}}
 	GameState.lay_low("pc")

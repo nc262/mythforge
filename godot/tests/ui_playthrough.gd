@@ -260,6 +260,7 @@ func _up_the_hill(asked: Array) -> void:
 ## rite, the fight at it, and both of you alive again.
 func _down_and_out(asked: Array) -> void:
 	var was := GameState.sheet().duplicate(true)
+	var pack := GameState.inv().duplicate(true)
 	GameState.state["sheet"].merge({"hp": 1, "gold": 900, "companions": [{"name": "Brenna", "role": "guard", "cls": "Fighter", "level": 1, "ac": 1, "hpMax": 1, "hp": 1}]}, true)
 	GameState.state["world"].erase("fallen")
 	_game._start_combat("Ogre")
@@ -324,10 +325,35 @@ func _down_and_out(asked: Array) -> void:
 			GameState.fallen()["pc"]["until"] = int(GameState.clock().get("day", 1))
 		_game._end_combat()
 		_ck(Mode.state == ("GameOver" if last else "Exploration") and GameState.on_loan() != last, "death: %s, and the mode is %s" % ["out of days" if last else "your friend won", Mode.state])
+	# The tale is over, the world is not: the twin, then somebody new.
+	var old := str(GameState.sheet()["name"])
+	GameState._fallen_book()["pc"]["twin"] = "Zed"
+	_game._render_suggestions()
+	await get_tree().process_frame
+	var twin := _death_button("Play Zed")
+	_ck(twin != null and _death_button("Make a new hero") != null, "death: the tale ended and offered no way on")
+	await _pump(asked)
+	if twin != null:
+		twin.pressed.emit()
+		await _pump(asked)
+	_ck(Mode.state == "Exploration" and str(GameState.sheet()["name"]) == "Zed" and int(GameState.sheet()["hp"]) == int(GameState.sheet()["hpMax"]), "death: the twin did not take over (mode %s)" % Mode.state)
+	var friends: int = GameState.sheet()["companions"].size()
+	GameState.lay_low("pc")
+	GameState.fallen()["pc"]["status"] = "lost"
+	_game._epitaph()
+	Mode.enter("CharacterForge")
+	var made := {"name": "Quill", "race": "Human", "cls": "Rogue", "rolled": [15, 14, 13, 12, 10, 8]}
+	_game._make_way(made)
+	_game._create_hero_forged(made)
+	await _pump(asked)
+	_ck(Mode.state == "Exploration" and str(GameState.sheet()["name"]) == "Quill" and int(GameState.sheet()["level"]) == 1, "death: no new hero in the old world (mode %s)" % Mode.state)
+	_ck(GameState.sheet()["companions"].size() == friends and friends > 0 and not GameState.inv()["items"].is_empty(), "death: the new hero came alone or empty-handed")
+	_ck(GameState.fallen_text().contains(old + " is DEAD") and GameState.fallen_text().contains("hero of this tale before me"), "death: %s was forgotten" % old)
 	print("  death: both fell, both came back; %d saves rolled" % rolls)
 	randomize()
 	GameState.state["world"].erase("fallen")
 	GameState.set_sheet(was)
+	GameState.save_kind("inv", pack)
 	Mode.enter("Exploration")
 
 

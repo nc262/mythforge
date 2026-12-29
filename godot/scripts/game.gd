@@ -513,7 +513,10 @@ func _recap_line(raw: String) -> String:
 # ── The Character Forge (docs/forges/CharacterForge.md) ─────────────────────
 ## The pillar replaces the old hero-forge dialog: a full-screen ritual.
 ## A legend banked at the main menu resumes at the Quenching.
-func _open_character_forge() -> void:
+## `heir`: the last hero is dead for good, and this one steps into the same world.
+func _open_character_forge(heir := false) -> void:
+	if heir:
+		GameState.pending_hero = {}
 	# UI-4 — A LEGEND ALREADY FORGED DOES NOT NEED FORGING.
 	#
 	# Choosing a banked hero at the Adventure Forge used to open the anvil at the
@@ -539,11 +542,50 @@ func _open_character_forge() -> void:
 		forge.queue_free()
 		GameState.bank_hero(d)       # the legend stays in the roster, playable again
 		GameState.pending_hero = {}
+		if heir:
+			_make_way(d)
 		_create_hero_forged(d))
 	forge.closed.connect(func():
 		forge.queue_free()
+		if heir:      # nobody has been replaced yet
+			Mode.enter("GameOver")
+			return
 		Ui.transition("res://scenes/main_menu.tscn", get_tree()))
 	add_child(forge)
+
+
+## Another hero in the same world. The old face is kept under the old name.
+func _make_way(d: Dictionary) -> void:
+	var old := str(GameState.sheet().get("name", ""))
+	Art.copy(Art.hero_key(), Art.npc_key(old))
+	var here := "hero-" + GameState.cid().validate_filename()
+	if Art.hero_key() == here:      # not one that lives in the roster, and is played elsewhere
+		Art.forget(Art.hero_body_key())
+	Art.forget(here)
+	GameState.make_way()
+	Chronicle.transcript = []
+	d["heir_of"] = old
+
+
+func _take_twin(nm: String) -> void:
+	if not Mode.can("send_message") or Combat.active():
+		return
+	var old := str(GameState.sheet().get("name", "")) if nm == "pc" else nm
+	var who := GameState.take_twin(nm)
+	if nm != "pc":
+		Art.copy(Art.npc_key(old), Art.npc_key(who))
+		_say_system("%s takes %s's place, and seems to know where everything is." % [who, old], "banner")
+		_render_sheet()
+		_last_player_msg = "I let %s join us." % who
+		_stream(Composer.envelope("[%s, the identical twin of our dead friend %s, joins us today. Comedy scene, 4 sentences: somebody takes %s for a ghost, the twin explains, and nobody believes there ever was a twin.%s]" % [who, old, who, GameState.here_pin()]))
+		return
+	Chronicle.transcript = []
+	Mode.enter("Exploration")
+	GameState.remember_adventure()
+	_render_sheet()
+	_say_system("%s takes up the tale, in %s's boots. They fit." % [who, old], "banner")
+	_last_player_msg = "I arrive."
+	_stream(Composer.envelope("[%s is dead and buried. I am %s, the identical twin nobody ever mentioned: same face, same clothes, same skills. Comedy scene, 5 sentences: I walk in, somebody screams that %s's ghost is here, I explain that I am the twin, and they refuse to believe there ever was one. End on a choice.%s]" % [old, who, old, GameState.here_pin()]))
 
 
 ## Commit the forged legend through the same engine math as ever, honoring
@@ -564,6 +606,8 @@ func _create_hero(nm: String, race: String, cls: String, rolled: Array[int], bac
 	# building one — and a pure function returning a Dictionary is finally
 	# something self_check can assert without standing up a scene.
 	var s := GameState.new_hero_sheet(nm, race, cls, rolled, background, extra)
+	if extra.has("heir_of"):
+		s.merge({"companions": GameState.sheet().get("companions", []), "partySeeded": true}, true)
 	GameState.set_sheet(s)
 	# Starting gear. In a compiled world the hero is armed from the world's own
 	# catalogue (material-true, world-flavoured) for their class archetype; a
@@ -607,6 +651,13 @@ func _create_hero(nm: String, race: String, cls: String, rolled: Array[int], bac
 	# home. (Its earlier fix was to make the CURRENCY match the chip; the real
 	# problem was saying it twice at all.)
 	_say_system("%s the %s %s steps into the tale." % [nm, race, cls], "anvil")
+	if extra.has("heir_of"):
+		Mode.enter("Exploration")
+		GameState.remember_adventure()
+		_last_player_msg = "I arrive."
+		_stream(Composer.envelope("[%s, the hero of this tale, is dead for good, and people here remember them. I am somebody else: %s, a level 1 %s %s%s. I arrive as a stranger. Open on somebody here grieving for %s; they tell me what was left unfinished, and ask whether I will take it up.%s]" % [extra["heir_of"], nm, race, cls,
+			(", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else "", extra["heir_of"], GameState.here_pin()]))
+		return
 	# The Campaign Forge already chose the GM's voice? Skip Session Zero and
 	# open the tale directly with the forged tone in force.
 	if GameState.state.get("gm") is Dictionary and not GameState.state.get("gm", {}).is_empty():
@@ -816,9 +867,18 @@ func _render_suggestions() -> void:
 		c.queue_free()
 	# Only in ordinary play: a fight has its own controls, and dialogue its own.
 	if _suggest_plate != null and is_instance_valid(_suggest_plate):
-		_suggest_plate.visible = Mode.state == "Exploration"
+		_suggest_plate.visible = Mode.state == "Exploration" or (Mode.state == "GameOver" and GameState.tale_over())
+	if Mode.state == "GameOver" and GameState.tale_over():
+		if GameState.twin_of("pc") != "":
+			_way_on("Play %s, the %s" % [GameState.twin_of("pc"), GameState.BORN[GameState._born("pc") - 1]], "Same skills, same level, same pack.", func(): _take_twin("pc"))
+		_way_on("Make a new hero for this world", "Everything stays as it was left. You start at level 1, with whoever is still in the party.", func():
+			if Mode.can("send_message"):
+				Mode.enter("CharacterForge")
+				_open_character_forge(true))
 	if Mode.state != "Exploration":
 		return
+	for nm in GameState.twins():
+		_way_on("Take in %s" % GameState.twin_of(nm), "%s's %s: same skills, same everything." % [nm, GameState.BORN[GameState._born(nm) - 1]], _take_twin.bind(nm))
 	var world: Dictionary = GameState.state.get("world", {}) if GameState.state.get("world") is Dictionary else {}
 	var here := str(world.get("here", ""))
 	var acts: Array = []
@@ -830,12 +890,9 @@ func _render_suggestions() -> void:
 		if not ready and rec["place"] in roads:
 			continue
 		roads.append(rec["place"])
-		var b := Button.new()
-		b.add_theme_font_size_override("font_size", 12)
-		b.text = "Hold %s for %s: %d %s" % [GameState.rite()["rite"], who, int(rec["price"]), GameState.currency()] if ready else "Go to %s for the dead" % rec["place"]
-		b.tooltip_text = "Until the end of day %d. %s" % [int(rec["until"]), "Something will fight to keep them: be ready first." if ready else "The rite costs %d %s." % [int(rec["price"]), GameState.currency()]]
-		b.pressed.connect(func(): _hold_rite(nm) if ready else _travel_to(str(rec["place"])))
-		_suggest.add_child(b)
+		_way_on("Hold %s for %s: %d %s" % [GameState.rite()["rite"], who, int(rec["price"]), GameState.currency()] if ready else "Go to %s for the dead" % rec["place"],
+			"Until the end of day %d. %s" % [int(rec["until"]), "Something will fight to keep them: be ready first." if ready else "The rite costs %d %s." % [int(rec["price"]), GameState.currency()]],
+			_hold_rite.bind(nm) if ready else _travel_to.bind(str(rec["place"])))
 	acts.append(["Look around", "I look around, taking in the details."])
 	if here != "":
 		acts.append(["Search this place", "I search %s carefully for anything of interest." % here])
@@ -863,6 +920,16 @@ func _render_suggestions() -> void:
 			_msg.grab_focus()
 			_msg.caret_column = _msg.text.length())
 		_suggest.add_child(b)
+
+
+## A button that does the thing at once, where the rest only put words in the box.
+func _way_on(says: String, hint: String, does: Callable) -> void:
+	var b := Button.new()
+	b.add_theme_font_size_override("font_size", 12)
+	b.text = says
+	b.tooltip_text = hint
+	b.pressed.connect(does)
+	_suggest.add_child(b)
 
 
 ## An ordinary drop, but the piece is SHOWN. R6 FUN-04/FUN-05: the bake put
@@ -1582,6 +1649,8 @@ func _epitaph() -> void:
 	if bool(GameState.rule("permadeath", false)):
 		_say_system("Permadeath — this save is being sealed into the archive.", "skull")
 		GameState.wipe_adventure(GameState.cid())
+		return
+	_say_system("The world goes on without them, and has room for another hero." if GameState.twin_of("pc") == "" else GameState.twin_line("pc"), "flame")
 
 
 ## Hold the rite for one of the dead: the price is paid, and what holds them comes.

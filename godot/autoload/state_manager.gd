@@ -42,7 +42,7 @@ const STATES := {
 	"Boot":              {"allowed": [], "to": ["MainMenu", "Loading"]},
 	"MainMenu":          {"allowed": ["navigate", "start_adventure", "forge", "settings"], "to": ["Settings", "CharacterCreation", "CampaignForge", "CharacterForge", "Loading", "MainMenu"]},
 	"CampaignForge":     {"allowed": ["forge", "navigate"], "to": ["MainMenu", "Loading"]},
-	"CharacterForge":    {"allowed": ["edit_hero", "navigate"], "to": ["MainMenu", "Loading", "Exploration"]},
+	"CharacterForge":    {"allowed": ["edit_hero", "navigate"], "to": ["MainMenu", "Loading", "Exploration", "GameOver"]},
 	"Settings":          {"allowed": ["navigate", "settings"], "to": ["MainMenu"]},
 	"Loading":           {"allowed": [], "to": ["Exploration", "Dialogue", "CharacterCreation", "CharacterForge", "MainMenu", "GameOver"]},
 	"CharacterCreation": {"allowed": ["edit_hero"], "to": ["Exploration", "MainMenu"]},
@@ -51,7 +51,7 @@ const STATES := {
 	"Combat":            {"allowed": ["send_message", "roll", "combat_action", "panels", "retell", "conjure"], "to": ["Exploration", "Death", "Victory", "MainMenu", "Pause", "LevelUp"]},
 	"Death":             {"allowed": ["death_save", "send_message", "panels"], "to": ["Combat", "Exploration", "GameOver", "LevelUp"]},
 	"Victory":           {"allowed": ["send_message", "panels", "roll"], "to": ["Exploration", "LevelUp", "Combat"]},
-	"GameOver":          {"allowed": ["send_message", "navigate"], "to": ["Exploration", "MainMenu"]},
+	"GameOver":          {"allowed": ["send_message", "navigate"], "to": ["Exploration", "CharacterForge", "MainMenu"]},
 	"LevelUp":           {"allowed": ["levelup"], "to": ["Exploration", "Combat", "Victory"]},
 	"Merchant":          {"allowed": ["buy", "shop", "send_message", "panels"], "to": ["Exploration", "Combat", "LevelUp"]},
 	# ── Declared, wired when their systems land (see FeatureMatrix) ──
