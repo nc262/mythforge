@@ -57,7 +57,7 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 	if to.get_file().begins_with("hero-"):
 		_find_fists(mesh, pos, uv, was.albedo_texture.get_image())
 	var skin := StandardMaterial3D.new()
-	skin.albedo_texture = _pack(was.albedo_texture, 1.28)      # the sculptor bleaches what it copies
+	skin.albedo_texture = _pack(was.albedo_texture, 1.28)      # the sculptor bleaches dull colours
 	var orm := _pack(was.metallic_texture, 1.0)
 	skin.metallic = 1.0
 	skin.metallic_texture = orm
@@ -108,8 +108,13 @@ func _pack(t: Texture2D, rich: float) -> Texture2D:
 		img.decompress()
 	if img.get_width() > SKIN:
 		img.resize(SKIN, SKIN, Image.INTERPOLATE_LANCZOS)
-	if rich != 1.0:
+	if rich != 1.0:      # only what is dull: a vivid colour is copied right, and pushing it turned a brown bugbear red
+		var plain := img.duplicate() as Image
 		img.adjust_bcs(1.0, 1.1, rich)
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := plain.get_pixel(x, y)
+				img.set_pixel(x, y, img.get_pixel(x, y).lerp(c, smoothstep(0.4, 0.65, c.s) * smoothstep(0.05, 0.2, c.v)))
 	img.generate_mipmaps()
 	var p := PortableCompressedTexture2D.new()
 	p.keep_compressed_buffer = true      # or it saves empty, and the figure is bright pink
