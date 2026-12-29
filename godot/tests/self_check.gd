@@ -817,6 +817,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_dying_and_back()
 	_aid_and_control()
 	_monk()
+	_waking_features()
 	_lasting_spells()
 	_control_spells()
 	_foes_cast()
@@ -3450,6 +3451,125 @@ func _monk() -> void:
 	GameState.state["sheet"] = was
 
 
+## The features that were on the sheet and did nothing in a fight.
+func _waking_features() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	var be := func(cls: String, lv: int, sub: String, feats: Array, more := {}):
+		GameState.state["sheet"].merge({"cls": cls, "classes": [], "subclass": sub, "level": lv, "race": "Human", "features": feats, "feats": [], "featUses": {}, "conditions": [], "companions": [],
+			"spells": [], "stamina": 20, "mana": 40, "hp": 200, "hpMax": 200, "abilities": {"STR": 16, "DEX": 10, "CON": 12, "INT": 10, "WIS": 10, "CHA": 18}}, true)
+		GameState.state["sheet"].merge(more, true)
+	var stage := func(foes: Dictionary, weapon := "Longsword"):
+		_stage([4, 5], foes, weapon)
+		GameState.state["sheet"]["hp"] = 200
+		Combat.combatant("pc").merge({"hp": 200, "hpMax": 200}, true)
+	var act := func(): Combat._budget(Combat.data())["attacksLeft"] = 5
+	# One more blow for the bonus action: in a rage, or for the god of war.
+	be.call("Barbarian", 3, "Berserker", ["Rage (…)", "Frenzy"])
+	stage.call({"Ogre": [5, 5]})
+	assert(not bool(Combat.maneuver("frenzy")["spent"]), "no frenzy without the rage")
+	GameState.state["sheet"]["conditions"] = [{"name": "raging (…)", "rounds": 10}]
+	assert(bool(Combat.maneuver("frenzy")["spent"]) and int(GameState.sheet()["stamina"]) == 18 and not bool(Combat.maneuver("frenzy")["spent"]))
+	for i in 2:
+		assert(bool(Combat.player_attack("Ogre")["spent"]), "blow %d of 2" % i)
+	assert(not bool(Combat.player_attack("Ogre")["spent"]), "...and no third")
+	# A vow falls on whoever you strike first, and on nobody else.
+	be.call("Paladin", 3, "Oath of Vengeance", ["Vow of Enmity"])
+	stage.call({"Ogre": [5, 5], "Goblin": [5, 6]})
+	assert(GameState.use_feature("Vow of Enmity") != "" and GameState.feature_why("Vow of Enmity") != "")
+	assert(str(Combat.forecast("pc", "Goblin")["mode"]) == "adv" and str(Combat.forecast("pc", "Ogre")["mode"]) == "adv")
+	Combat.player_attack("Ogre")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "adv" and str(Combat.forecast("pc", "Goblin")["mode"]) == "", "sworn against one")
+	# Light on the blade, and the aura.
+	be.call("Paladin", 6, "Oath of Devotion", ["Sacred Weapon"])
+	stage.call({"Ogre": [5, 5]})
+	var mod := int(Combat.forecast("pc", "Ogre")["atk"]["mod"])
+	GameState.use_feature("Sacred Weapon")
+	assert(int(Combat.forecast("pc", "Ogre")["atk"]["mod"]) == mod + 4)
+	var plain := Combat._save_mod("pc", "DEX")
+	GameState.state["sheet"]["features"].append("Aura of Protection (…)")
+	assert(Combat._save_mod("pc", "DEX") == plain + 4 and Combat.aura("Ogre") == 0, "your own side only")
+	# A god's hand and plain luck: paid for only when they change a miss.
+	for pair in [["guided", "Channel Divinity"], ["lucky", "Lucky"]]:
+		be.call("Cleric", 6, "War Domain", ["Channel Divinity (1/rest)", "Guided Strike"], {"feats": ["Lucky"], "abilities": {"STR": 10, "DEX": 10, "CON": 12, "INT": 10, "WIS": 10, "CHA": 10}})
+		stage.call({"Ogre": [5, 5]})
+		var p := float(Combat.forecast("pc", "Ogre")["chance"])
+		Combat.set_way(pair[0])
+		assert(float(Combat.forecast("pc", "Ogre")["chance"]) > p, pair[0])
+		var paid := 0
+		var hits := 0
+		for i in 400:
+			GameState.state["sheet"]["featUses"] = {}
+			Combat.combatant("Ogre")["hp"] = 900
+			act.call()
+			Combat.set_way(pair[0])
+			hits += int(str(Combat.player_attack("Ogre")["msg"]).contains("damage"))
+			paid += int(not GameState.sheet()["featUses"].is_empty())
+		assert(paid > 40 and paid < 360 and hits / 400.0 > p + 0.08, "%s: paid %d, hit %d of 400, plainly %.2f" % [pair[0], paid, hits, p])
+	assert(Combat.available_reactions(15, 12).has("luck"))
+	# Awe takes the near ones; tides are for one roll, and a real spell brings them back.
+	be.call("Warlock", 5, "The Archfey", ["Fey Presence"])
+	stage.call({"Ogre": [5, 5], "Goblin": [12, 5]})
+	assert(Combat.near_foes().size() == 1 and GameState.use_feature("Fey Presence").contains("Ogre") and Combat.spent(""), "an action, on the ogre alone")
+	be.call("Sorcerer", 5, "Wild Magic", ["Tides of Chaos"], {"spells": [{"name": "Fire Bolt", "level": 0}, {"name": "Chromatic Orb", "level": 1}]})
+	stage.call({"Ogre": [8, 5]})
+	assert(GameState.use_feature("Tides of Chaos") != "" and not Combat.spent("") and str(Combat.forecast("pc", "Ogre", "Fire Bolt")["mode"]) == "adv")
+	assert(not str(Combat.player_spell("Ogre", "Fire Bolt")["msg"]).contains("surge") and str(Combat.forecast("pc", "Ogre", "Fire Bolt")["mode"]) == "", "for one roll")
+	act.call()
+	assert(str(Combat.player_spell("Ogre", "Chromatic Orb")["msg"]).contains("surge") and GameState.feature_uses_left("Tides of Chaos") == 1)
+	# Quickened: both in one turn. Twinned: two of them, never the same one twice.
+	be.call("Sorcerer", 5, "", ["Metamagic (…)"], {"spells": [{"name": "Fire Bolt", "level": 0}, {"name": "Chromatic Orb", "level": 1}, {"name": "Fireball", "level": 3}]})
+	stage.call({"Ogre": [8, 5], "Goblin": [8, 8]})
+	assert(Combat.bends("Fireball") == ["quick"] and Combat.bends("Fire Bolt") == ["quick", "twin"] and Combat.bends("Shadow Step").is_empty())
+	Combat.set_bend("quick")
+	assert(bool(Combat.player_spell("Ogre", "Fire Bolt")["spent"]) and Combat.bend() == "" and int(GameState.sheet()["mana"]) == 37 and not Combat.spent("Fire Bolt"), "a bonus action")
+	Combat.combatant("Goblin")["hp"] = 900
+	Combat.combatant("Ogre")["hp"] = 900
+	Combat.set_bend("twin")
+	assert(bool(Combat.player_spell("Ogre", "Chromatic Orb")["spent"]) and int(GameState.sheet()["mana"]) == 33 and Combat.rays_left("Chromatic Orb") == 1, "twice the price")
+	assert(not bool(Combat.player_spell("Ogre", "Chromatic Orb")["spent"]) and bool(Combat.player_spell("Goblin", "Chromatic Orb")["spent"]) and int(GameState.sheet()["mana"]) == 33 and Combat.spent("Chromatic Orb"), "on another")
+	be.call("Sorcerer", 5, "", ["Metamagic (…)"], {"mana": 3, "spells": [{"name": "Chromatic Orb", "level": 1}]})
+	stage.call({"Ogre": [8, 5]})
+	assert(Combat.bends("Chromatic Orb").is_empty(), "you cannot pay for either")
+	# Marks: no save, a d6 on each hit, moved for nothing when the first one falls.
+	for nm in ["Hex", "Hunter's Mark"]:
+		be.call("Warlock", 5, "", [], {"mana": 10, "spells": [{"name": nm, "level": 1}, {"name": "Eldritch Blast", "level": 0}]})
+		stage.call({"Ogre": [5, 5], "Goblin": [5, 6]})
+		var hi := int(Combat.forecast("pc", "Ogre")["hi"])
+		var beam := int(Combat.forecast("pc", "Ogre", "Eldritch Blast")["hi"])
+		assert(bool(Combat.player_spell("Ogre", nm)["spent"]) and not Combat.spent("") and int(GameState.sheet()["mana"]) == 8, nm)
+		assert(int(Combat.forecast("pc", "Ogre")["hi"]) == hi + 6 and int(Combat.forecast("pc", "Goblin")["hi"]) == hi, nm)
+		assert(int(Combat.forecast("pc", "Ogre", "Eldritch Blast")["hi"]) == beam + (6 if nm == "Hex" else 0), "%s on a beam" % nm)
+		Combat.player_attack("Ogre")
+		assert(int(GameState.sheet()["mana"]) == 8 and Combat.holding() == nm and not Combat.called(nm), "a mark is no smite")
+		Combat._hurt("Ogre", 999)
+		Combat._budget(Combat.data())["bonusUsed"] = false
+		assert(Combat.called(nm) and bool(Combat.player_spell("Goblin", nm)["spent"]) and int(GameState.sheet()["mana"]) == 8 and Combat.has_cond("Goblin", Combat.does(nm)), "%s moves on" % nm)
+	# A save failed is rolled again, once.
+	be.call("Fighter", 9, "", ["Indomitable (…)"])
+	stage.call({"Ogre": [5, 5]})
+	assert(Combat._save({"mode": "", "save_mod": 0, "dc": 99, "bless": 0}, "pc").has("again") and not Combat._save({"mode": "", "save_mod": 0, "dc": 99, "bless": 0}, "pc").has("again"))
+	# A bard's die, for a friend: theirs until they swing.
+	be.call("Bard", 5, "", ["Bardic Inspiration d6 (…)"], {"companions": [{"name": "Brakka", "cls": "Fighter", "level": 5, "ac": 15, "hp": 40, "hpMax": 40}]})
+	stage.call({"Ogre": [6, 5]})
+	var pal := ""
+	for m in Combat.data()["combatants"]:
+		if m["side"] == "ally" and m["id"] != "pc":
+			pal = str(m["id"])
+	if pal == "":
+		pal = "cmp0"
+		var c := Combat.data()
+		c["combatants"].append({"id": pal, "name": "Brakka", "hp": 40, "hpMax": 40, "ac": 15, "init": 1, "side": "ally", "conditions": [], "cls": "Fighter"})
+		Combat.save(c)
+	var pos := Combat.positions()
+	pos[pal] = [5, 5]
+	Combat.save_positions(pos)
+	assert(bool(Combat.player_aid("Bardic Inspiration", pal)["spent"]) and int(Combat.forecast(pal, "Ogre")["bless"]) == 8 and GameState.feature_uses_left("Bardic Inspiration") == 2 and not Combat.spent(""), "given")
+	assert(int(Combat.forecast("pc", "Ogre")["bless"]) == 0, "and not kept")
+	Combat.npc_blow(Combat.combatant(pal), "Ogre")
+	assert(int(Combat.forecast(pal, "Ogre")["bless"]) == 0, "for one blow")
+	GameState.state["sheet"] = was
+
+
 ## Haste, vanishing, banishing and new shapes.
 func _control_spells() -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
@@ -4354,7 +4474,7 @@ func _aid_and_control() -> void:
 		if sp.has("does"):
 			known.append({"name": sp["name"], "level": sp["level"]})
 			assert(sp["does"] in ["heal", "step"] or fx.has(sp["does"]), "%s does something no rule knows: %s" % [sp["name"], sp["does"]])
-			assert(sp["does"] in ["step", "unconscious"] or Combat.is_aid(str(sp["name"])) or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
+			assert(sp["does"] in ["step", "unconscious"] or Combat.is_aid(str(sp["name"])) or Combat.is_mark(str(sp["name"])) or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
 	GameState.state["sheet"].merge({"cls": "Cleric", "level": 9, "features": [], "spells": known, "mana": 99999, "conditions": [], "hpMax": 24}, true)
 	var fresh := func(foes: Dictionary, friend: Array):
 		_stage([4, 5], foes)

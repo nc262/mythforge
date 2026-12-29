@@ -269,6 +269,8 @@
   {
    "slug": "hex",
    "name": "Hex",
+   "does": "hexed",
+   "bonus": true,
    "range": 90,
    "conc": true,
    "level": 1,
@@ -291,6 +293,8 @@
   {
    "slug": "hunters-mark",
    "name": "Hunter's Mark",
+   "does": "marked",
+   "bonus": true,
    "range": 90,
    "conc": true,
    "level": 1,
@@ -326,6 +330,17 @@
     "Warlock"
    ],
    "desc": "A bonus action and you are 30 feet away in silver mist. The great escape, bottled."
+  },
+  {
+   "slug": "bardic-inspiration",
+   "name": "Bardic Inspiration",
+   "does": "bardic",
+   "range": 60,
+   "bonus": true,
+   "level": 0,
+   "school": "Song",
+   "classes": [],
+   "desc": "A rousing word for a friend or for yourself: a die to add when it counts."
   },
   {
    "slug": "shadow-step",

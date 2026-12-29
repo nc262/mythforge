@@ -24,14 +24,15 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
-BT-11 is the rest of the battle overhaul; the rules so far are in
+BT-13 is the rest of the battle overhaul; the rules so far are in
 [Combat.md](Combat.md).
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
 | AT-24 | **Every foe a sculpted figure.** Twenty-two of 84 are done, all for fantasy worlds; the rest stand as painted cards. For each: describe it in `scripts/paint_foe.py` (no holes, no long shaggy fur, nothing hanging from the belt: they sculpt badly), paint, count its legs and heads at full size, `scripts/sculpt.py`, then look at it from four sides. About 7 minutes of GPU each. Foes a story or a forged world invents need it too, or the nearest one that exists | feature | L |
 | AT-25 | **The hero and companions as good as the foes.** A hero in cloth, leather, mail or plate is a sculpt now, man or woman, with their own skin, hair colour, weapon and shield. Left: helmets, hair styles, horns, tails and dragonborn; companions, who are still cards; the other worlds | feature | L |
-| BT-11 | **The class features still asleep.** The monk is done. These are on the sheet and do nothing in a fight: Frenzy, Vow of Enmity, Sacred Weapon, Guided Strike, Tides of Chaos, Fey Presence, Metamagic, Indomitable, Aura of Protection, Lucky, and Hex and Hunter's Mark. A bard's die goes only to the bard | bug | M |
+| PY-30 | **A world's own class titles are written and never shown.** The Worldsmith writes one for each of the 12 classes and a line on how magic looks there (Neon Spire's monk is a Chrome Ascetic), but only the words for mana and stamina are read (`GameState._world_word`). Show the title in the character forge, on the sheet and at level-up, and give the narrator the title and the line. Rules stay the same in every world | bug | S |
+| BT-13 | **The last few features that do nothing in a fight.** Misty Escape, Aura of Courage and the Devotion oath's calm, Preserve Life, College of Valor's die on damage, Slow Fall (nothing makes you fall). Metamagic has no pad button | bug | S |
 | PY-19 | **Screens that use their space.** The chat log leaves the middle ~40 % of the window empty; the Record and the Appearance rune have the same problem. Default: anchor the chat to the bottom, and make the body render larger | feel | M |
 | AT-20 | **City pins and menu icons that fit the world.** Places on the map have pictures of their own now (`map_place.gd`), but the round pins in the three city maps and the marks in `MythIcon` are still one shared set: a Capsule Hotel and a coaching inn share one tankard | feature | S |
 | PY-23 | **Weapons and armour that fit the world.** Non-fantasy worlds still get medieval gear. Cyber is written but not painted; steam, norse, pirate, everyday and space are unwritten. Needs the names approved first, then ~1.2 h of GPU per world. Includes PY-29 | feature | L |

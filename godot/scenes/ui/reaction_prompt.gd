@@ -8,7 +8,7 @@ extends AcceptDialog
 signal resolved(dmg: int, note: String)
 
 var pend: Dictionary = {}     # {enemy, total, ac, dmg, crit}
-var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock", "deflect"]
+var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock", "deflect", "luck"]
 
 
 func _ready() -> void:
@@ -69,6 +69,16 @@ func _ready() -> void:
 			var off := randi_range(1, 10) + Rules.ability_mod(int(s["abilities"].get("DEX", 10))) + int(s.get("level", 1))
 			resolve.call(maxi(0, int(pend["dmg"]) - off), "your palm knocks %d off the shot" % off))
 		box.add_child(b5)
+	if reactions.has("luck"):
+		var b6 := _ico_button("star", "Lucky — it rolls again (%d left)" % GameState.feature_uses_left("Lucky"))
+		b6.pressed.connect(func():
+			GameState.spend_use("Lucky")
+			var die := randi_range(1, 20)
+			if die < 20 and (die == 1 or die + int(pend.get("mod", 0)) < int(pend["ac"])):
+				resolve.call(0, "your luck holds, and the blow finds nothing")
+			else:
+				resolve.call(int(pend["dmg"]), "you push your luck, and it hits all the same"))
+		box.add_child(b6)
 	add_child(box)
 	confirmed.connect(func(): resolve.call(int(pend["dmg"]), ""))
 	# Escape or the X used to void the blow and leave the round waiting for ever.

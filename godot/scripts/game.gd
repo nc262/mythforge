@@ -2195,13 +2195,17 @@ func _on_combat_action(meta) -> void:
 		_render_combat()
 	elif m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
+	elif m.begins_with("meta:"):
+		Combat.set_bend("" if Combat.bend() == m.substr(5) else m.substr(5))
+		_battle_grid._look()
+		_render_combat()
 	elif m == "pow":
 		_stronger()
 	elif m.begins_with("way:"):
 		_choose_way(m.substr(4))
 	elif m.begins_with("feat:"):
 		var key := m.substr(5).uri_decode()
-		var why := GameState.feature_why(key) if not key in GameState.ANSWERS else "%s answers a blow: you are asked when one comes." % key
+		var why := GameState.feature_why(key) if not key in GameState.ANSWERS else ("%s works by itself: the first save you fail is rolled again." if key == "Indomitable" else "%s answers a blow: you are asked when one comes.") % key
 		if why != "":
 			_say_system(why)
 			return
@@ -2574,7 +2578,7 @@ func _cast_in_combat(nm: String) -> void:
 		_arm(nm)
 		_say_system("✦ %s ready — click %s. Esc puts it away." % [nm, "the board" if Combat.is_for_all(nm) else "yourself or a friend"])
 		return
-	if foes.size() == 1 and int(Rules.spell_named(nm).get("level", 0)) == 0:
+	if foes.size() == 1 and int(Rules.spell_named(nm).get("level", 0)) == 0 and Combat.bends(nm).is_empty():
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
 		return
 	_arm(nm)
@@ -2585,6 +2589,8 @@ func _arm(nm: String) -> void:
 	_armed_spell = nm
 	if Combat.power() != 0:
 		Combat.set_power(0)
+	if Combat.bend() != "":
+		Combat.set_bend("")
 	_battle_grid.armed = nm
 	if nm != "" and Combat.way() != "":
 		Combat.set_way("")
@@ -2902,6 +2908,8 @@ func _castable() -> Array[String]:
 	var soothing := RegEx.create_from_string("(?i)heal|restore|regain|cure|mend")
 	if str(s.get("subclass", "")) == "Way of Shadow" and int(s["stamina"]) >= Rules.STAMINA_COST["Shadow Step"]:
 		out.append("Shadow Step")
+	if GameState.has_trait("Bardic Inspiration") and GameState.feature_uses_left("Bardic Inspiration") > 0:
+		out.append("Bardic Inspiration")
 	for sp in s.get("spells", []):
 		var nm := str(sp.get("name", ""))
 		var desc := str(Rules.spell_named(nm).get("desc", ""))
@@ -2931,7 +2939,7 @@ func _combat_spell_row(c: Dictionary) -> String:
 	var dim := Ui.c("ink_dim").to_html(false)
 	var parts: Array = _castable().map(func(nm):
 		var lv := int(Rules.spell_named(nm).get("level", 0))
-		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, 0 if Combat.called(nm) or Combat.rays_left(nm) > 0 else Rules.mana_cost(lv)] if lv > 0 else ("\u00a0[color=%s]%d[/color]" % [dim, Rules.STAMINA_COST[nm]] if Rules.STAMINA_COST.has(nm) else "")))
+		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, 0 if Combat.called(nm) or Combat.rays_left(nm) > 0 else Rules.mana_cost(lv)] if lv > 0 else ("\u00a0[color=%s]%d[/color]" % [dim, Rules.STAMINA_COST[nm]] if Rules.STAMINA_COST.has(nm) else ("\u00a0[color=%s]×%d[/color]" % [dim, GameState.feature_uses_left(nm)] if Combat.does(nm) == "bardic" else ""))))
 	var bits: Array[String] = []
 	if not parts.is_empty():
 		bits.append("   ".join(parts))
@@ -2942,6 +2950,12 @@ func _combat_spell_row(c: Dictionary) -> String:
 		var next := 0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1
 		bits.append("\n[color=%s]%s for %d[/color]   [url=pow]%s for %d ›[/url]\n" % [Ui.c("gold").to_html(false), _bb(_armed_spell), Rules.mana_cost(base + Combat.power()),
 			"Stronger," if next > 0 else "Plain,", Rules.mana_cost(base + next)])
+	if _armed_spell != "" and str(Combat.current(c).get("id", "")) == "pc":
+		var bend: Array = Combat.bends(_armed_spell).map(func(k):
+			var on: bool = Combat.bend() == k
+			return "[url=meta:%s]%s%s[/url]\u00a0[color=%s]+%d[/color]" % [k, "▸\u00a0" if on else "", Combat.META[k][0], dim, Combat.bend_price(_armed_spell, Combat.power(), k)])
+		if not bend.is_empty():
+			bits.append("\n" + "   ".join(bend) + "\n")
 	if Combat.holding() != "":
 		bits.append("\n[color=%s]Keeping up %s[/color]\n" % [Ui.c("gold").to_html(false), _bb(Combat.holding())])
 	if str(Combat.current(c).get("id", "")) == "pc":
@@ -2952,6 +2966,8 @@ func _combat_spell_row(c: Dictionary) -> String:
 		var more := Combat.hands(Combat._budget(c))
 		if more > 0:
 			bits.append("[color=%s]fists\u00a0×%d[/color]" % [dim, more])
+		if Combat._budget(c).has("more"):
+			bits.append("[color=%s]one\u00a0more\u00a0blow[/color]" % dim)
 	return "    ".join(bits)
 
 
@@ -2966,7 +2982,7 @@ func _effort_row(s: Dictionary) -> String:
 	var used: bool = bool(Combat._budget(Combat.data()).get("bonusUsed", false))
 	var buys: Array = Combat.ways().map(func(w): return ["way:" + w, Combat.WAYS[w], w])
 	var uses: Array[String] = []
-	for k in ["sprint"] + (Combat.KI if Combat.martial() and GameState.has_trait("Ki (") else []):
+	for k in ["sprint"] + Combat.bonus_moves():
 		buys.append(["man:" + k, Combat.MANEUVERS[k][0], k])
 	var seen := {}
 	for f in s.get("features", []):
@@ -2976,7 +2992,7 @@ func _effort_row(s: Dictionary) -> String:
 		seen[key] = true
 		if key != "Combat Maneuver" and Rules.STAMINA_COST.has(key):   # a maneuver is a parry here, and asks when the blow comes
 			buys.append(["feat:" + key.uri_encode(), key, key])
-		elif key != "" and not key in GameState.ANSWERS:
+		elif key != "" and not key in GameState.ANSWERS + ["Bardic Inspiration"]:
 			var left := GameState.feature_uses_left(key)
 			var word := (key if key != "Wild Shape" or not GameState.in_form() else "Shed the shape").replace(" ", "\u00a0")
 			uses.append("[url=feat:%s]%s[/url]\u00a0[color=%s]×%d[/color]" % [key.uri_encode(), word, dim, left] if left > 0 else "[color=%s]%s\u00a0×0[/color]" % [dim, word])
@@ -2984,7 +3000,7 @@ func _effort_row(s: Dictionary) -> String:
 		var price := Combat.way_price(b[2])
 		var cost := int(price["n"])
 		var nm := str(b[1]).replace(" ", "\u00a0")
-		if int(price["have"]) < cost or (used and (str(b[2]) in ["shove"] + Combat.KI or GameState.feature_turn(str(b[2])) == "bonus action")):
+		if int(price["have"]) < cost or (used and (str(b[2]) in ["shove"] + Combat.BONUS or GameState.feature_turn(str(b[2])) == "bonus action")):
 			return "[color=%s]%s\u00a0%d[/color]" % [dim, nm, cost]
 		if Combat.way() == str(b[2]):
 			nm = "[color=%s]▸\u00a0%s[/color]" % [Ui.c("gold").to_html(false), nm]

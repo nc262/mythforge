@@ -247,6 +247,17 @@ Rough: the numbers below have been simulated, not played.
 | Open Hand, Shadow | a flurry's blows knock down (STR save); Shadow Step, 3 stamina and your bonus action: 60 ft to ground you can see, and advantage on your next blow |
 | Deflect Missiles | asked for when a shot lands: 1d10 + DEX + level off it |
 | Evasion, Danger Sense, Stillness of Mind | DEX saves for half cost you nothing, or half if you fail; advantage on them; fear is gone at the end of your turn |
+| Frenzy, War strike | in a rage, or for the War Domain: 2 stamina and your bonus action for one more blow |
+| Vow of Enmity | bonus action, once a rest: whoever you strike at next, you have advantage against until it falls (`_vow`) |
+| Sacred Weapon | bonus action, once a rest: your CHA to hit, for ten rounds |
+| Guided Strike, Lucky | ways to swing: +10 to hit for a Channel Divinity, or the die again for one of three luck. Paid only when it changes a miss. Luck also makes a blow at you roll again, when asked |
+| Aura of Protection | your CHA on every save of yours, and of friends within 10 ft (`aura`) |
+| Indomitable | works by itself: the first save you fail is rolled again, once a long rest |
+| Fey Presence | an action, once a rest: foes within 10 ft save on WIS or are frightened for two of their turns |
+| Tides of Chaos | costs no action: advantage on your next attack. Your next spell with a price then surges (`_surged`), for good, for ill or for a frog, and the tides are yours again |
+| Metamagic | with a spell in hand: Quicken it for 3 mana (bonus action), or Twin it for its price again (a second target, never the same one). `META`, `bends` |
+| Hex, Hunter's Mark | bonus action, no save, kept up: a d6 on every hit of yours, spells too for Hex. When the one that has it falls, moving it costs no mana |
+| Bardic Inspiration | in a fight it is given like a spell, to a friend or to yourself, within 60 ft |
 
 - Dice on top of a weapon's are `extras` on the attack (`_add_extras`), so the card's range,
   the roll and a critical all count them. `ways()` lists the swings this hero has right now.
@@ -266,6 +277,21 @@ spells cast:
 
 The same way of playing (every attack used) gives a fighter 78%, 89% on hard blows. At level
 9 with a friend against a troll and an ogre: monk 97%, fighter 73%. That is the one to watch.
+
+One ally, level 5, an ogre and a bandit, before and after (about 90 fights each; those marked
+* only 20 to 35, so within ten points or so):
+
+| | without | with |
+|---|---|---|
+| Vengeance, vow | 76% | 90% |
+| Devotion, sacred weapon | 76% | 85% |
+| Berserker, frenzy | 98% | 100% |
+| War cleric swinging a mace, war strike and guided | 7% | 27% |
+| Fighter, lucky | 77% | 94% |
+| Ranger, Hunter's Mark * | 72% | 85% |
+| Warlock, Hex * | 28% | 39% |
+| Sorcerer, quickened * | 24% | 60% |
+| Sorcerer against three bandits, twinned * | 47% | 78% |
 
 ## Height, flanking, doors and orders
 Rough: simulated and looked at, not played.

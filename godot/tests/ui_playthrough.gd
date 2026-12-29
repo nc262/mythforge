@@ -216,6 +216,7 @@ func _fight_it_out() -> void:
 	await _hold_ground(asked)
 	await _strange_magic(asked)
 	await _bare_hands(asked)
+	await _woken(asked)
 	await _down_and_out(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
@@ -588,6 +589,71 @@ func _hold_ground(asked: Array) -> void:
 	_ck(Combat.zones().is_empty() or not Combat.active(), "wall: the fight is over and it burns on")
 	GameState.state["sheet"] = was
 	print("  held ground: three rays and a wall of fire")
+
+
+## The features that woke up: their links are there, and a click does what it says.
+func _woken(asked: Array) -> void:
+	var was := GameState.sheet().duplicate(true)
+	var kit: Dictionary = GameState.inv().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Sorcerer", "classes": [], "subclass": "Wild Magic", "level": 5, "hp": 400, "hpMax": 400, "conditions": [], "featUses": {}, "feats": ["Lucky"],
+		"companions": [{"name": "Brakka", "cls": "Fighter", "level": 5, "ac": 15, "hp": 90, "hpMax": 90}], "stamina": 12, "mana": 30,
+		"spells": [{"name": "Fire Bolt", "level": 0}, {"name": "Hex", "level": 1}],
+		"features": ["Metamagic (…)", "Tides of Chaos", "Vow of Enmity", "Sacred Weapon", "Fey Presence", "Guided Strike", "Channel Divinity (…)", "Bardic Inspiration d6 (…)", "Indomitable (…)", "Rage (…)", "Frenzy"]}, true)
+	GameState.state["inv"] = {"items": [], "equipped": {}}
+	_game._start_combat("Ogre")
+	await _pump(asked)
+	for i in 6:
+		if Combat.waiting() or str(Combat.current(Combat.data())["id"]) != "pc":
+			_game._on_combat_action("cnext")
+			await _pump(asked)
+	var foe: Dictionary = Combat.hostiles("pc")[0]
+	foe["hp"] = 900
+	foe["hpMax"] = 900
+	_bring_one_near()
+	_game._render_combat()
+	var row: String = _game._combat_panel.text
+	for word in ["feat:Vow", "feat:Sacred", "feat:Fey", "feat:Tides", "way:guided", "way:lucky", "spl:Bardic", "spl:Hex"]:
+		_ck(row.contains("[url=" + word), "woken: the panel has no %s" % word)
+	_ck(not row.contains("feat:Indomitable") and not row.contains("feat:Bardic") and not row.contains("man:frenzy"), "woken: the panel offers what cannot be clicked")
+	# Quicken shows with a spell in hand, costs what it says, and goes away with the spell.
+	_game._on_combat_action("spl:Fire%20Bolt")
+	_ck(_game._armed_spell == "Fire Bolt" and _game._combat_panel.text.contains("[url=meta:quick]"), "woken: a cantrip flew before it could be quickened")
+	_game._on_combat_action("meta:quick")
+	_ck(_game._battle_grid._cost_rows("Fire Bolt").any(func(r): return str(r[0]).begins_with("Costs 3 of")), "woken: the card does not say what quickening costs")
+	_game._on_grid_token(str(foe["id"]))
+	await _pump(asked)
+	_ck(int(GameState.sheet()["mana"]) == 27 and not Combat.spent("") and Combat.bend() == "", "woken: quickened, and still an action to spend: %d" % int(GameState.sheet()["mana"]))
+	Combat._budget(Combat.data())["bonusUsed"] = false
+	_game._on_combat_action("feat:Rage")
+	Combat._budget(Combat.data())["bonusUsed"] = false
+	_game._render_combat()
+	_game._on_combat_action("man:frenzy")
+	_ck(_game._combat_panel.text.contains("more\u00a0blow"), "woken: a frenzy bought nothing")
+	var pal := ""
+	for m in Combat.data()["combatants"]:
+		if m["side"] == "ally" and m["id"] != "pc":
+			pal = str(m["id"])
+	Combat._budget(Combat.data())["bonusUsed"] = false
+	_game._arm("Bardic Inspiration")
+	_ck(str(_game._battle_grid._preview_aid(pal)["rows"]).contains("+1d8"), "woken: the card does not say what the die is")
+	_game._aid(pal)
+	_ck(Combat.has_cond(pal, "bardic") and GameState.feature_uses_left("Bardic Inspiration") == 2, "woken: the friend got no die")
+	var win := preload("res://scenes/ui/reaction_prompt.gd").new()
+	win.pend = {"enemy": foe, "total": 12, "ac": 30, "dmg": 30, "crit": false, "mod": 0}
+	win.reactions = ["luck"]
+	var got := []
+	win.resolved.connect(func(dmg, note): got.append_array([dmg, note]))
+	add_child(win)
+	for b in win.find_children("*", "Button", true, false):
+		if b.text.begins_with("Lucky"):
+			b.pressed.emit()
+	_ck(got.size() == 2 and str(got[1]).contains("luck") and GameState.feature_uses_left("Lucky") == 2, "woken: luck did nothing: %s" % [got])
+	_game._arm("")
+	_game._end_combat()
+	await _pump(asked)
+	GameState.state["sheet"] = was
+	GameState.state["inv"] = kit
+	print("  woken: quickened, frenzied, inspired and lucky")
 
 
 ## A monk by hand: the links are there, a flurry gives two blows, an arrow can be slapped away.

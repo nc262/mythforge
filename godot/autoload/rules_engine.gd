@@ -966,7 +966,7 @@ func mana_from_slots(s: Dictionary) -> int:
 ## sheet, its size worked out here; unlike mana an hour's rest fills it.
 const STAMINA_COST := {"hard": 2, "shove": 2, "sprint": 3,
 	"Second Wind": 4, "Rage": 4, "Action Surge": 4, "Combat Maneuver": 2,
-	"flurry": 2, "patient": 2, "wind": 2, "stun": 2, "Shadow Step": 3}
+	"flurry": 2, "patient": 2, "wind": 2, "stun": 2, "Shadow Step": 3, "frenzy": 2, "zeal": 2}
 
 
 ## Four, a tough body's share, and a point for each level of a class that lives by

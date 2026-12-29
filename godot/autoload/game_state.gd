@@ -1107,13 +1107,20 @@ const FEATURE_ACTIONS := {
 	"Bardic Inspiration": {"rest": "short", "uses": 3},
 	"Channel Divinity": {"rest": "short", "uses": 1},
 	"Wild Shape": {"rest": "short", "uses": 2},
+	"Vow of Enmity": {"rest": "short", "uses": 1},
+	"Sacred Weapon": {"rest": "short", "uses": 1},
+	"Fey Presence": {"rest": "short", "uses": 1},
+	"Tides of Chaos": {"rest": "long", "uses": 1},
+	"Indomitable": {"rest": "long", "uses": 1},
+	"Lucky": {"rest": "long", "uses": 3},
 }
 
 
 ## Asked for when a blow comes in (reaction_prompt.gd), never on your own turn.
-const ANSWERS := ["Combat Maneuver", "Cutting Words"]
+const ANSWERS := ["Combat Maneuver", "Cutting Words", "Indomitable"]
 ## What the rest take of your turn in a fight.
 const FEATURE_TURN := {"Second Wind": "bonus action", "Rage": "bonus action", "Arcane Ward": "bonus action", "Bardic Inspiration": "bonus action",
+	"Vow of Enmity": "bonus action", "Sacred Weapon": "bonus action", "Fey Presence": "action",
 	"Lay on Hands": "action", "Channel Divinity": "action", "Wild Shape": "action"}
 
 
@@ -1154,17 +1161,27 @@ func feature_why(key: String) -> String:
 	if key == "Arcane Ward" and _under("arcane ward"):
 		return "Your ward still stands."
 	if not Combat.active():      # or an hour's rest would be worth several of them
-		return "%s is for the thick of a fight." % key if key in ["Second Wind", "Action Surge"] else ""
+		return "%s is for the thick of a fight." % key if key in ["Second Wind", "Action Surge", "Vow of Enmity", "Sacred Weapon", "Fey Presence", "Tides of Chaos"] else ""
 	if str(Combat.current(Combat.data()).get("id", "")) != "pc" or int(s["hp"]) <= 0:
 		return "It is not your turn."
 	var b := Combat._budget(Combat.data())
+	if key == "Tides of Chaos":
+		return ""
 	if key == "Action Surge":
 		return "You can surge once a turn." if bool(b.get("surged", false)) else ""
 	if bool(b.get("bonusUsed", false)) if feature_turn(key) == "bonus action" else int(b.get("attacksLeft", 0)) < int(b.get("attacksMax", 1)):
 		return "Your %s is spent this turn." % feature_turn(key)
 	if key == "Channel Divinity" and Combat.turnable().is_empty():
 		return "There are no undead within 30 ft to turn."
+	if key == "Fey Presence" and Combat.near_foes().is_empty():
+		return "Nobody is within 10 ft to see it."
 	return "You are not hurt." if key in ["Second Wind", "Lay on Hands"] and int(s["hp"]) >= int(s["hpMax"]) else ""
+
+
+func spend_use(key: String) -> void:
+	var s := sheet()
+	s["featUses"] = s.get("featUses", {}).merged({key: int(s.get("featUses", {}).get(key, 0)) + 1}, true)
+	set_sheet(s)
 
 
 ## Pay for it and apply the effect. → in-fiction note for the GM, "" if it cannot be used.
@@ -1219,6 +1236,18 @@ func use_feature(key: String) -> String:
 		"Bardic Inspiration":
 			s["conditions"] = s.get("conditions", []) + [{"name": "bardic inspiration (+1d%d to your next attack)" % _bard_die(s), "bless": _bard_die(s), "rounds": 100}]
 			note = "*Bardic Inspiration — a rousing word, and a **1d%d** on your next attack.*" % _bard_die(s)
+		"Vow of Enmity":
+			Combat.save(Combat.data().merged({"_vow": "?"}, true))
+			note = "*Vow of Enmity — the next foe you strike at is the one: advantage on every attack against it until it falls.*"
+		"Sacred Weapon":
+			var shine := maxi(1, Rules.ability_mod(int(s["abilities"].get("CHA", 10))))
+			s["conditions"] = s.get("conditions", []) + [{"name": "sacred weapon (+%d to hit)" % shine, "rounds": 10}]
+			note = "*Sacred Weapon — your weapon burns with quiet light: **+%d** to hit for ten rounds.*" % shine
+		"Fey Presence":
+			note = Combat.fey_presence()
+		"Tides of Chaos":
+			Combat.save(Combat.data().merged({"_tides": true}, true))
+			note = "*Tides of Chaos — luck bends your way: advantage on your next attack. Your next real spell will go strange.*"
 		"Channel Divinity":
 			note = Combat.turn_undead() if Combat.active() else "*Channel Divinity — you invoke your deity's power: turn undead, a sacred weapon, or your oath's channel. Tell the GM which.*"
 		"Wild Shape":

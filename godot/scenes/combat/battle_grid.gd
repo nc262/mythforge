@@ -485,8 +485,12 @@ func _cost_rows(nm: String) -> Array:
 		rows.append(["Already paid for", "ink_soft"])
 	elif Rules.STAMINA_COST.has(nm):
 		rows.append(["Costs %d of your %d %s" % [Rules.STAMINA_COST[nm], int(GameState.sheet()["stamina"]), GameState.stamina_word()], "ink_soft"])
-	elif lv > 0:
-		rows.append(["Costs %d of your %d %s" % [Rules.mana_cost(lv + Combat.power()), int(GameState.sheet()["mana"]), GameState.mana_word()], "ink_soft"])
+	elif Combat.does(nm) == "bardic":
+		rows.append(["%d left until you rest" % GameState.feature_uses_left(nm), "ink_soft"])
+	elif lv > 0 or Combat.bend() != "":
+		rows.append(["Costs %d of your %d %s" % [Rules.mana_cost(lv + Combat.power()) + Combat.bend_price(nm, Combat.power()), int(GameState.sheet()["mana"]), GameState.mana_word()], "ink_soft"])
+	if Combat.bend() == "twin":
+		rows.append(["Then once more, on another target", "gold"])
 	if Combat.spent(nm):
 		rows.append(["Your %s is spent this turn" % ("bonus action" if Combat._bonus(nm) else "action"), "ink_soft"])
 	elif Combat._bonus(nm):
@@ -619,7 +623,7 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	var a: Dictionary = f["atk"]
 	var grip := Combat.does(armed)
 	rows.push_front([_shove_word(Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id), id) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
-		else ("%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
+		else ("+1d6 on every hit of yours" if Combat.is_mark(armed) else "%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
 	if str(a["leaves"]) != "":
 		rows.append(["Leaves it %s" % Combat._shown_word(str(a["leaves"])), "gold"])
 	rows.append_array(f["notes"])
@@ -629,7 +633,7 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		var p := Combat.way_price(Combat.way())
 		if int(p["n"]) > 0:
 			rows.append(["%s: costs %d of your %d %s%s" % [Combat.WAYS[Combat.way()], p["n"], p["have"], p["of"],
-				{"shove": ", and your bonus action", "smite": ", if it lands", "stun": ", if it lands: CON save or its turn is lost"}.get(Combat.way(), "")], "ink_soft"])
+				{"shove": ", and your bonus action", "smite": ", if it lands", "stun": ", if it lands: CON save or its turn is lost", "guided": ", and only if you would have missed", "lucky": ", and only if you miss"}.get(Combat.way(), "")], "ink_soft"])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 
