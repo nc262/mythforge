@@ -1421,6 +1421,14 @@ func out_of_town() -> bool:
 	return spot() != "" and bool(state["world"].get("away", false))
 
 
+## Where you are, as the header and the narrator should hear it.
+func whereabouts() -> String:
+	if out_of_town():
+		return spot().capitalize()
+	var inn := tavern_of(here())
+	return "%s, %s" % [inn, here()] if inn != "" and spot().begins_with(inn) else here()
+
+
 ## The party is at `place`, which the chart has. → did it move?
 func arrive(place: String) -> bool:
 	var world: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
@@ -1445,7 +1453,13 @@ func stand(place: String, ground: String, told := "") -> void:
 	# It may not send you to a place the turn never named: out of a cave, it picked the market.
 	if place != here() and told != "" and not told.containsn(place.trim_prefix("The ")) and not Array(place.to_lower().split(" ", false)).any(func(w): return w.length() >= 5 and told.containsn(w)):
 		known = false
-	var room: bool = known and place == tavern_of(here())      # AT-17: inside the town
+	ground = RegEx.create_from_string("(?i)^(?:the )?(?:ground|floor) (?:of|in) (?:the |an? )?").sub(ground.strip_edges(), "")
+	# In town, "a tavern" is its tavern, also when the reading named the town or nothing.
+	var inn := tavern_of(here())
+	if inn != "" and not out_of_town() and (not known or place == here()) and RegEx.create_from_string("(?i)\\b(?:tavern|taproom|common room|inn)\\b").search(ground) != null:
+		place = inn
+		known = true
+	var room: bool = known and place == inn      # AT-17: inside the town
 	if known and not room:
 		arrive(place)
 	var world: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
@@ -1468,7 +1482,7 @@ func here() -> String:
 ## someone. Recency wins in a long context, so the pin has to travel WITH the
 ## instruction, not sit above it.
 func here_pin() -> String:
-	var h := here()
+	var h := whereabouts()
 	if h == "":
 		return " I am where the last scene left me; do not relocate me."
 	return " I am at %s and I have not travelled — I wake exactly there. Do not move me to another place; if travel happens, it happens because I choose it." % h

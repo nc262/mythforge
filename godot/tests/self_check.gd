@@ -592,6 +592,15 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(GameState.here() == "Hearthwood Market" and GameState.state["world"]["away"] and Composer.scene_context().contains("a dark cave (near Hearthwood Market)"), "a turn that names no place moved the pin")
 	GameState.stand("The Ember & Oak", "common room", "We step into the Ember & Oak.")
 	assert(GameState.here() == "Hearthwood Market" and not GameState.state["world"]["away"] and Combat.stencil_for("Hearthwood Market", "settlement", GameState.spot()) == "hall", "the town's own tavern is not fought in as a tavern")
+	assert(GameState.whereabouts() == "The Ember & Oak, Hearthwood Market", "in the tavern, the header says %s" % GameState.whereabouts())
+	for at in [["none of these", "the ground of a tavern common room"], ["Hearthwood Market", "tavern common room"]]:
+		GameState.stand(at[0], at[1], "The thug falls.")
+		assert(GameState.spot() == "The Ember & Oak, tavern common room" and not GameState.out_of_town(), "still in the tavern, and it reads '%s'" % GameState.spot())
+	GameState.stand("Hearthwood Market", "market square", "Out into the market.")
+	assert(GameState.whereabouts() == "Hearthwood Market", "out of the tavern, the header keeps you in it")
+	GameState.stand("none of these", "muddy road", "I leave town.")
+	GameState.stand("none of these", "roadside inn", "I step into the inn.")
+	assert(GameState.whereabouts() == "Roadside Inn", "an inn on the road is taken for the town's")
 	GameState.stand("The Old Chapel", "nave", "I walk to the old chapel.")
 	assert(GameState.here() == "The Old Chapel" and GameState.spot() == "nave", "the story no longer moves the pin")
 	GameState.character = _was_c
@@ -3304,6 +3313,19 @@ func _hero_turn(fresh := false) -> void:
 
 
 ## Two foes and the hero on bare open ground, exactly where the rule needs them.
+## BT-18: three of a kind are told apart by a mark, and stay what they are.
+func _check_marks() -> void:
+	var names := {}
+	for i in 6:
+		names[Combat.one_of("Thug", i)] = true
+	assert(names.size() == 6 and Combat.one_of("Thug", 0) == Combat.one_of("Thug", 0), "two thugs share a name")
+	for e in Rules.bestiary:
+		var nm := str(e["name"])
+		for mark in Combat.MARKS:
+			var one := "%s %s" % [mark, nm]
+			assert(Combat._kind_of({"name": one}) == nm and Combat.bestiary_for(one).get("name") == nm and Combat.traits_of(one) == Combat.traits_of(nm), "a %s is no longer a %s" % [one, nm])
+
+
 ## BT-16: threats, mercy and giving up.
 func _check_words() -> void:
 	for w in [["Surrender and I'll let you live!", "spare"], ["Drop your weapons and nobody else has to die", "spare"], ["I offer them mercy", "spare"], ["I tell him he can still walk away", "spare"], ["I'll spare your life", "spare"],
@@ -4644,6 +4666,7 @@ func _running_away() -> void:
 	assert(Combat.combatant("Goblin")["asked"] == ["hurt"], "badly hurt is a reason")
 	_check_spoils()
 	_check_words()
+	_check_marks()
 	# It runs without a blow, for the nearest rim that is not past you, twice its walk a turn.
 	_stage([4, 5], {"Goblin": [5, 5]})
 	Combat._lay_on("Goblin", {"name": "routed"})

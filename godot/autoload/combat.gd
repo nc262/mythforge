@@ -4250,8 +4250,18 @@ func leaves_behind(nm: String) -> String:
 	return "parts" if _made_re.search(nm) != null else "meat" if _wild_re.search(nm) != null else "" if _mindless_re.search(nm) != null else "coin"
 
 
+## What tells three thugs apart, on the board and in the story: numbered, the narrator
+## wrote "Thug 1 sneers". None of these may change what a creature is or does.
+const MARKS := ["Scarred", "Lean", "Broad", "Grim", "Ragged", "Crooked", "Weathered", "Quiet"]
+
+
+## The `i`th of several `kind`. The same all day, so a fight told twice is not joined twice.
+func one_of(kind: String, i: int) -> String:
+	return "%s %s" % [MARKS[(hash(kind + str(GameState.state.get("clock", {}).get("day", 1))) + i) % MARKS.size()], kind]
+
+
 func _kind_of(m: Dictionary) -> String:
-	return RegEx.create_from_string("\\s+\\d+$").sub(str(m.get("name", "")), "")
+	return RegEx.create_from_string("^(?:%s)\\s+(?=\\S)|\\s+\\d+$" % "|".join(MARKS)).sub(str(m.get("name", "")), "")
 
 
 ## Coin and things off the ones who fell. Whoever got away kept theirs, except what they

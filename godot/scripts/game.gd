@@ -1009,7 +1009,9 @@ func _scroll_bottom() -> void:
 
 # ── Sending / streaming ──────────────────────────────────────────────────────
 func _send(raw: String) -> void:
-	if not Mode.can("send_message"):
+	# A die in the air asks the narrator when it lands. Sent before that, both asked at
+	# once: the words were lost, and the page blamed the engine.
+	if not Mode.can("send_message") or _sweeping or _die_layer.visible:
 		# R8-09 — this used to return in silence. The typed words stayed in the
 		# box, nothing moved, and the player believed they had acted; I lost a
 		# whole action to it mid-playtest. Refusing is fine — refusing quietly
@@ -1618,7 +1620,7 @@ func _start_combat(foes: String, how := "open", said := "") -> void:
 		if nm == "":
 			continue
 		for i in count:
-			var label := nm.capitalize() if count == 1 else "%s %d" % [nm.capitalize(), i + 1]
+			var label := nm.capitalize() if count == 1 else Combat.one_of(nm.capitalize(), i)
 			if first:
 				Sfx.play("sting")
 				var line := Combat.enter(label)
@@ -2389,8 +2391,8 @@ func _my_turn() -> bool:
 	var cur: Dictionary = Combat.current(Combat.data())
 	if str(cur.get("id", "")) == "pc":
 		return int(cur["hp"]) > 0
-	_say_system(("The %s is quicker than you — let it act first." if Combat.waiting() \
-		else "It is still the %s's turn — end it to come back to yours.") % str(cur.get("name", "foe")), "hourglass")
+	_say_system(("%s is quicker than you: let that turn play out." if Combat.waiting() \
+		else "%s still has the turn. End it to come back to yours.") % Combat._named(cur), "hourglass")
 	return false
 
 
@@ -2980,7 +2982,7 @@ func _render_combat() -> void:
 	var lines: Array[String] = []
 	var mine: bool = str(cur.get("id", "")) == "pc" and int(cur["hp"]) > 0
 	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n" % [Ui.ico("sword", 18), gold, int(c.get("round", 1))] + ("You are dying." if saving else "[url=cnext]%s ›[/url]    %s" % [
-		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)]))
+		"%s moves first" % Combat._named(cur) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)]))
 	var door := Combat.door_by("pc") if mine else {}
 	var cost := Combat.OPENING if bool(door.get("shut", false)) else 1
 	if not door.is_empty() and int(Combat.move_budget(c)["left"]) >= cost:
@@ -3013,7 +3015,7 @@ func _render_combat() -> void:
 			row = "%s[color=%s]%s[/color]  0/%d%s\n   %s" % [here, color, _bb(str(m.get("name", "?"))), hp_max,
 				"   [url=aid:%s]steady %d%%[/url]" % [str(m["id"]), Combat.steady_odds("pc")] if near else "", Combat.down_word(m)]
 		elif str(m.get("id")) != "pc":
-			row += "   " + ("[url=ord:%s]%s[/url]" if mine else "%.0s%s") % [str(m.get("id")), Combat.ORDERS.get(str(m.get("order", "")), "")]
+			row += "   " + ("[url=ord:%s]" % m["id"] if mine else "") + str(Combat.ORDERS.get(str(m.get("order", "")), "")) + ("[/url]" if mine else "")
 		lines.append(row)
 	_combat_panel.text = "\n".join(lines)
 	_render_init_rail(c, cur)
@@ -4067,9 +4069,7 @@ func _render_chips() -> void:
 	bits.append("%s %d %s" % [Ui.ico("coins", 15), int(sh.get("gold", 0)), GameState.currency()])
 	var wx := str(c.get("wx", {}).get("name", "")) if c.get("wx") is Dictionary else ""
 	bits.append("%s %s · Day %d %s" % [Ui.ico("hourglass", 15), GameState.TIMES[clampi(int(c.get("ti", 0)), 0, GameState.TIMES.size() - 1)], int(c.get("day", 1)), wx])
-	var here := str(GameState.state.get("world", {}).get("here", "")) if GameState.state.get("world") is Dictionary else ""
-	if GameState.out_of_town():
-		here = _bb(GameState.spot().capitalize())
+	var here := _bb(GameState.whereabouts())
 	if here != "":
 		bits.append("%s %s" % [Ui.ico("compass", 15), here])
 	var quests = GameState.state.get("quests", [])
