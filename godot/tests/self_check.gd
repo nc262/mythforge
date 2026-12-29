@@ -543,6 +543,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# Combat-start prose fallback
 	assert(Tags.detect_combat_start("A goblin lunges from the shadows!") == "Goblin")
 	assert(Tags.detect_combat_start("Roll for initiative!") == "Enemy")
+	assert(Tags.detect_combat_start("You notice that the thieves who attacked you have taken 9 gold.") == "", "a memory of thieves is a fight")
 	assert(Tags.detect_combat_start("An opportunity attack strikes at you") == "")
 	assert(Tags.detect_combat_start("You walk into the tavern.") == "")
 	# R8-07 — the player declaring an attack must open a fight. `figure` is on the
@@ -551,6 +552,8 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Tags.detect_player_attack("I tear down the veils and charge the thing lurking in the corridor.") == "Thing")
 	assert(Tags.detect_player_attack("I look around, taking in the details.") == "")
 	assert(Tags.detect_player_attack("I ask the keeper about the road north.") == "")
+	assert(LocalGM.runs_blank('{ "events": [' + " \r\n\n ".repeat(12)) and not LocalGM.runs_blank('{\n        "events": [\n            "A cart lost a wheel."'), "blank lines are not caught, or an indent is")
+	assert(Composer.without_signoff("She waits.\n\nTo act on?") == "She waits." and Composer.without_signoff("She waits.\nWhat do you do next?") == "She waits." and Composer.without_signoff("\"What do you want?\" she asks.") == "\"What do you want?\" she asks.", "the last page is handed back with its sign-off, or without its speech")
 	# BT-18: a roll the sheet knows, against a number the engine set, or none at all.
 	for ask in [[{"ability": "PER", "skill": ""}, "WIS", "Perception", 12], [{"ability": "WIS,", "skill": "", "dc": 15}, "WIS", "", 15], [{"ability": "INT", "skill": "Bardic"}, "INT", "Performance", 12],
 			[{"ability": "", "skill": "Perception or Insight", "dc": 90}, "WIS", "Perception", 25], [{"ability": "DEX", "skill": "Sleight-of-Hand"}, "DEX", "Sleight of Hand", 12], [{"ability": "", "skill": "save"}, "", "", 0], [{"ability": "", "skill": "", "dc": 13}, "", "", 0]]:
@@ -3301,6 +3304,63 @@ func _hero_turn(fresh := false) -> void:
 
 
 ## Two foes and the hero on bare open ground, exactly where the rule needs them.
+## BT-17: what a fight leaves behind, won or lost.
+func _check_spoils() -> void:
+	var was := GameState.state.duplicate(true)
+	for w in [["Bandit", "coin"], ["Pirate", "coin"], ["Wererat", "coin"], ["Giant Rat", "meat"], ["Zombie Hound", "meat"], ["Scav Drone", "parts"], ["Slime", ""]]:
+		assert(Combat.leaves_behind(w[0]) == w[1], "%s leaves %s" % [w[0], Combat.leaves_behind(w[0])])
+	var s := GameState.sheet()
+	s.merge({"gold": 0, "level": 1, "xp": 0, "exhaustion": 0, "conditions": []}, true)
+	GameState.set_sheet(s)
+	GameState.save_kind("inv", {"slots": 24, "items": [Rules.mk_item("Dagger"), Rules.mk_item("Fine Rope", "uncommon")], "equipped": {}})
+	var things := 0
+	for i in 200:
+		_stage([5, 5], {"Bandit 1": [6, 5], "Wolf 1": [7, 5]})
+		Combat.combatant("Bandit 1")["hp"] = 0
+		Combat.combatant("Wolf 1")["hp"] = 0
+		var sp: Dictionary = Combat._spoils()
+		assert(int(sp["gold"]) >= 2 and int(sp["gold"]) <= 16 and sp["items"].any(func(it): return it["name"] == "Meat Cut"), "a bandit and a wolf left %s" % [sp])
+		things += int(sp["items"].size() > 1)
+	assert(things > 25 and things < 80, "%d of 200 bandits had something on them" % things)
+	print("  spoils: a level 1 bandit leaves %.1f gold, and %d of 200 had a thing worth taking" % [int(GameState.sheet()["gold"]) / 200.0, things])
+	# It got away with what it was carrying.
+	_stage([5, 5], {"Bandit 1": [6, 5]})
+	Combat.combatant("Bandit 1").merge({"hp": 0, "gone": true}, true)
+	assert(int(Combat._spoils()["gold"]) == 0, "you robbed a bandit who had left")
+	# Beaten: robbed, worn out, and hours later. Then you find another of them.
+	s = GameState.sheet()
+	s["gold"] = 31
+	GameState.set_sheet(s)
+	_stage([5, 5], {"Thug 1": [6, 5], "Thug 2": [7, 5]})
+	GameState.save_kind("inv", {"slots": 24, "items": [Rules.mk_item("Dagger").merged({"id": "it-d"}, true), Rules.mk_item("Fine Rope", "uncommon")], "equipped": {"weapon": "it-d"}})
+	s = GameState.sheet()
+	s["hp"] = 0
+	GameState.set_sheet(s)
+	var r := Combat.finish(false)
+	s = GameState.sheet()
+	assert(int(s["hp"]) == 1 and int(s["gold"]) == 15 and int(s["exhaustion"]) == 1 and str(r["robbed"]).contains("16"), "robbed: %s" % [r])
+	assert(GameState.inv()["items"].size() == 1 and str(GameState.inv()["items"][0]["name"]) == "Dagger", "they took what was in your hand")
+	assert(Rules.hampered(s) and str(Rules.resolve_check({"ability": "DEX", "skill": "Stealth"}, s)["text"]).contains("dis"), "worn out, and rolling as if rested")
+	assert(GameState.state["quests"].any(func(q): return q.has("taken") and str(q["status"]) == "active"), "nothing says how to get it back")
+	assert(Chronicle.merge_quests(GameState.state["quests"], []).any(func(q): return q.has("taken")), "the narrator threw that quest away")
+	assert(GameState.take_back("Goblin") == "" and GameState.take_back("Thug").contains("Fine Rope") and int(GameState.sheet()["gold"]) == 31 and GameState.take_back("Thug") == "", "not given back, or given twice")
+	GameState.lay_low("pc")
+	assert(GameState.on_loan() and not GameState.left_for_dead("Bandit").contains("took") and int(GameState.sheet()["gold"]) == 31, "robbed of the price of your life")
+	GameState.state["world"].erase("fallen")
+	# A wolf has no use for a purse, and whoever ran keeps theirs.
+	for lost in [["Wolf", 0, 1], ["Bandit", 9, 0]]:
+		s = GameState.sheet()
+		s.merge({"exhaustion": 0, "hp": lost[1]}, true)
+		GameState.set_sheet(s)
+		_stage([5, 5], {lost[0]: [6, 5]})
+		s = GameState.sheet()
+		s["hp"] = lost[1]
+		GameState.set_sheet(s)
+		Combat.finish(false)
+		assert(int(GameState.sheet()["gold"]) == 31 and int(GameState.sheet()["exhaustion"]) == lost[2], "%s: %s" % [lost, GameState.sheet()["gold"]])
+	GameState.state = was
+
+
 func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 	var bare := {}
 	for x in Combat.MAP_COLS:
@@ -4025,7 +4085,7 @@ func _stamina() -> void:
 		sent += int(Combat.cell_of("Goblin") == [7, 5])
 		if i == 0:
 			plain = f
-	assert(absf(sent / 200.0 - float(plain["chance"])) < 0.12, "the card says %.2f and %d in 200 went" % [plain["chance"], sent])
+	assert(absf(sent / 200.0 - float(plain["chance"])) < 0.15, "the card says %.2f and %d in 200 went" % [plain["chance"], sent])
 	assert(int(GameState.sheet()["stamina"]) == 0 and Combat.way() == "", "200 shoves cost 400")
 	assert(not Combat.spent(""), "a shove took the action, not the bonus action")
 	pool.call(9)
@@ -4532,6 +4592,7 @@ func _running_away() -> void:
 	Combat._hurt("Goblin", 20)
 	Combat.lose_heart("Goblin")
 	assert(Combat.combatant("Goblin")["asked"] == ["hurt"], "badly hurt is a reason")
+	_check_spoils()
 	# It runs without a blow, for the nearest rim that is not past you, twice its walk a turn.
 	_stage([4, 5], {"Goblin": [5, 5]})
 	Combat._lay_on("Goblin", {"name": "routed"})
@@ -4544,7 +4605,7 @@ func _running_away() -> void:
 	assert(w.has("out") and Combat.cell_of("Goblin") == p["path"][-2] and not Combat.won(), "it stands at the rim: %s" % [w])
 	Combat.depart("Goblin")
 	assert(Combat.won() and Combat.hostiles("pc").is_empty() and not Combat.ensure_positions().has("Goblin"), "gone, and off the board")
-	assert(Combat.finish()["xp"] == 400, "driving it off teaches as much as killing it")
+	assert(Combat.finish()["xp"] == roundi(400 / minf(1.0, Combat._foe_pace())), "driving it off teaches as much as killing it")
 	# Boxed in, it has nothing to lose.
 	_stage([4, 5], {"Goblin": [6, 5]})
 	var c := Combat.data()

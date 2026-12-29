@@ -421,7 +421,7 @@ func merge_quests(current: Array, from_model: Array) -> Array:
 	# carrying the same title is the model restating one.
 	var engine_titles: Array = []
 	for q in current:
-		if q is Dictionary and (q.has("trouble") or q.has("fallen")):
+		if q is Dictionary and (q.has("trouble") or q.has("fallen") or q.has("taken")):
 			out.append(q)
 			engine_titles.append(str(q.get("title", "")).to_lower())
 	for q in from_model:
@@ -502,7 +502,10 @@ func world_tick() -> Dictionary:
 	var events: Array[String] = []
 	if parsed.get("events") is Array:
 		for ev in parsed["events"]:
-			var s := str(ev).strip_edges()
+			var s := str(ev).strip_edges().trim_prefix(":").strip_edges()
+			var stop := s.rfind(". ")
+			if stop > 30 and not s.right(1) in [".", "!", "?", "\""]:      # cut off at the limit, mid-sentence
+				s = s.left(stop + 1)
 			if s != "":
 				events.append(s.left(240))
 	var nq: Dictionary = {}

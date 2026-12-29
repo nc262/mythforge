@@ -935,6 +935,30 @@ func _way_on(says: String, hint: String, does: Callable) -> void:
 	_suggest.add_child(b)
 
 
+## A thing won: a common dagger shimmers, a legendary stops the world (MIL §9/§13).
+func _show_loot(nm: String, rarity: String, rolled := {}) -> void:
+	var icon: Texture2D = Art.item_tex_for(rolled) if not rolled.is_empty() else Art.item_tex(nm)
+	# MIL §9/§13 — ceremony scales with rarity: a common dagger
+	# shimmers, a legendary stops the world.
+	if rarity in ["epic", "legendary"]:
+		MythCeremony.play(self, {
+			"title": nm, "line": "A %s find." % rarity,
+			"art": icon, "sound": "loot",
+			"weight": "major", "tint": Ui.RARITY.get(rarity, "gold"),
+		})
+	elif rarity == "rare":
+		# R6 FUN-06 — ceremony stopped at epic, so a *rare* drop read
+		# exactly like a rusty dagger. Lighter beat, still a moment.
+		MythCeremony.play(self, {
+			"title": nm, "line": "A rare find.", "art": icon,
+			"sound": "loot", "weight": "light",
+			"tint": Ui.RARITY.get(rarity, "gold"),
+		})
+	else:
+		Sfx.ui("loot")
+		_say_loot(nm, icon, rarity)
+
+
 ## An ordinary drop, but the piece is SHOWN. R6 FUN-04/FUN-05: the bake put
 ## 1 150+ painted items in each world and a common find announced itself as a
 ## line of grey text — the art existed and the player never saw it at the one
@@ -1396,6 +1420,8 @@ func _apply_world_tags(tags: Array) -> void:
 	_hear_named_places()
 	for t in tags:
 		var a: Dictionary = t["attrs"]
+		if _told_round and str(t["name"]) in ["gold", "loot", "xp"]:
+			continue      # what a fight pays is counted already: the page only tells it
 		match str(t["name"]):
 			"gold":
 				var delta := int(str(a.get("delta", "0")).replace("+", ""))
@@ -1421,26 +1447,7 @@ func _apply_world_tags(tags: Array) -> void:
 					GameState.add_item(nm, rarity, qty)
 					Art.ensure_item_icon(nm)
 				if nm != "":
-					var icon: Texture2D = Art.item_tex_for(rolled) if not rolled.is_empty() else Art.item_tex(nm)
-					# MIL §9/§13 — ceremony scales with rarity: a common dagger
-					# shimmers, a legendary stops the world.
-					if rarity in ["epic", "legendary"]:
-						MythCeremony.play(self, {
-							"title": nm, "line": "A %s find." % rarity,
-							"art": icon, "sound": "loot",
-							"weight": "major", "tint": Ui.RARITY.get(rarity, "gold"),
-						})
-					elif rarity == "rare":
-						# R6 FUN-06 — ceremony stopped at epic, so a *rare* drop read
-						# exactly like a rusty dagger. Lighter beat, still a moment.
-						MythCeremony.play(self, {
-							"title": nm, "line": "A rare find.", "art": icon,
-							"sound": "loot", "weight": "light",
-							"tint": Ui.RARITY.get(rarity, "gold"),
-						})
-					else:
-						Sfx.ui("loot")
-						_say_loot(nm, icon, rarity)
+					_show_loot(nm, rarity, rolled)
 			"spell-learned":
 				var sp := str(a.get("name", "")).strip_edges()
 				if sp != "" and GameState.learn_spell(sp):
@@ -1511,7 +1518,9 @@ func _apply_world_tags(tags: Array) -> void:
 					if note != "":
 						Sfx.play("chime")
 						_say_system(note.replace("*", ""))
-	if not Combat.active():
+	# A page that tells a fight that is over may not open the next: "the thieves who
+	# attacked you" stood up as a foe called Thieves Who.
+	if not Combat.active() and not _told_round:
 		var foe := Tags.detect_combat_start(Tags.parse(_acc)["clean"])
 		if foe != "":
 			if foe != "Enemy":      # as many as the page says, and never a friend of yours
@@ -1632,6 +1641,9 @@ func _start_combat(foes: String, how := "open", said := "") -> void:
 	_render_combat()
 
 
+var _left_behind := ""      # what the fight that just ended gave or cost, for the page that tells it
+
+
 ## `tended`: somebody has time for the dying. Not when you ran, or nobody is left up.
 func _end_combat(tended := true) -> void:
 	Mode.enter("Exploration")
@@ -1653,6 +1665,18 @@ func _end_combat(tended := true) -> void:
 	_arm("")   # after it is over: putting a spell away redraws a fight that is still on
 	if str(r["note"]) != "":
 		_say_system(str(r["note"]).replace("*", ""))
+	var won: Dictionary = r["spoils"]
+	_left_behind = ""
+	if str(won.get("line", "")) != "":
+		_say_system(str(won["line"]), "coins")
+		_left_behind = "\n[%s That is all there is to take.]" % won["line"]
+		Sfx.play("chime")
+	for it in won.get("items", []):
+		if str(it.get("rarity", "common")) != "common":
+			_show_loot(str(it["name"]), str(it["rarity"]), it)
+	if str(r["robbed"]) != "":
+		_say_system(str(r["robbed"]), "skull")
+		_left_behind = "\n[%s]" % str(r["robbed"])
 	_render_combat()
 	_render_sheet()
 	if GameState.tale_over():      # whoever won it
@@ -1668,15 +1692,15 @@ func _nobody_left() -> void:
 	var notes := "\n".join(_round_gm).replace("*", "")
 	_round_gm = []
 	_end_combat(false)
-	var end := "They leave me for dead, and I come round alone where I fell, barely alive."
+	var end := "They left me for dead. It is hours later and they are gone. I come round alone where I fell, barely alive%s." % (
+		", and the first thing I notice is what they took off me: %s" % _left_behind.get_slice(" took ", 1).get_slice(". Beat", 0).replace("your ", "my ") if _left_behind.contains(" took ") else "")
 	var over: bool = Mode.state == "GameOver"      # asked of the mode: a permadeath table has wiped the rest
 	if over:
 		end = "I am dead, and this time it is for good. Narrate my final moment with the weight it deserves, and nothing after it."
 	elif died:
 		end = "I am dead. And then my eyes open: something let me go for a few days, and will want me back. Narrate the dying, and the waking."
-	else:
-		_say_system("They leave you for dead. You come round on 1 HP.", "skull")
 	_last_player_msg = notes
+	_told_round = true
 	_stream(Composer.envelope("%s\n[The fight is lost: nobody on my side was left standing. %s%s]" % [notes, end, "" if over else GameState.here_pin()]))
 
 
@@ -1814,7 +1838,7 @@ func _set_check(check: Dictionary) -> void:
 		_roll_bar.icon = Ui.ico_tex("die")
 		_roll_bar.text = "Roll %s  d20 %+d%s" % [Rules.check_label(check),
 			Rules.check_mod(sheet, check),
-			("  vs DC %d" % int(check["dc"])) if check.get("dc") != null else ""]
+			(("  vs DC %d" % int(check["dc"])) if check.get("dc") != null else "") + ("  at disadvantage" if Rules.hampered(sheet) else "")]
 
 
 func _roll_pending() -> void:
@@ -2215,11 +2239,13 @@ func _on_combat_action(meta) -> void:
 				Combat.depart(str(foe["id"]))
 			_end_combat()
 			_last_player_msg = "I let them run."
-			_stream(Composer.envelope("[The last of them are running and I let them go. They are alive, and beaten. Narrate the aftermath briefly.%s]" % GameState.here_pin()))
+			_told_round = true
+			_stream(Composer.envelope("[The last of them are running and I let them go. They are alive, and beaten. Narrate the aftermath briefly.%s]%s" % [GameState.here_pin(), _left_behind]))
 			return
 		_end_combat()
 		_last_player_msg = "The fight ends."
-		_stream(Composer.envelope("[I end the fight here. Narrate the aftermath of the battle briefly.%s]" % GameState.here_pin()))
+		_told_round = true
+		_stream(Composer.envelope("[I end the fight here. Narrate the aftermath of the battle briefly.%s]%s" % [GameState.here_pin(), _left_behind]))
 		return
 	if m == "cnext":
 		_run_round()
@@ -2506,7 +2532,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 		_round_gm = []
 		_end_combat()
 		_last_player_msg = notes
-		_stream(Composer.fight_turn(notes + "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]", told))
+		_stream(Composer.fight_turn(notes + "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]" + _left_behind, told))
 		return true
 	if plan.has("wake") or plan.has("tend"):
 		var line := Combat.rouse(id, str(plan["wake"])) if plan.has("wake") else Combat.steady(id, str(plan["tend"]))
@@ -2540,7 +2566,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 		target = Combat.strikes_again(id, target)
 	if won:
 		_end_combat()
-		_round_gm.append("[Victory — the last foe falls to %s. Narrate the finish, then the aftermath.]" % str(cur.get("name", "my companion")))
+		_round_gm.append("[Victory — the last foe falls to %s. Narrate the finish, then the aftermath.]%s" % [str(cur.get("name", "my companion")), _left_behind])
 		_flush_round_gm()
 		return true
 	return false
@@ -2792,7 +2818,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 		_round_gm = []
 		var frame := before + "%s\n[%s%s]" % [mech_msg,
 			("My finishing flourish: " + flourish + ". ") if flourish != "" else "",
-			"Victory — the last foe falls! Narrate the killing blow in full cinema, then the aftermath." if won else "The foe falls — narrate the finish with cinema."]
+			"Victory — the last foe falls! Narrate the killing blow in full cinema, then the aftermath.%s" % _left_behind.replace("\n[", " ").trim_suffix("]") if won else "The foe falls — narrate the finish with cinema."]
 		_stream(Composer.fight_turn(frame, scene))
 	dlg.confirmed.connect(func(): go.call(input.text.strip_edges()))
 	dlg.canceled.connect(func(): go.call(""))

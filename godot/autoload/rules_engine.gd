@@ -1094,6 +1094,14 @@ func passive_perception(sheet: Dictionary) -> int:
 
 
 ## mode: "" | "adv" | "dis" → {roll, rolls, mode}
+## Worn out, poisoned, afraid: the table has said "check: dis" of them all along, and
+## nothing ever read it. A tired hero rolled as well as a rested one.
+func hampered(sheet: Dictionary) -> bool:
+	return int(sheet.get("exhaustion", 0)) > 0 or sheet.get("conditions", []).any(func(cd):
+		var word := str(cd.get("name", "") if cd is Dictionary else cd).to_lower().get_slice(" ", 0)
+		return str(tables.get("condition_fx", {}).get(word, {}).get("check", "")) == "dis")
+
+
 func roll_d20(mode: String) -> Dictionary:
 	var a := randi_range(1, 20)
 	if mode == "adv" or mode == "dis":
@@ -1157,6 +1165,8 @@ func resolve_check(check: Dictionary, sheet: Dictionary, inv: Dictionary = {}) -
 		var kind := "healing" if check.get("heal", false) else "damage"
 		return {"text": "*%s* → %s = **%d** %s" % [kind, expr, total, ("healed" if check.get("heal", false) else "damage") + (", and no more than that" if total < sum else "")], "total": total, "roll": total, "sides": sides}
 	# Plain ability/skill check or save.
+	if hampered(sheet):
+		mode = "" if mode == "adv" else "dis"
 	var mod := check_mod(sheet, check)
 	var prof := is_proficient(sheet, check)
 	var r2 := roll_d20(mode)

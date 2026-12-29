@@ -245,7 +245,7 @@ func _ensure_json_chat() -> bool:
 	_json_prose = false
 	add_child(_json_chat)
 	_json_chat.connect("response_finished", func(t: String): _deliver(t))
-	_json_chat.connect("response_updated", func(t: String): _json_partial += t)
+	_json_chat.connect("response_updated", _on_json_token)
 	if _json_chat.has_signal("worker_failed"):
 		_json_chat.connect("worker_failed", func(why: String):
 			push_warning("LocalGM: JSON generation failed: %s" % why)
@@ -336,12 +336,40 @@ func complete_json(prompt: String, schema := "", wait := 0.0) -> String:
 	if _json_chat.has_method("reset_context"):
 		_json_chat.call("reset_context")
 	_json_partial = ""
+	_json_blank = false
 	_json_chat.call("ask" if _json_chat.has_method("ask") else "say", prompt)
 	# The timer always fires, answer or not, so it carries the id of the call it
 	# was armed for — otherwise a deadline left over from a call that finished in
 	# time would go off in the middle of a perfectly healthy later one.
 	get_tree().create_timer(GEN_DEADLINE if wait <= 0.0 else wait).timeout.connect(_on_deadline.bind(gen))
-	return await _json_done
+	var out: String = await _json_done
+	if not _json_blank:
+		return out
+	_json_blank = false
+	var tight := compact_schema(schema)
+	return "" if tight == schema else await complete_json(prompt, tight, wait)
+
+
+## Blank lines are legal JSON, and with no sampler behind the grammar the model can
+## write nothing else: 21 744 of them after a long rest, three minutes in which the
+## player's next two turns got no answer. Forty in a row is not an indent: stop there,
+## and ask again with the schema that allows none.
+const BLANK_RUN := 40
+var _json_blank := false
+
+
+func runs_blank(text: String) -> bool:
+	return text.length() >= BLANK_RUN and text.right(BLANK_RUN).strip_edges() == ""
+
+
+func _on_json_token(t: String) -> void:
+	_json_partial += t
+	if _json_blank or _json_prose or not runs_blank(_json_partial):
+		return
+	_json_blank = true
+	if _json_chat.has_method("stop_generation"):
+		_json_chat.call("stop_generation")
+	get_tree().create_timer(3.0).timeout.connect(_on_deadline.bind(_json_gen))      # if it will not stop
 
 
 ## PL-13: NobodyWho compiles a JSON schema with llguidance, whose default lets

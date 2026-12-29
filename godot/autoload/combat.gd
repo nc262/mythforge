@@ -4097,6 +4097,10 @@ func next_turn() -> void:
 func finish(tended := false) -> Dictionary:
 	var c := data()
 	tended = tended or won()
+	var spoils: Dictionary = _spoils() if tended else {}
+	# Down and alone, and alive. Whoever ran for it keeps their purse.
+	var beaten: bool = not tended and int(GameState.sheet()["hp"]) <= 0 and not combatant("pc").is_empty() and not is_dead(combatant("pc"))
+	var by := _robber() if beaten else ""
 	var died: Array = []
 	for m in c.get("combatants", []):
 		while str(m["id"]) != "pc" and dying(m) and not tended:
@@ -4106,7 +4110,7 @@ func finish(tended := false) -> Dictionary:
 	var slain: Array = c.get("combatants", []).filter(func(m): return m.get("side") == "enemy" and int(m.get("hp", 1)) <= 0)
 	var xp := 0
 	for m in slain:
-		xp += maxi(25, int(m.get("hpMax", 10)) * 2)
+		xp += maxi(25, roundi(int(m.get("hpMax", 10)) * 2 / minf(1.0, _foe_pace())))      # an easier start teaches as much
 	# Companion wounds carry between fights (synced back to the sheet).
 	var s := GameState.sheet()
 	s["conditions"] = s.get("conditions", []).filter(func(cd): return not _cond_name(cd).begins_with("raging"))
@@ -4129,4 +4133,84 @@ func finish(tended := false) -> Dictionary:
 	var note := ""
 	if xp > 0:
 		note = str(GameState.award_xp(xp, "%d foe%s %s" % [slain.size(), "" if slain.size() == 1 else "s", "beaten or driven off" if slain.any(func(m): return m.has("gone")) else "defeated"])["note"])
-	return {"note": note, "xp": xp, "died": died}
+	return {"note": note, "xp": xp, "died": died, "spoils": spoils, "robbed": GameState.left_for_dead(by) if beaten else ""}
+
+
+# ── What a fight leaves behind (BT-17) ──────────────────────────────────────
+## Who has no pockets, and what is left of it instead. Everyone else carries coin.
+var _wild_re := RegEx.create_from_string("(?i)\\b(?:rat|spider|wolf|wolves|bear|owlbear|boar|stirge|bat|centipede|hound|drake|gull|dog|cockatrice|basilisk|ankheg|wyvern|manticore|chimera|hydra|snake|crab|shark|lizard|crow|jackal|stag|horse|cat|lion|tiger|crocodile|beast)s?\\b")
+var _made_re := RegEx.create_from_string("(?i)\\b(?:drone|mech|robot|golem|construct|tank|turret|rig|cyberhound|chrome rat|animated armou?r|gargoyle|warden ai)s?\\b")
+var _mindless_re := RegEx.create_from_string("(?i)\\b(?:slime|ooze|cube|blight|shadow|swarm|flock|rust monster|phantom|sprite|mimic|elemental|wisp)s?\\b")
+## [dice, sides, chance that it had something worth taking]
+const POCKETS := {"minor": [1, 8, 0.12], "standard": [2, 8, 0.25], "dire": [6, 10, 0.8]}
+
+
+## "coin", "meat", "parts" or "" for the kind of foe it is.
+func leaves_behind(nm: String) -> String:
+	return "parts" if _made_re.search(nm) != null else "meat" if _wild_re.search(nm) != null else "" if _mindless_re.search(nm) != null else "coin"
+
+
+func _kind_of(m: Dictionary) -> String:
+	return RegEx.create_from_string("\\s+\\d+$").sub(str(m.get("name", "")), "")
+
+
+## Coin and things off the ones who fell. Whoever got away kept theirs, except what they
+## had taken from you: beaten is beaten. → {gold, items, line}
+func _spoils() -> Dictionary:
+	var foes: Array = data().get("combatants", []).filter(func(m): return m.get("side") == "enemy")
+	var gold := 0
+	var empty := 1.0      # the chance that nobody had anything
+	var got: Array = []
+	var dire := false
+	for m in foes.filter(func(m): return int(m.get("hp", 1)) <= 0 and not m.has("gone")):
+		var nm := _kind_of(m)
+		match leaves_behind(nm):
+			"coin":
+				var tier := str(_beast(nm).get("tier", "minor"))
+				var p: Array = POCKETS.get(tier, POCKETS["minor"])
+				var sum := 0
+				for i in int(p[0]):
+					sum += randi_range(1, int(p[1]))
+				gold += roundi(sum * (1.0 + 0.25 * (int(GameState.sheet().get("level", 1)) - 1)))
+				empty *= 1.0 - float(p[2])
+				dire = dire or tier == "dire"
+			"meat":
+				got.append({"name": "Meat Cut", "rarity": "common"})
+			"parts":
+				got.append({"name": "Salvaged Parts", "rarity": "common"})
+	if randf() >= empty:
+		var rec: Dictionary = Compiler.roll_item(GameState.world_id(), null, 0.3 if dire else 0.0)
+		if rec.is_empty():      # a world nobody has built the goods for yet: off its shop's shelf
+			var shelf: Array = Rules.vendor_stock().get("weapon", []) + Rules.vendor_stock().get("general", [])
+			rec = {"name": str(shelf[randi() % shelf.size()][0]), "rarity": "common"} if not shelf.is_empty() else {}
+		if not rec.is_empty():
+			got.append(rec)
+	for it in got:
+		if it.has("id"):
+			GameState.add_catalogue_item(it)
+		else:
+			GameState.add_item(str(it["name"]), str(it["rarity"]))
+	if gold > 0:
+		GameState.add_gold(gold)
+	var said: Array = []
+	if gold > 0:
+		said.append("%d %s" % [gold, GameState.currency()])
+	var count := {}
+	for it in got:
+		count[it["name"]] = int(count.get(it["name"], 0)) + 1
+	for nm in count:
+		said.append(str(nm).strip_edges() + (" x%d" % count[nm] if count[nm] > 1 else ""))
+	var lines: Array = ["You take %s from the fallen." % " and ".join(said)] if not said.is_empty() else []
+	for m in foes:
+		var back := GameState.take_back(_kind_of(m))
+		if back != "":
+			lines.append(back)
+	return {"gold": gold, "items": got, "line": " ".join(lines)}
+
+
+## Who goes through your pockets: the first still standing with a use for money, or "".
+func _robber() -> String:
+	for m in data().get("combatants", []):
+		if m.get("side") == "enemy" and int(m.get("hp", 0)) > 0 and leaves_behind(_kind_of(m)) == "coin" and not undead(m):
+			return _kind_of(m)
+	return ""

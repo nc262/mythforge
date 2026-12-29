@@ -2083,7 +2083,7 @@ func quest_threads() -> Array[String]:
 		out.append(tale)
 	for q in (state.get("quests") if state.get("quests") is Array else []):
 		if q is Dictionary and str(q.get("status", "active")) == "active" and str(q.get("title", "")) != "" \
-				and not q.has("trouble") and not q.has("fallen"):
+				and not q.has("trouble") and not q.has("fallen") and not q.has("taken"):
 			out.append(str(q["title"]))
 	return out
 
@@ -2601,6 +2601,76 @@ func fall_on_loan() -> bool:
 	_file_fallen("pc")
 	_creep_fallen()
 	return not tale_over()
+
+
+# ── Robbed, and getting it back (BT-17) ─────────────────────────────────────
+## The worst of a lost fight you live through: half the purse and the best thing that is
+## in the pack and not on you, held by `by`; "" for something with no use for money.
+func left_for_dead(by: String) -> String:
+	var s := sheet()
+	s["exhaustion"] = maxi(1, int(s.get("exhaustion", 0)))      # one: further along the engine does not enforce
+	set_sheet(s)
+	var lost: Array = []
+	if by != "" and not on_loan():      # that purse is the price of your life
+		var gold := ceili(int(s.get("gold", 0)) / 2.0)
+		var v := inv()
+		var worn: Array = v.get("equipped", {}).values().map(func(x): return str(x))
+		var loose: Array = v["items"].filter(func(it): return not str(it.get("id", "")) in worn)
+		loose.sort_custom(func(a, b): return Rules.item_value(str(a.get("rarity", ""))) > Rules.item_value(str(b.get("rarity", ""))))
+		var rec := {"by": by, "gold": gold, "items": [], "place": here()}
+		if not loose.is_empty():
+			var it: Dictionary = loose[0]
+			rec["items"].append(it.merged({"qty": 1}, true))
+			it["qty"] = int(it.get("qty", 1)) - 1
+			v["items"] = v["items"].filter(func(x): return int(x.get("qty", 1)) > 0)
+			save_kind("inv", v)
+		if gold > 0:
+			add_gold(-gold)
+		if gold > 0 or not loose.is_empty():
+			lost.append(_loot_words(rec))
+			_file_taken(rec)
+	advance_time(2)
+	return "You come round hours later on 1 HP, worn out: your skill rolls are at disadvantage until a long rest.%s" % (
+		" The %s took %s. Beat one of their kind to get it back." % [by, lost[0]] if not lost.is_empty() else "")
+
+
+func _loot_words(rec: Dictionary) -> String:
+	var out: Array = ["%d %s" % [int(rec["gold"]), currency()]] if int(rec["gold"]) > 0 else []
+	return " and ".join(out + rec["items"].map(func(it): return "your " + str(it["name"])))
+
+
+## One quest for each kind of thief, however often they catch you.
+func _file_taken(rec: Dictionary) -> void:
+	var quests: Array = state["quests"] if state.get("quests") is Array else []
+	var q := {}
+	for x in quests:
+		if x is Dictionary and x.has("taken") and str(x.get("status", "")) == "active" and str(x["taken"]["by"]) == str(rec["by"]):
+			q = x
+			rec["gold"] = int(rec["gold"]) + int(x["taken"]["gold"])
+			rec["items"] = x["taken"]["items"] + rec["items"]
+	if q.is_empty():
+		quests.append(q)
+	q.merge({"taken": rec, "status": "active", "title": "Get back what the %s took" % rec["by"],
+		"desc": "They have %s%s. Beating any of their kind gets it back." % [_loot_words(rec), ", taken near %s" % rec["place"] if str(rec["place"]) != "" else ""]}, true)
+	save_kind("quests", quests)
+
+
+## You beat a `kind`. If theirs was the kind that robbed you, it is yours again. → a line, or "".
+func take_back(kind: String) -> String:
+	var quests: Array = state["quests"] if state.get("quests") is Array else []
+	for q in quests:
+		if not (q is Dictionary and q.has("taken") and str(q.get("status", "")) == "active" and str(q["taken"]["by"]).nocasecmp_to(kind) == 0):
+			continue
+		var rec: Dictionary = q["taken"]
+		var v := inv()
+		v["items"].append_array(rec["items"])
+		save_kind("inv", v)
+		add_gold(int(rec["gold"]))
+		q["status"] = "done"
+		q["desc"] = "You have it back: %s." % _loot_words(rec)
+		save_kind("quests", quests)
+		return "And you have back what they took: %s." % _loot_words(rec)
+	return ""
 
 
 func _creep_fallen() -> void:

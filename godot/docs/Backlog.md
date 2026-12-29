@@ -21,9 +21,9 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 |---|---|---|---|
 | BT-15 | **A fight in the reply that takes you somewhere new.** When the narrator starts it as you arrive, it is still laid out for the last place | feel | S |
 | BT-16 | **Words count in a fight.** An offer to let a bandit live was ignored once and answered well once, and nothing can come of it. A threat or an offer as an action: a roll against their nerve, and they yield, run or laugh | feature | M |
-| BT-17 | **Winning and losing leave something behind.** A won fight gives XP and no loot; being left for dead costs nothing at all | feature | M |
 | BT-18 | **Small things that broke the spell in one played hour.** Typing while a die spins loses your words and says the engine cannot be reached; `cmp0fights as they like` in the panel (`%.0s` does not hide a string in Godot, search game.gd for it); "Thug 1" in the telling; the header says the market while you stand in its tavern | bug | S |
-| BT-19 | **Alone against two, past the first level.** A level 1 fighter beats one bandit in 85 % of 200 simulated fights, and two in 34 %; with a friend, two in 87 %. At level 3, alone against two, it is 18 % | feel | S |
+| BT-19 | **Alone against two, past the first level.** A level 1 fighter beats one bandit in 85 % of 200 simulated fights, and two in 34 %; with a friend, two in 87 %. At level 3, alone against two, it is 18 %. A bandit's critical hit can drop a level 1 hero from full health in one blow | feel | S |
+| BT-20 | **A crash on the way out.** One test game in six ended with a segfault (exit 139) when it was closed while the narrator was still writing. Nothing was lost; not reproduced on purpose yet | bug | S |
 | AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
 | AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 
