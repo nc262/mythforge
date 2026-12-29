@@ -110,7 +110,25 @@ func _on_combat_changed() -> void:
 
 func _cell_center(cell: Array, span := 1) -> Vector2:
 	var cs := _cell_size()
-	return Vector2((int(cell[0]) + span * 0.5) * cs.x, (int(cell[1]) + span * 0.5) * cs.y)
+	return Vector2((int(cell[0]) + span * 0.5) * cs.x, (int(cell[1]) + span * 0.5) * cs.y - _up(cell, span))
+
+
+## How far up the page high ground carries a square, or the highest of a body's squares.
+func _up(cell: Array, span := 1) -> float:
+	return _top(cell, span) * Board3D.LIFT * _cell_size().x
+
+
+func _top(cell: Array, span := 1) -> float:
+	var best := 0.0
+	for c in Combat.footprint(cell, span):
+		best = maxf(best, _table.top(c))
+	return best
+
+
+## The rectangle a square, or a body on it, fills on the page.
+func _rect(cell: Array, span := 1) -> Rect2:
+	var cs := _cell_size()
+	return Rect2(Vector2(int(cell[0]), int(cell[1])) * cs - Vector2(0, _up(cell, span)), cs * span)
 
 
 func _token_r(bod: Dictionary) -> float:
@@ -288,7 +306,13 @@ func _cell_at(p: Vector2) -> Array:
 			if absf(b.x - at.x) < cs.x * 0.42 * span and b.y <= at.y and b.y > at.y - cs.x * 0.66 * span:
 				return Combat.cell_of(str(m["id"])).duplicate()
 	var n := Combat.field_size()
-	return [clampi(int(b.x / cs.x), 0, n.x - 1), clampi(int(b.y / cs.y), 0, n.y - 1)]
+	var x := clampi(int(b.x / cs.x), 0, n.x - 1)
+	# The nearest square whose top edge is above the cursor: high ground hides what is behind
+	# it, and the face of a ledge belongs to whatever stands on it.
+	for y in range(n.y - 1, 0, -1):
+		if b.y >= y * cs.y - _up([x, y]):
+			return [x, y]
+	return [x, 0]
 
 
 ## Pad cursor (controller): the d-pad steers the hover cell; accept clicks it —
@@ -420,6 +444,9 @@ func _preview() -> Dictionary:
 		return {"title": what, "rows": [["You cannot stand here", "ink_dim"], ["You can see over it" if see else "Nobody can see or shoot past it", "ink_dim"]]}
 	var left := int(Combat.move_budget(c)["left"]) - int(route["cost"])
 	var rows: Array = []
+	var up := Combat.level([_hover]) - Combat.level([Combat.cell_of("pc")])
+	if up != 0:
+		rows.append(["%d ft %s than you are" % [absi(up) * Combat.FEET_PER_CELL, "higher" if up > 0 else "lower"], "gold" if up > 0 else "ink_dim"])
 	for h in Combat.provokers("pc", route["path"]):
 		rows.append(["The %s strikes as you leave" % str(Combat.combatant(h).get("name", "foe")), "danger"])
 	# What you would be standing behind, from each of them.
@@ -526,7 +553,7 @@ func _draw_burst(cs: Vector2) -> void:
 		var late := float(_burst["t"]) * 1.6 - p.distance_to(_burst["from"]) / far * 0.7   # 0 when the wave gets here
 		var glow := clampf(late * 8.0, 0.0, 1.0) * clampf(1.0 - late * 1.2, 0.0, 1.0)
 		if glow > 0.0:
-			draw_texture_rect(Ui.glow_tex(), Rect2(p * cs, cs).grow(cs.x * 0.7), false, Color(_burst["ink"], glow * 0.8))
+			draw_texture_rect(Ui.glow_tex(), _rect([p.x, p.y]).grow(cs.x * 0.7), false, Color(_burst["ink"], glow * 0.8))
 
 
 func _preview_body(id: String, mine: bool) -> Dictionary:
@@ -665,7 +692,7 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 			continue
 		var bod := Combat.body(m)
 		var w := {"id": id, "name": str(m.get("name", "?")), "span": int(bod["span"]), "small": str(bod["size"]) == "small",
-			"at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
+			"lift": _top(pos[id], int(bod["span"])), "at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
 			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "flat": Combat.has_cond(id, "prone"), "now": id == str(Combat.current(c).get("id", "")),
 			"face": _facing(m), "art": Art.combatant_tex(m)}
 		if id == "pc" and GameState.in_form():
@@ -788,7 +815,7 @@ func _draw() -> void:
 	draw_rect(Rect2(-_origin(), size), Color(Ui.c("night"), 0.9), false, 3.0)
 	draw_rect(Rect2(Vector2(2, 2) - _origin(), size - Vector2(4, 4)), Color(Ui.c("gold"), 0.55), false, 1.5)
 	if _hover[0] >= 0:
-		draw_rect(Rect2(Vector2(_hover[0] * cs.x, _hover[1] * cs.y), cs), Color(Ui.c("gold"), 0.5), false, 2.0)
+		draw_rect(_rect(_hover), Color(Ui.c("gold"), 0.5), false, 2.0)
 	# ── The preview: the way there, and the line to whoever you are aiming at ──
 	if not _pv.is_empty():
 		var way: Array = _pv.get("path", [])
@@ -800,7 +827,7 @@ func _draw() -> void:
 		for id in _pv.get("hit", []):      # everyone the spell would catch, your own side in gold
 			var m := Combat.combatant(str(id))
 			var at := Combat.cell_of(str(id))
-			draw_rect(Rect2(Vector2(int(at[0]), int(at[1])) * cs, cs * int(Combat.body(m)["span"])).grow(-2.0),
+			draw_rect(_rect(at, int(Combat.body(m)["span"])).grow(-2.0),
 				Ui.c("gold") if m.get("side") == "ally" else Ui.c("danger"), false, 3.0)
 		if _pv.has("to"):
 			var eye := _cell_center(way.back() if not way.is_empty() else pc_cell)

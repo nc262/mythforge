@@ -5,7 +5,8 @@ extends SubViewport
 ##
 ## The camera leans over the table without turning, and has no perspective. That is
 ## what lets a square stay a rectangle on screen (`TILT` flattens it), so clicks,
-## paths and previews need no 3D maths at all.
+## paths and previews need no 3D maths: high ground is the same rectangle, `LIFT` of its
+## height further up the page.
 
 const Hero := preload("res://scenes/combat/hero_figure.gd")
 const Props := preload("res://scenes/combat/board_props.gd")
@@ -13,6 +14,8 @@ const BoardPaint := preload("res://scenes/combat/board_paint.gd")
 const GROUND := preload("res://scenes/combat/board_ground.gdshader")
 const PITCH := deg_to_rad(42.0)     # any steeper and a figure is the top of a head
 const TILT := 0.669                 # sin(PITCH): how tall a square looks beside its width
+const RISE := 0.42                  # how high one step of ground stands, in squares
+const LIFT := 0.743                 # cos(PITCH): how far up the page a height carries
 const HEADROOM := 1.5               # squares of picture kept above the field for tall things
 const SKIRT := 3                    # squares of ground drawn past the edge of the field
 const WET := {"deep_water": 1.0, "shallows": 0.6, "bog": 0.45, "ice": 0.35, "shore_edge": 0.15}
@@ -105,11 +108,13 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 	var indoors: bool = stencil in ["hall", "cave", "dungeon"]
 	cols = Combat.field_size().x
 	rows = Combat.field_size().y
+	p.lift = func(x: float, y: float) -> float: return top([floori(x), floori(y)])
 	_far_in(cells)
 	_lay_ground(cells, world, p.look)
 	_stand_objects(cells, fam, p, indoors, stencil == "street")
 	_fill_solid(cells, fam, p, metal)
 	_raise_walls(cells, edges, fam, p, metal)
+	_face_ledges(p)
 	_dress_edges(cells, stencil, fam, p)
 	var inst := MeshInstance3D.new()
 	inst.mesh = p.mesh()
@@ -183,15 +188,100 @@ func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 	_ground.set_shader_parameter("wet_map", ImageTexture.create_from_image(wet))
 	_ground.set_shader_parameter("area", Vector4(-1, -SKIRT, w, h))
 	_ground.set_shader_parameter("field", Vector2(cols, rows))
+	_ground.set_shader_parameter("low", 1.0 if Combat._field("high").is_empty() else 0.8)
 	_ground.set_shader_parameter("line", Ui.c("gold"))
 	_ground.set_shader_parameter("lamp", look["glow"])
 	var m := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(w, h)
-	plane.material = _ground
-	m.mesh = plane
-	m.position = Vector3(w * 0.5 - 1.0, 0, h * 0.5 - SKIRT)
+	if Combat._field("high").is_empty():
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(w, h)
+		m.mesh = plane
+		m.position = Vector3(w * 0.5 - 1.0, 0, h * 0.5 - SKIRT)
+	else:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for x in range(-1, cols + 1):
+			for y in range(-SKIRT, rows + 1):
+				var c := corners(x, y)
+				for i in [0, 1, 3, 0, 3, 2]:
+					st.add_vertex(Vector3(x + i % 2, c[i], y + i / 2))
+		m.mesh = st.commit()
+	m.mesh.surface_set_material(0, _ground)
 	_field.add_child(m)
+
+
+# ── High ground ─────────────────────────────────────────────────────────────
+var _tops := {}                     # Vector2i -> how high the middle of a square stands
+var _tops_for: Array = []
+
+
+## How high the middle of this square stands: half way up, on a slope.
+func top(cell: Array) -> float:
+	if Combat._field("high").is_empty():
+		return 0.0
+	var sig: Array = Combat._grid()["sig"]
+	if sig != _tops_for:
+		_tops_for = sig
+		_tops.clear()
+	var k := Vector2i(int(cell[0]), int(cell[1]))
+	if not _tops.has(k):
+		var c := corners(k.x, k.y)
+		_tops[k] = (c[0] + c[1] + c[2] + c[3]) * 0.25
+	return _tops[k]
+
+
+func _step(x: int, y: int) -> float:
+	var n := Combat.field_size()
+	return Combat.level([[clampi(x, 0, n.x - 1), clampi(y, 0, n.y - 1)]]) * RISE
+
+
+## The height of a square's corners: north-west, north-east, south-west, south-east.
+## Squares that meet there meet at one height, unless a ledge parts them.
+func corners(x: int, y: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var edg := Combat.edges()
+	for at in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+		var cx: int = x + at[0]
+		var cy: int = y + at[1]
+		# The four squares round the corner, clockwise from the north-west, and whether a
+		# ledge stands between each and the next.
+		var ring := [[cx - 1, cy - 1], [cx, cy - 1], [cx, cy], [cx - 1, cy]]
+		var cut := ["%d,%d,W" % [cx, cy - 1], "%d,%d,N" % [cx, cy], "%d,%d,W" % [cx, cy], "%d,%d,N" % [cx - 1, cy]].map(func(k): return str(edg.get(k, "")) == "cliff")
+		var me: int = ring.find([x, y])
+		var sum := _step(x, y)
+		var n := 1
+		var i := me
+		while n < 4 and not cut[i]:
+			i = (i + 1) % 4
+			sum += _step(ring[i][0], ring[i][1])
+			n += 1
+		var j := me
+		while n < 4 and not cut[(j + 3) % 4]:
+			j = (j + 3) % 4
+			sum += _step(ring[j][0], ring[j][1])
+			n += 1
+		out.append(sum / n)
+	return out
+
+
+## The bare rock of a ledge, wherever two squares do not meet.
+func _face_ledges(p: Props) -> void:
+	if Combat._field("high").is_empty():
+		return
+	for key in Combat.edges():
+		if str(Combat.edges()[key]) != "cliff":
+			continue
+		var s := str(key).split(",")
+		var x := int(s[0])
+		var y := int(s[1])
+		var along: bool = s[2] == "N"
+		var mine := corners(x, y)
+		var other := corners(x, y - 1) if along else corners(x - 1, y)
+		var a := Vector3(x, 0, y)
+		var b := Vector3(x + 1, 0, y) if along else Vector3(x, 0, y + 1)
+		var ups := [mine[0], mine[1], other[2], other[3]] if along else [mine[0], mine[2], other[1], other[3]]
+		p.ledge(a, b, ups[0], ups[1], ups[2], ups[3], Vector3(0, 0, 1) if along else Vector3(1, 0, 0))
 
 
 ## The ground beneath whatever stands here: a barrel is a model now, so the painted
@@ -224,7 +314,7 @@ func _stand_objects(cells: Dictionary, fam: String, p: Props, indoors: bool, hom
 			if done.has(k) or _dark(cells, x, y):
 				continue
 			if role in ["grass", "grass_wild"] and hash(k) % 3 == 0:
-				p.at = Transform3D(Basis(), Vector3(x + 0.5, 0, y + 0.5))
+				p.at = Transform3D(Basis(), Vector3(x + 0.5, top([x, y]), y + 0.5))
 				p.rng.seed = hash(k)
 				for i in 5:
 					p.blade(Vector3(p.rng.randf_range(-0.45, 0.45), 0, p.rng.randf_range(-0.45, 0.45)), p.rng.randf_range(0.1, 0.22), 0.03, p.look["leaf"].lightened(0.1))
@@ -296,6 +386,8 @@ func _raise_walls(cells: Dictionary, edges: Dictionary, fam: String, p: Props, m
 	var inside := func(x: int, y: int) -> bool:
 		return cells.has("%d,%d" % [x, y]) and _under(cells, x, y) in ["wood_floor", "stone_floor"]
 	for key in edges:
+		if str(edges[key]) == "cliff" and not Combat._field("high").is_empty():
+			continue      # `_face_ledges` builds those
 		var s := str(key).split(",")
 		var x := int(s[0])
 		var y := int(s[1])
@@ -413,7 +505,8 @@ func stand(who: Array) -> void:
 			mini = _mini(w)
 			mini.set_meta("look", look)
 			_minis[id] = mini
-		mini.position = Vector3(w["at"].x, 0.0, w["at"].y)
+		# `at` is where it shows on the page; the higher it stands, the nearer it is to do so.
+		mini.position = Vector3(w["at"].x, w["lift"], w["at"].y + w["lift"] * LIFT / TILT)
 		mini.get_node("Now").visible = bool(w["now"])
 		if mini.has_node("Figure"):
 			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -0.8, 0.8)   # never a back to the reader

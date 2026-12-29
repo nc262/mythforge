@@ -510,6 +510,7 @@ func player_attack(target_id: String) -> Dictionary:
 	var f := forecast("pc", target_id)
 	if not bool(f["ok"]):
 		return {"msg": "*%s*" % f["why"], "fell": false, "won": false, "spent": false}
+	c["mark"] = target_id      # who a companion told to hit your target goes for
 	var b := _budget(c)
 	if spent(""):
 		return {"msg": "*Your %s is spent this turn.*" % ("bonus action" if way() == "shove" else "action"), "fell": false, "won": false, "spent": false}
@@ -659,6 +660,7 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 	var no := _pay_for(nm, str(f["why"]))
 	if no != "":
 		return {"msg": no, "fell": false, "won": false, "spent": false}
+	save(data().merged({"mark": target_id}, true))
 	var a: Dictionary = f["atk"]
 	if str(a["save"]) != "":
 		var sv := _save(f)
@@ -800,7 +802,8 @@ func pushed(from: Array, id: String) -> Dictionary:
 		for c in footprint(to, span):
 			if HAZARDS.has(role_at(c)):
 				out["into"] = role_at(c)
-		if d == Vector2i.ZERO or out["into"] != "" or not can_step(at, to, span) or footprint(to, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
+		var up := level(footprint(to, span)) > level(footprint(at, span))      # nobody is shoved up a ledge
+		if d == Vector2i.ZERO or up or out["into"] != "" or not can_step(at, to, span) or footprint(to, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
 			break
 		out["path"].append(to)
 		if footprint(at, span).any(func(c): return _over_ledge(c, d)):
@@ -810,9 +813,12 @@ func pushed(from: Array, id: String) -> Dictionary:
 	return out
 
 
-## Stepping off `c` that way crosses a ledge, whichever way round the corner you go.
+## Stepping off `c` that way goes over a ledge, whichever way round the corner you go.
+## (A fight saved before ground had a height knows its ledges and not their low side.)
 func _over_ledge(c: Array, d: Vector2i) -> bool:
 	var to := [int(c[0]) + d.x, int(c[1]) + d.y]
+	if level([c]) <= level([to]) and not _field("high").is_empty():
+		return false
 	var by := func(mid: Array): return edge_between(c, mid) == "cliff" or edge_between(mid, to) == "cliff"
 	if d.x == 0 or d.y == 0:
 		return edge_between(c, to) == "cliff"
@@ -827,6 +833,7 @@ func _shove(id: String, f: Dictionary) -> Dictionary:
 	if bool(sv["saved"]):
 		return {"msg": "*%s → it holds its ground.*" % head, "fell": false, "won": false, "spent": true}
 	var p := pushed(cell_of("pc"), id)
+	var was := level(cells_of(id))
 	if not p["path"].is_empty():
 		var pos := positions()
 		pos[id] = p["path"].back()
@@ -834,7 +841,9 @@ func _shove(id: String, f: Dictionary) -> Dictionary:
 	var said := "%s → driven back **%d ft**" % [head, p["path"].size() * FEET_PER_CELL] if not p["path"].is_empty() else head + " → "
 	var h := {"fell": false, "won": false, "left": ""}
 	if str(p["into"]) != "":
-		var dmg := randi_range(1, 6)
+		var dmg := 0
+		for i in maxi(1, was - level(cells_of(id))):      # 1d6 for each 5 ft it falls
+			dmg += randi_range(1, 6)
 		h = _hurt(id, dmg)
 		said += "%s%s for **%d damage**%s" % ["" if said.ends_with(" ") else " ", HAZARDS[p["into"]], dmg, h["left"]]
 	if not bool(h["fell"]) and not has_cond(id, "prone"):
@@ -1444,6 +1453,12 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 			f["notes"].append(["It has not acted yet — advantage", "gold"])
 		if att_id == "pc" and spell == "":
 			_add_extras(f, tgt, to, (helped and not hindered), (hindered and not helped))
+		if level(from) > level(to):
+			a["mod"] = int(a["mod"]) + EDGE
+			f["notes"].append(["From above, +%d to hit" % EDGE, "gold" if att.get("side") == "ally" else "danger"])
+		if not bool(a["ranged"]) and not free and _flanked(att_id, from, tgt_id, to):
+			a["mod"] = int(a["mod"]) + EDGE
+			f["notes"].append(["Flanked, +%d to hit" % EDGE, "gold" if att.get("side") == "ally" else "danger"])
 	if helped != hindered:
 		f["mode"] = "adv" if helped else "dis"
 	var cover_ac := 0 if bool(a["pierce"]) else int(COVER_AC[f["cover"]])
@@ -1496,6 +1511,28 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 	f["lo"] = maxi(1, roundi(lo * float(a["mult"])))
 	f["hi"] = maxi(1, roundi(hi * float(a["mult"])))
 	return f
+
+
+const EDGE := 2      # what high ground, or a friend behind your target, adds to the roll
+
+
+## Is somebody on the attacker's side, close and able, on the far side of the target?
+func _flanked(att_id: String, from: Array, tgt_id: String, to: Array) -> bool:
+	var mid := _middle(to)
+	var off := (_middle(from) - mid).normalized()
+	var side := str(combatant(att_id).get("side", ""))
+	for m in hostiles(tgt_id):
+		var id := str(m["id"])
+		if id == att_id or str(m.get("side", "")) != side or int(body(m)["range"]) > 0 or _incapable(m) or not positions().has(id):
+			continue
+		var at := cells_of(id)
+		if (_middle(at) - mid).normalized().dot(off) < -0.9 and touches(at, to, 1):
+			return true
+	return false
+
+
+func _middle(at: Array) -> Vector2:
+	return Vector2(int(at[0][0]) + int(at.back()[0]) + 1, int(at[0][1]) + int(at.back()[1]) + 1) * 0.5
 
 
 ## What the hero's training adds to this blow at this target. Sneak Attack wants a light
@@ -1785,17 +1822,40 @@ func plan(id: String) -> Dictionary:
 		if not way.is_empty():      # cornered, it turns and fights
 			var run := leg(way, speed * 2)
 			return {"target": "", "path": run["path"] + ([OFF] if bool(run["out"]) else []), "flees": true}
+	var told := str(combatant(id).get("order", ""))
+	if told == "hold":
+		speed = 0
 	var fl := _flood(here, speed, id)
 	var wake := _sleeper_for(id, fl)
 	if not wake.is_empty():
 		return wake
+	var foes := hostiles(id)
+	if told == "mine" and foes.any(func(t): return str(t["id"]) == str(data().get("mark", ""))):
+		foes = foes.filter(func(t): return str(t["id"]) == str(data()["mark"]))
+	if told == "close":
+		var you := cells_of("pc")
+		var wide_me := int(body(combatant(id))["span"])
+		var off_by := func(sq): return gap(footprint([sq.x, sq.y], wide_me), you)
+		var by_you: Array = fl["cost"].keys().filter(func(sq): return off_by.call(sq) <= CLOSE)
+		if by_you.is_empty():      # too far off to be any use to you: come back first
+			var back: Array = fl["cost"].keys()
+			back.sort_custom(func(p, q): return off_by.call(p) < off_by.call(q))
+			return {"target": "", "path": _path(fl, back[0])}
+		var cost := {}
+		for sq in by_you:
+			cost[sq] = fl["cost"][sq]
+		fl = {"cost": cost, "prev": fl["prev"]}
 	var best := {}
-	for t in hostiles(id):
+	for t in foes:
 		var st := best_stance(id, str(t["id"]), speed, "", fl)
 		if not st.is_empty() and (best.is_empty() or float(st["score"]) > float(best["score"])):
 			best = st
 	if not best.is_empty():
 		return best
+	if told == "close":      # nobody to hit from beside you: it waits there
+		var near_you := fl["cost"].keys() as Array
+		near_you.sort_custom(func(p, q): return int(fl["cost"][p]) < int(fl["cost"][q]))
+		return {"target": "", "path": _path(fl, near_you[0])}
 	var span := int(body(combatant(id))["span"])
 	if not dreads(id).is_empty():      # afraid, and nobody to hit: as far away as it can get
 		var scare := cells_of(dreads(id)[0])
@@ -1811,7 +1871,7 @@ func plan(id: String) -> Dictionary:
 	var squares: Array = wide["cost"].keys()
 	squares.sort_custom(func(p, q): return int(wide["cost"][p]) < int(wide["cost"][q]))
 	for sq in squares:
-		for t in hostiles(id):
+		for t in foes:
 			if gap(footprint([sq.x, sq.y], span), cells_of(str(t["id"]))) > far \
 					or not bool(forecast(id, str(t["id"]), "", [sq.x, sq.y])["ok"]):
 				continue
@@ -1827,6 +1887,54 @@ func plan(id: String) -> Dictionary:
 				near_d = d
 				near = sq
 	return {"target": "", "path": _path(fl, near)}
+
+
+## What you can tell a companion, each their own. Kept on the companion, for this fight.
+const ORDERS := {"": "fights as they like", "close": "stays by you", "mine": "hits who you hit", "hold": "holds still"}
+const CLOSE := 2      # squares from you that count as "by you"
+
+
+func next_order(id: String) -> void:
+	var m := combatant(id)
+	var all := ORDERS.keys()
+	m["order"] = all[(all.find(str(m.get("order", ""))) + 1) % all.size()]
+	save(data())
+
+
+# ── Doors ───────────────────────────────────────────────────────────────────
+## A shut door stops eyes, arrows and blows. Anyone can walk through one, which opens it
+## and takes OPENING more steps; shutting one takes a step, and that is the point of it.
+const OPENING := 2
+
+
+## The door at this one's elbow → {a, b, shut} or {}.
+func door_by(id: String) -> Dictionary:
+	var a := cell_of(id)
+	for d in [[0, -1], [1, 0], [0, 1], [-1, 0]]:
+		var b := [int(a[0]) + int(d[0]), int(a[1]) + int(d[1])]
+		var kind := edge_between(a, b)
+		if kind in ["door_open", "door_shut"]:
+			return {"a": a, "b": b, "shut": kind == "door_shut"}
+	return {}
+
+
+## You open or shut the door beside you. → what to say; "" when you have not the steps
+func swing_door() -> String:
+	var at := door_by("pc")
+	var c := data()
+	var cost := OPENING if bool(at.get("shut", false)) else 1
+	if at.is_empty() or int(move_budget(c)["left"]) < cost:
+		return ""
+	move_budget(c)["left"] = int(move_budget(c)["left"]) - cost
+	save(c)
+	set_edge(at["a"], at["b"], "door_open" if at["shut"] else "door_shut")
+	return "You %s the door." % ("open" if at["shut"] else "shut")
+
+
+func _open_doors(path: Array) -> void:
+	for i in range(1, path.size()):
+		if edge_between(path[i - 1], path[i]) == "door_shut":
+			set_edge(path[i - 1], path[i], "door_open")
 
 
 ## A friend asleep or entranced that `id` can get to without being struck for it: a
@@ -1914,6 +2022,7 @@ func walk(id: String, path: Array) -> Dictionary:
 	if path.back() == OFF:      # it has the legs to be gone; whoever moves it says `depart`
 		path = path.slice(0, -1)
 		out["out"] = true
+	_open_doors(path)
 	var pos := positions()
 	pos[id] = path.back()
 	save_positions(pos)
@@ -2146,6 +2255,7 @@ const DIRS: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1
 const NO_WALK := 1
 const NO_SIGHT := 2
 const VAULT := 4
+const DOOR := 8       # a shut one
 var _gr := {}
 var _grid_stale := true
 
@@ -2156,7 +2266,8 @@ func _grid() -> Dictionary:
 	if not _grid_stale and not _gr.is_empty() and is_same(cells, _gr["cells"]) and is_same(edg, _gr["edges"]):
 		return _gr
 	var size := field_size()
-	var sig := [cells.hash(), edg.hash(), size]
+	var high := _field("high")
+	var sig := [cells.hash(), edg.hash(), size, high.hash()]
 	_grid_stale = false
 	if not _gr.is_empty() and _gr["sig"] == sig:
 		_gr["cells"] = cells
@@ -2164,7 +2275,7 @@ func _grid() -> Dictionary:
 		return _gr
 	var n := size.x * size.y
 	var g := {"cells": cells, "edges": edg, "sig": sig, "w": size.x, "h": size.y, "steps": {}}
-	for part in ["move", "see", "north", "west"]:
+	for part in ["move", "see", "north", "west", "high"]:
 		var a := PackedByteArray()
 		a.resize(n)
 		if part == "move" or part == "see":
@@ -2177,6 +2288,11 @@ func _grid() -> Dictionary:
 		if not spec.is_empty() and x < size.x and y < size.y:
 			g["move"][y * size.x + x] = int(spec["move"])
 			g["see"][y * size.x + x] = int(spec["los"])
+	for k in high:
+		var x := int(str(k).get_slice(",", 0))
+		var y := int(str(k).get_slice(",", 1))
+		if x < size.x and y < size.y:
+			g["high"][y * size.x + x] = int(high[k])
 	for k in edg:
 		var kind := str(edg[k])
 		var spec: Dictionary = EDGE_KINDS.get(kind, {})
@@ -2184,7 +2300,7 @@ func _grid() -> Dictionary:
 		var y := int(str(k).get_slice(",", 1))
 		if x < size.x and y < size.y:
 			g["north" if str(k).ends_with("N") else "west"][y * size.x + x] = (0 if bool(spec.get("move", true)) else NO_WALK) \
-				| (0 if bool(spec.get("sight", true)) else NO_SIGHT) | (VAULT if kind in EDGE_VAULT else 0)
+				| (0 if bool(spec.get("sight", true)) else NO_SIGHT) | (VAULT if kind in EDGE_VAULT else 0) | (DOOR if kind == "door_shut" else 0)
 	_gr = g
 	return g
 
@@ -2200,6 +2316,7 @@ func _steps(span: int) -> PackedByteArray:
 	var move: PackedByteArray = g["move"]
 	var north: PackedByteArray = g["north"]
 	var west: PackedByteArray = g["west"]
+	var high: PackedByteArray = g["high"]
 	var out := PackedByteArray()
 	out.resize(w * h * 8)
 	if span == 1:
@@ -2216,9 +2333,11 @@ func _steps(span: int) -> PackedByteArray:
 						var border: int = north[maxi(y, ty) * w + x] if tx == x else west[y * w + maxi(x, tx)]
 						if border & NO_WALK:
 							continue
-						add = 1 if border & VAULT else 0
-					elif not _corner(g, x, y, tx, ty, NO_WALK):
+						add = OPENING if border & DOOR else (1 if border & VAULT and high[ty * w + tx] >= high[i] else 0)      # down is free
+					elif not _corner(g, x, y, tx, ty, NO_WALK | DOOR):
 						continue
+					elif high[ty * w + tx] > high[i] and not _corner(g, x, y, tx, ty, VAULT):
+						add = 1
 					out[i * 8 + d] = (2 if move[ty * w + tx] == 2 else 1) + add
 	else:
 		var one := _steps(1)
@@ -2255,6 +2374,16 @@ func _corner(g: Dictionary, ax: int, ay: int, bx: int, by: int, what: int) -> bo
 	return ((west[ay * w + ex] | north[ey * w + bx]) & what) == 0 or ((north[ey * w + ax] | west[by * w + ex]) & what) == 0
 
 
+## How high the ground is under these squares, in steps of 5 ft: the highest of them.
+func level(at: Array) -> int:
+	var g := _grid()
+	var best := 0
+	for c in at:
+		if int(c[0]) >= 0 and int(c[1]) >= 0 and int(c[0]) < int(g["w"]) and int(c[1]) < int(g["h"]):
+			best = maxi(best, g["high"][int(c[1]) * int(g["w"]) + int(c[0])])
+	return best
+
+
 func role_at(cell: Array) -> String:
 	return str(_field("cells").get("%d,%d" % [int(cell[0]), int(cell[1])], ""))
 
@@ -2279,7 +2408,7 @@ const EDGE_KINDS := {
 	"window":     {"move": false, "sight": true,  "cover": "three_quarters"},
 	"arrow_slit": {"move": false, "sight": true,  "cover": "three_quarters"},
 	"curtain":    {"move": true,  "sight": false, "cover": "none"},
-	"door_shut":  {"move": false, "sight": false, "cover": "none"},
+	"door_shut":  {"move": true,  "sight": false, "cover": "none"},     # walking through opens it
 	"door_open":  {"move": true,  "sight": true,  "cover": "none"},
 	"cliff":      {"move": true,  "sight": true,  "cover": "half"},
 }
@@ -2429,6 +2558,8 @@ func cover_between(a: Array, b: Array) -> String:
 	if not has_los(a, b):
 		return "blocked"
 	if distance(a, b) <= 1:
+		if edge_between(a, b) == "cliff" and level([b]) <= level([a]) and not _field("high").is_empty():
+			return "none"
 		return str(EDGE_KINDS.get(edge_between(a, b), {}).get("cover", "none"))
 	var from := Vector2(int(a[0]) + 0.5, int(a[1]) + 0.5)
 	var clear := 0
@@ -2453,7 +2584,8 @@ func _shelter(a: Array, b: Array) -> String:
 		if (int(side[0]) == 0 and int(side[1]) == 0) or not bool(side[2]):
 			continue
 		var n := [int(b[0]) + int(side[0]), int(b[1]) + int(side[1])]
-		best = maxi(best, COVER_RANK.find(str(EDGE_KINDS.get(edge_between(b, n), {}).get("cover", "none"))))
+		if edge_between(b, n) != "cliff" or level([b]) > level([n]) or _field("high").is_empty():      # a lip hides whoever is above it
+			best = maxi(best, COVER_RANK.find(str(EDGE_KINDS.get(edge_between(b, n), {}).get("cover", "none"))))
 		best = maxi(best, COVER_RANK.find("half" if not _sees_through(n) else str(role_spec(n)["cover"])))
 	return COVER_RANK[best]
 
@@ -2505,8 +2637,8 @@ func touches(from: Array, to: Array, reach: int) -> bool:
 
 func _open_between(a: Array, b: Array) -> bool:
 	if int(a[0]) != int(b[0]) and int(a[1]) != int(b[1]):
-		return _corner(_grid(), int(a[0]), int(a[1]), int(b[0]), int(b[1]), NO_WALK)
-	return _edge_allows(a, b, "move")
+		return _corner(_grid(), int(a[0]), int(a[1]), int(b[0]), int(b[1]), NO_WALK | DOOR)
+	return _edge_allows(a, b, "move") and edge_between(a, b) != "door_shut"
 
 
 func can_stand(at: Array, span: int) -> bool:
@@ -2603,7 +2735,7 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 		bulk += span * span
 		widest = maxi(widest, span)
 	var f := Layout.lay(stencil, _ground_for(world), rng, clampf((bulk - 2) / 14.0, 0.0, 1.0))
-	for k in ["size", "cells", "edges"]:
+	for k in ["size", "cells", "edges", "high"]:
 		c[k] = f[k]
 	c["stencil"] = stencil
 	c.erase("terrain")   # the laid field replaces anything the old sampler left
@@ -2910,6 +3042,7 @@ func move_pc(to: Array) -> bool:
 	var budget := move_budget(c)
 	budget["left"] = int(budget["left"]) - int(route["cost"])
 	save(c)
+	_open_doors(route["path"])
 	var pos := positions()
 	pos["pc"] = [int(to[0]), int(to[1])]
 	save_positions(pos)

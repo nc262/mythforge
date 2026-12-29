@@ -736,9 +736,10 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(not Combat.has_los([3, 3], [6, 3]), "you cannot see through a curtain")
 	# A door is stateful.
 	Combat.set_edge([3, 3], [4, 3], "door_shut")
-	assert(not Combat.can_step([3, 3], [4, 3]), "a shut door is a wall")
+	assert(Combat.step_cost([3, 3], [4, 3]) == Combat.step_cost([3, 3], [2, 3]) + Combat.OPENING, "a shut door takes some opening")
+	assert(not Combat.has_los([3, 3], [6, 3]) and not Combat.touches([[3, 3]], [[4, 3]], 1), "nobody sees or strikes through one")
 	Combat.set_edge([3, 3], [4, 3], "door_open")
-	assert(Combat.can_step([3, 3], [4, 3]), "an open door is a doorway")
+	assert(Combat.step_cost([3, 3], [4, 3]) == Combat.step_cost([3, 3], [2, 3]) and Combat.touches([[3, 3]], [[4, 3]], 1), "an open door is a doorway")
 	# Vaulting a rail costs extra; open ground does not.
 	Combat.set_edge([3, 3], [4, 3], "railing")
 	assert(Combat.step_cost([3, 3], [4, 3]) == Combat.step_cost([3, 3], [3, 4]) + 1, "vaulting costs")
@@ -812,6 +813,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_brought_low()
 	_class_features()
 	_running_away()
+	_high_ground()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -3780,6 +3782,82 @@ func _class_features() -> void:
 
 ## A fight can end with feet as well as steel: theirs when their nerve goes, yours by
 ## the edge of the field.
+## Up is worth something, down is where a shove sends you; a friend behind the target;
+## a door between you; and a companion who does as told.
+func _high_ground() -> void:
+	var was := GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"features": [], "conditions": [], "race": "Human", "feats": []}, true)
+	var raise := func(high: Dictionary) -> void:
+		Combat.save(Combat.data().merged({"high": high}, true))
+	var mod := func(a: String, b: String) -> int: return int(Combat.forecast(a, b)["atk"]["mod"])
+	# A ledge: the hero above it at 5,5, the goblin below it at 6,5.
+	_stage([5, 5], {"Goblin": [6, 5]})
+	var level_mod: int = mod.call("pc", "Goblin")
+	var its_mod: int = mod.call("Goblin", "pc")
+	Combat.set_edge([5, 5], [6, 5], "cliff")
+	raise.call({"5,5": 1})
+	assert(mod.call("pc", "Goblin") == level_mod + Combat.EDGE and str(Combat.forecast("pc", "Goblin")["cover"]) == "none", "nothing gained from above")
+	assert(mod.call("Goblin", "pc") == its_mod and str(Combat.forecast("Goblin", "pc")["cover"]) == "half", "the lip hides nobody")
+	assert(Combat.step_cost([6, 5], [5, 5]) == 2 and Combat.step_cost([5, 5], [6, 5]) == 1, "up costs, down does not")
+	assert(Combat.pushed([4, 5], "Goblin")["into"] == "" and Combat.pushed([7, 5], "Goblin")["path"].is_empty(), "shoved up a ledge")
+	raise.call({"6,5": 3})
+	assert(Combat.pushed([5, 5], "Goblin")["into"] == "", "falling along the flat")
+	Combat.set_edge([6, 5], [7, 5], "cliff")
+	assert(Combat.pushed([5, 5], "Goblin") == {"path": [[7, 5]], "into": "cliff"}, "...and off the edge")
+	Combat._shove("Goblin", {"save_mod": 0, "dc": 99, "mode": "", "bless": 0})
+	var fell := 200 - int(Combat.combatant("Goblin")["hp"])
+	assert(fell >= 3 and fell <= 18 and Combat.cell_of("Goblin") == [7, 5], "15 ft is 3d6, not %d" % fell)
+	# Flanked: a friend straight across from you, close and on its feet.
+	var befriend := func(at: Array, foe: String) -> Dictionary:
+		_stage([4, 5], {foe: [5, 5]})
+		Combat.data()["combatants"].append({"id": "Brenna", "name": "Brenna", "hp": 30, "hpMax": 30, "ac": 14, "init": 20, "side": "ally", "conditions": []})
+		Combat.positions()["Brenna"] = at
+		return Combat.combatant("Brenna")
+	befriend.call([6, 5], "Goblin")
+	assert(mod.call("pc", "Goblin") == level_mod + Combat.EDGE and mod.call("Brenna", "Goblin") > 0, "a friend behind it is worth nothing")
+	assert(mod.call("Goblin", "pc") == its_mod, "it flanks you alone")
+	Combat._lay_on("Brenna", {"name": "unconscious"})
+	assert(mod.call("pc", "Goblin") == level_mod, "a sleeper flanks")
+	for at in [[5, 4], [4, 4], [7, 5]]:
+		befriend.call(at, "Goblin")
+		assert(mod.call("pc", "Goblin") == level_mod, "flanked from %s" % [at])
+	_stage([5, 5], {"Goblin": [4, 5], "Bandit": [6, 5]})
+	assert(mod.call("Goblin", "pc") == its_mod + Combat.EDGE, "they do not do it to you")
+	# Orders: hold still, stay by you, hit who you hit.
+	for told in ["hold", "close", "mine"]:
+		befriend.call([4, 6], "Goblin")
+		Combat.data()["combatants"].append({"id": "Orc", "name": "Orc", "hp": 90, "hpMax": 90, "ac": 5, "init": 4, "side": "enemy", "conditions": []})
+		Combat.positions()["Orc"] = [4, 11]
+		Combat.positions()["Goblin"] = [9, 5]
+		Combat.combatant("Brenna")["order"] = told
+		Combat.save(Combat.data().merged({"mark": "Goblin"}, true))
+		var p := Combat.plan("Brenna")
+		match told:
+			"hold": assert(p["path"].size() <= 1, "told to hold, and walks %s" % [p])
+			"close": assert(Combat.distance(p["path"].back(), [4, 5]) <= Combat.CLOSE and str(p["target"]) == "", "told to stay close: %s" % [p])
+			"mine": assert(str(p["target"]) == "Goblin", "told to hit your target: %s" % [p])
+	var seen := {}
+	for i in Combat.ORDERS.size():
+		Combat.next_order("Brenna")
+		seen[Combat.combatant("Brenna")["order"]] = true
+	assert(seen.size() == Combat.ORDERS.size(), "an order nobody can give")
+	# A door in a wall right across the field: shut, it hides you; walked through, it stands open.
+	_stage([4, 5], {"Bandit": [6, 5]})
+	for y in Combat.MAP_ROWS:
+		Combat.set_edge([4, y], [5, y], "wall" if y != 5 else "door_open")
+	assert(bool(Combat.forecast("Bandit", "pc", "", [5, 5])["ok"]) and not Combat.door_by("pc").is_empty(), "nothing in the way yet")
+	var left := int(Combat.move_budget(Combat.data())["left"])
+	assert(Combat.swing_door() != "" and int(Combat.move_budget(Combat.data())["left"]) == left - 1, "the door does not shut")
+	assert(not Combat.has_los([4, 5], [6, 5]) and not bool(Combat.forecast("Bandit", "pc", "", [5, 5])["ok"]), "it strikes through a shut door")
+	assert(Combat._walk_from([5, 5], 9, 1)["cost"][Vector2i(4, 5)] == 1 + Combat.OPENING, "a shut door costs nothing to open")
+	Combat.positions()["pc"] = [2, 5]
+	var in_by := Combat.plan("Bandit")
+	assert(not in_by["path"].is_empty() and int(in_by["path"].back()[0]) <= 4, "a shut door keeps it out for good: %s" % [in_by])
+	Combat.walk("Bandit", in_by["path"])
+	assert(Combat.edge_between([4, 5], [5, 5]) == "door_open", "it walked through a shut door")
+	GameState.set_sheet(was)
+
+
 func _running_away() -> void:
 	var was := GameState.sheet().duplicate(true)
 	GameState.state["sheet"].merge({"features": [], "conditions": [], "race": "Human", "feats": []}, true)

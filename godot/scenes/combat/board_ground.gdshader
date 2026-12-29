@@ -10,6 +10,7 @@ uniform vec4 area;                               // x, z, width, depth of the pa
 uniform vec2 field;                              // the squares that count
 uniform vec3 line : source_color;
 uniform float fill = 0.09;                       // how strongly the squares inside it are tinted
+uniform float low = 1.0;                         // how lit the lowest ground is, where some is higher
 uniform vec3 lamp : source_color;
 varying vec3 at;
 
@@ -54,6 +55,7 @@ void fragment() {
 		rough = mix(rough, 0.12, w.r);
 	}
 	c *= 1.0 - w.g * 0.92;
+	c *= low + at.y * 0.42;                      // the higher, the lighter: the eye reads that first
 	// The world goes on past the field, but quietly.
 	vec2 past = max(max(-at.xz, at.xz - field), vec2(0.0));
 	float out_by = max(past.x, past.y);

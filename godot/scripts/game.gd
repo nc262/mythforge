@@ -2035,6 +2035,15 @@ func _on_combat_action(meta) -> void:
 		return
 	if m == "flee":
 		await _flee()
+	elif m == "door":
+		var swung := Combat.swing_door()
+		if swung != "":
+			_say_system(swung)
+			_round_gm.append(swung)
+			_render_combat()
+	elif m.begins_with("ord:"):
+		Combat.next_order(m.substr(4))
+		_render_combat()
 	elif m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
 	elif m == "pow":
@@ -2550,6 +2559,10 @@ func _render_combat() -> void:
 	var mine: bool = str(cur.get("id", "")) == "pc"
 	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    %s" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
 		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)])
+	var door := Combat.door_by("pc") if mine else {}
+	var cost := Combat.OPENING if bool(door.get("shut", false)) else 1
+	if not door.is_empty() and int(Combat.move_budget(c)["left"]) >= cost:
+		lines[-1] += "\n[url=door]%s the door[/url] [color=%s]%d ft[/color]" % ["Open" if door["shut"] else "Shut", Ui.c("ink_dim").to_html(false), cost * Combat.FEET_PER_CELL]
 	var srow := _combat_spell_row(c)   # above the roster: seven fighters push it off the panel
 	if srow != "":
 		lines.append(srow + "\n")
@@ -2570,6 +2583,8 @@ func _render_combat() -> void:
 				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
 		elif hp <= 0:
 			row += "   ✝"
+		elif str(m.get("id")) != "pc":
+			row += "   " + ("[url=ord:%s]%s[/url]" if mine else "%.0s%s") % [str(m.get("id")), Combat.ORDERS.get(str(m.get("order", "")), "")]
 		lines.append(row)
 	_combat_panel.text = "\n".join(lines)
 	_render_init_rail(c, cur)

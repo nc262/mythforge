@@ -120,7 +120,7 @@ One pool per character, on that character's sheet (`stamina`), for everybody. Si
 | | Costs | What it does |
 |---|---|---|
 | Hard blow | 2 | one more weapon die, paid for hit or miss; stays chosen until your turn ends |
-| Shove | 2 and your bonus action | STR save (8 + proficiency + your STR) or driven back 10 ft, less if something is in the way, and knocked down. Over a ledge or into a fire it also takes 1d6 (`HAZARDS`). Not a huge foe |
+| Shove | 2 and your bonus action | STR save (8 + proficiency + your STR) or driven back 10 ft, less if something is in the way, and knocked down. Down a ledge it also takes 1d6 for each 5 ft, into a fire 1d6 (`HAZARDS`); nobody is shoved up one. Not a huge foe |
 | Sprint | 3 | move again and keep your action, once a turn |
 | Second Wind, Rage | 4 | as before, for your bonus action |
 | Action Surge | 4 | as before, once a turn |
@@ -149,7 +149,7 @@ BT-6 it gave nothing when it was the first thing done in a round.
 A shove cost an attack at first, and no way of using it came near a hard blow (level 5
 alone, ogre and bandit: 7% and 40% against 46%). For a bonus action it is level with one:
 48% there, and 93% against 95% with a friend against the same two, no ledges
-counted. Which side of a ledge is the low one is not known yet, so either way is a fall.
+counted. Measured before ledges had a low side.
 
 ## Class features
 Rough: the numbers below have been simulated, not played.
@@ -182,6 +182,41 @@ spells cast:
 | Druid | 0% | 24%, Circle of the Moon 91% |
 | Paladin | 97% | 100% |
 | Hunter | 76% | 94% |
+
+## Height, flanking, doors and orders
+Rough: simulated and looked at, not played.
+
+- **High ground.** The field keeps a height for every square (`high`, in steps of 5 ft).
+  Ridges climb up to three steps, woods and caves have a rise or two; halls, dungeons,
+  streets and shores are flat. `field_layout._rise` puts a ledge wherever the land steps,
+  with stretches you can simply walk up. Climbing a ledge costs a step more, dropping off
+  one nothing.
+- **From above, +2 to hit** (`EDGE`), with any attack roll. The lip of a ledge is half cover
+  for whoever stands on it and none for whoever is below.
+- **Flanked, +2 to hit:** a melee blow at someone with an able friend of yours straight
+  across from you, close, and not an archer. It works against you too. Both bonuses are in
+  `forecast`, so the card names them and foes and companions go looking for them.
+- **Doors** are in halls and town buildings, about a third of them shut. A shut one stops eyes,
+  arrows and blows. Anyone may walk through, which opens it for 10 ft more; you can shut
+  or open the one beside you from the panel (5 ft, 10 ft). Foes never shut one.
+- **Orders.** Each companion has their own, clicked through in the panel on your turn:
+  fights as they like, stays by you (within 10 ft), hits who you hit, holds still. It lasts
+  the fight.
+
+On the board, `board_3d.corners` lifts the ground and `battle_grid._cell_at` undoes it for
+the cursor; `ui_playthrough` → `_up_the_hill` checks every square of a ridge is where it is
+drawn. A new rule about height belongs in `Combat.level`. Rules: `self_check` → `_high_ground`.
+
+| Simulated, both sides using all of it | Hilly | Same ground, flat |
+|---|---|---|
+| Fighter 2 alone, 3 goblins | 92% of 137 | 94% of 142 |
+| Fighter 3 alone, 2 bandits | 81% of 138 | 78% of 132 |
+| Archer 3 alone, 3 goblins | 88% of 42 | 79% of 34 |
+| Rogue 3 and two friends, 3 orcs | 84% of 72 | 85% of 69 |
+| Fighter 5 and a friend, 2 ogres and a bandit | 47% of 59 | 52% of 59 |
+
+Height favours neither side. Flanking favours whoever has company: that last fight was
+33% before it.
 
 ## Getting out of it
 Rough: simulated, not played.

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Where a fight happens: a place with its own size and shape, never the same twice.
 ##
-## `lay(stencil, ground, rng)` returns {size, cells, edges}. Six kinds of
+## `lay(stencil, ground, rng)` returns {size, cells, edges, high}. Six kinds of
 ## place, each grown its own way:
 ##   hall      a building: a great hall, a hallway, side rooms, an uneven outline
 ##   dungeon   rooms of several shapes cut into stone, joined by corridors
@@ -23,6 +23,7 @@ var w := 0
 var h := 0
 var cells := {}                   # Vector2i -> role
 var edges := {}                   # "x,y,N" / "x,y,W" -> kind
+var high := {}                    # "x,y" -> how many 5 ft steps up; only squares above the floor
 var room := {}                    # Vector2i -> which room it is in; a wall stands between two rooms
 var keep := {}                    # squares nothing may be put on: doorways
 
@@ -45,7 +46,7 @@ static func lay(stencil: String, ground: Dictionary, random: RandomNumberGenerat
 	var out := {}
 	for p in me.cells:
 		out["%d,%d" % [p.x, p.y]] = me.cells[p]
-	return {"size": [me.w, me.h], "cells": out, "edges": me.edges}
+	return {"size": [me.w, me.h], "cells": out, "edges": me.edges, "high": me.high}
 
 
 func _size(w0: int, w1: int, h0: int, h1: int, fill: String) -> void:
@@ -120,7 +121,7 @@ func _door(a: int, b: int, wide := 1) -> bool:
 		for n in wide:
 			var p: Vector2i = s[0] + along * n
 			if spots.has([p, s[1]]):
-				_edge(p, p + s[1], "door_open" if wide == 1 else "")
+				_edge(p, p + s[1], "" if wide > 1 else ("door_shut" if rng.randf() < 0.35 else "door_open"))
 				for k in [p, p + s[1], p + s[1] * 2, p - s[1]]:
 					keep[k] = true
 		return true
@@ -315,6 +316,28 @@ func _ways_out(on: String) -> void:
 				keep[q] = true
 
 
+## High ground: the land goes up in steps of 5 ft, `up` of them more than it would. There
+## is a ledge wherever it steps, but for the stretches where you can simply walk up.
+func _rise(up: int) -> void:
+	var lie := FastNoiseLite.new()
+	lie.seed = rng.randi()
+	lie.frequency = 0.05
+	lie.fractal_type = FastNoiseLite.FRACTAL_NONE
+	for p in cells:
+		var n := floori(lie.get_noise_2d(p.x, p.y) * 2.5 + 0.5) + up
+		if n > 0 and not str(cells[p]) in ["shallows", "deep_water"]:
+			high["%d,%d" % [p.x, p.y]] = n
+	for p in cells:
+		for d in [Vector2i(0, -1), Vector2i(-1, 0)]:
+			var q: Vector2i = p + d
+			if _open(p) and _open(q) and _up(p) != _up(q) and absi(hash(Vector3i(p.x / 3, p.y / 3, lie.seed))) % 5 > 0:
+				_edge(p, q, "cliff")
+
+
+func _up(p: Vector2i) -> int:
+	return int(high.get("%d,%d" % [p.x, p.y], 0))
+
+
 ## Patches of another ground, never on anything but `on`.
 func _patches(role: String, n: int, spread: int, on: String) -> void:
 	for i in n:
@@ -352,6 +375,7 @@ func _cave() -> void:
 	_scatter("rubble", 16, _all(), on)
 	_scatter("boulder", 12, _all(), on)
 	_scatter("firepit", 1, _all(), on)
+	_rise(0)
 
 
 func _wood() -> void:
@@ -365,6 +389,7 @@ func _wood() -> void:
 	_scatter("thicket", 18, _all(), open)
 	_scatter("rubble", 7, _all(), open)
 	_scatter("debris", 14, _all(), open)
+	_rise(0)
 
 
 func _ridge() -> void:
@@ -373,19 +398,10 @@ func _ridge() -> void:
 	_grow("outcrop", open, 0.39)
 	_join("outcrop", open, 3)
 	_ways_out(open)
-	# Ledges follow the shape of the land: a lip wherever the height steps.
-	var lie := FastNoiseLite.new()
-	lie.seed = rng.randi()
-	lie.frequency = 0.05
-	lie.fractal_type = FastNoiseLite.FRACTAL_NONE
-	for p in cells:
-		for d in [Vector2i(0, -1), Vector2i(-1, 0)]:
-			var q: Vector2i = p + d
-			if _open(p) and _open(q) and floori(lie.get_noise_2d(p.x, p.y) * 2.5 + 0.5) != floori(lie.get_noise_2d(q.x, q.y) * 2.5 + 0.5) and rng.randf() < 0.85:
-				_edge(p, q, "cliff")
 	_patches("scree", 9, 12, open)
 	_scatter("boulder", 16, _all(), open)
 	_scatter("rubble", 12, _all(), open)
+	_rise(1)
 
 
 func _shore() -> void:

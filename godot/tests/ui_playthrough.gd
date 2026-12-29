@@ -212,6 +212,7 @@ func _fight_it_out() -> void:
 	_ck(previews > 0, "fight: the board never previewed a legal attack")
 	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
 	await _run_for_it(asked)
+	await _up_the_hill(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
 		print("  fight: won in %d rounds; %d previews kept their word; %d reactions, every other one closed with Escape; began %s against %d" % [
@@ -219,6 +220,41 @@ func _fight_it_out() -> void:
 
 
 ## Out by the edge of the field, by the link in the panel; and letting the last one go.
+## High ground is drawn further up the page: the square you point at must be the square
+## you see. And the door and the orders, by their links.
+func _up_the_hill(asked: Array) -> void:
+	_game._start_combat("Orc")
+	await _pump(asked)
+	var board: Control = _game._battle_grid
+	Combat.lay_battlefield("ridge", "embervale", 5)
+	await get_tree().process_frame
+	var n := Combat.field_size()
+	var tall := 0
+	var wrong := 0
+	board.armed = "Fireball"      # so that nobody standing there answers for the square
+	for x in n.x:
+		for y in n.y - 1:
+			tall += int(Combat.level([[x, y]]) > 0)
+			if Combat.level([[x, y + 1]]) - Combat.level([[x, y]]) < 2:      # two steps up hide what is behind them
+				wrong += int(board._cell_at(board._cell_center([x, y]) + board._origin()) != [x, y])
+	board.armed = ""
+	_ck(tall > 100 and wrong == 0, "height: %d squares of %d are not where they are drawn (%d raised)" % [wrong, n.x * n.y, tall])
+	while Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	var at := Combat.cell_of("pc")
+	Combat.set_edge(at, [int(at[0]) + 1, int(at[1])], "door_open")
+	Combat.data()["combatants"].append({"id": "Brenna", "name": "Brenna", "hp": 30, "hpMax": 30, "ac": 14, "init": 1, "side": "ally", "conditions": []})
+	_game._render_combat()
+	_ck(_game._combat_panel.text.contains("Shut the door") and _game._combat_panel.text.contains("[url=ord:Brenna]"), "height: no door or order in the panel")
+	_game._on_combat_action("door")
+	_game._on_combat_action("ord:Brenna")
+	_ck(Combat.door_by("pc")["shut"] and str(Combat.combatant("Brenna")["order"]) == "close", "height: the door or the order did not take")
+	Combat.finish()
+	Mode.enter("Exploration")
+	print("  high ground: %d of %d squares raised, every one where it is drawn" % [tall, n.x * n.y])
+
+
 func _run_for_it(asked: Array) -> void:
 	_game._start_combat("Orc")
 	await _pump(asked)

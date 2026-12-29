@@ -221,10 +221,33 @@ static func pick(family: String, role: String, x: int, y: int, indoors := false)
 	return str(list[absi(hash("%s|%d|%d" % [role, x * 7, y * 13])) % list.size()])
 
 
+var lift := func(_x: float, _y: float) -> float: return 0.0      # how high the ground is there
+
+
+## The face of a ledge from `a` to `b`: this side's ground at `m0`..`m1`, the other's at
+## `o0`..`o1`. `mine` points from the ledge to this side.
+func ledge(a: Vector3, b: Vector3, m0: float, m1: float, o0: float, o1: float, mine: Vector3) -> void:
+	if absf(m0 - o0) + absf(m1 - o1) < 0.02:
+		return
+	rng.seed = hash("l%s" % a)
+	var up := mine * (1.0 if m0 + m1 > o0 + o1 else -1.0)      # towards the high side
+	var rock: Color = look["stone"].darkened(0.3)
+	var foot := [a + Vector3.UP * minf(m0, o0), b + Vector3.UP * minf(m1, o1)]
+	var lip := [a + Vector3.UP * maxf(m0, o0), b + Vector3.UP * maxf(m1, o1)]
+	tri(foot[0], foot[1], lip[1], rock, (a + b) * 0.5 + up)
+	tri(foot[0], lip[1], lip[0], rock, (a + b) * 0.5 + up)
+	for i in 2:      # boulders against it, their tops at the lip
+		var t := 0.25 + i * 0.5 + rng.randf_range(-0.08, 0.08)
+		var low: Vector3 = foot[0].lerp(foot[1], t)
+		var tall: float = lip[0].lerp(lip[1], t).y - low.y
+		if tall > 0.12:
+			put("nature/Rock_Medium_%d" % (1 + rng.randi() % 3), low - up * 0.06 - Vector3(0, 0.05, 0), 0.8, tall + rng.randf_range(0.06, 0.16), rng.randf() * 360.0)
+
+
 ## Stand an object on a square. `wide` squares long, for a car or a boat.
 func place(what: String, x: float, y: float, wide := 1) -> void:
 	rng.seed = hash("%s%.1f%.1f" % [what, x, y])
-	at = Transform3D(Basis(), Vector3(x + wide * 0.5, 0, y + 0.5))
+	at = Transform3D(Basis(), Vector3(x + wide * 0.5, lift.call(x + 0.5, y + 0.5), y + 0.5))
 	if MODEL.has(what):
 		var looks: Array = MODEL[what]
 		for piece in looks[rng.randi() % looks.size()]:
