@@ -399,6 +399,22 @@
    "desc": "A floating spectral weapon fights beside you — 1d8+modifier force damage as a bonus action, every round, no concentration."
   },
   {
+   "slug": "shatter",
+   "name": "Shatter",
+   "range": 60,
+   "level": 2,
+   "school": "Evocation",
+   "classes": [
+    "Bard",
+    "Sorcerer",
+    "Warlock",
+    "Wizard"
+   ],
+   "shape": "ball",
+   "size": 10,
+   "desc": "A ringing note, painfully loud, swells and bursts — 3d8 thunder damage in a 10-foot circle, CON save for half. Stone hates it: nothing else this cheap brings down a wall."
+  },
+  {
    "slug": "fireball",
    "name": "Fireball",
    "range": 150,

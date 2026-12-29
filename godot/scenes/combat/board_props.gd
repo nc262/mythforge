@@ -19,7 +19,7 @@ const WORDS := {
 	"post": "Timber post", "column": "Stone column", "neon_column": "Light column", "pipe_column": "Steam pipe",
 	"obelisk": "Obelisk", "runestone": "Runestone", "grave": "Gravestone", "coffin": "Coffin", "crypt": "Tomb",
 	"oak": "Tree", "pine": "Pine", "palm": "Palm", "dead_tree": "Dead tree", "crystal": "Crystal growth", "hedge": "Hedge",
-	"rock": "Boulder", "crag": "Rock face", "slab": "Broken concrete", "log": "Fallen log",
+	"rock": "Boulder", "crag": "Rock face", "slab": "Broken concrete", "log": "Fallen log", "splinters": "Smashed furniture",
 	"bush": "Undergrowth", "reeds": "Reeds", "drift": "Snowdrift", "rubble": "Rubble", "scrap": "Scrap heap", "stones": "Loose stones",
 	"car": "Parked car", "dumpster": "Dumpster", "vending": "Vending machine", "barrier": "Concrete barrier", "locker": "Lockers",
 	"container": "Cargo container", "pod": "Cargo crate", "desk": "Desk", "console": "Console", "boiler": "Boiler", "gears": "Gear pile",
@@ -45,7 +45,7 @@ const KIT := {
 	"table": {"_": ["table", "table_over", "bench"], "steam": ["workbench", "table", "table_over"], "cyber": ["barrier"], "cyber_in": ["desk", "desk", "sofa"], "space": ["desk", "console"],
 		"everyday": ["barrier"], "everyday_in": ["home_table", "sofa"]},
 	"rubble": {"_": ["rubble"], "cyber": ["scrap"], "steam": ["gears", "rubble"], "space": ["scrap"]},
-	"debris": {"_": ["log"], "cyber": ["scrap"], "space": ["scrap"], "steam": ["scrap", "log"]},
+	"debris": {"_": ["log"], "_in": ["splinters"], "cyber": ["scrap"], "space": ["scrap"], "steam": ["scrap", "log"]},
 	"undergrowth": {"_": ["bush"]},
 	"reeds": {"_": ["reeds"]},
 	"snowdrift": {"_": ["drift"]},
@@ -118,6 +118,18 @@ const LOOK := {
 	"everyday": {"wood": Color("946b45"), "wall": Color("b06a50"), "trim": Color("ece4d6"), "stone": Color("9a9a96"), "metal": Color("4f7f9a"), "leaf": Color("5f8f3f"), "cloth": Color("d8a03c"), "glow": Color("ffd890"), "glow2": Color("ffe8b8")},
 }
 
+## What the board is made of, in the order of `ground.webp` (scripts/paint_ground.py).
+const MATS := ["grass", "dirt", "planks", "flagstone", "cobble", "leaves", "mud", "snow", "sand", "gravel", "scrub", "deck",
+	"stonewall", "brick", "boards", "plaster", "steel", "concrete", "rock", "slate", "clay", "thatch", "asphalt", "crypt"]
+## The rules' name for a wall's stuff (Combat.TOUGH) -> how it looks. What you see is what you must break.
+const STUFF_MAT := {"wood": "boards", "brick": "brick", "stone": "stonewall", "concrete": "concrete", "steel": "steel"}
+
+
+## A colour that is made of something: the alpha carries which.
+static func of(col: Color, mat: String) -> Color:
+	return Color(col.r, col.g, col.b, MATS.find(mat) / 64.0)
+
+
 var look: Dictionary
 var rng := RandomNumberGenerator.new()
 var at := Transform3D.IDENTITY          # where the next shape goes
@@ -129,7 +141,14 @@ var _c := [PackedColorArray(), PackedColorArray()]
 
 
 func _init(family: String) -> void:
-	look = LOOK.get(family, LOOK["fantasy"])
+	look = LOOK.get(family, LOOK["fantasy"]).duplicate()
+	var steel: bool = family in ["cyber", "space"]
+	for part in ["wood", "trim"]:
+		look[part] = of(look[part], "steel" if steel else "boards")
+	look["stone"] = of(look["stone"], "concrete" if steel else "rock")
+	look["metal"] = of(look["metal"], "steel")
+	look["leaf"] = of(look["leaf"], "scrub")
+	look["wall"] = of(look["wall"], STUFF_MAT[Combat.WALL_STUFF.get(family, "stone")])
 
 
 static var _models := {}      # path -> {parts: [[Mesh, Transform3D]], box: AABB}
@@ -161,6 +180,9 @@ static func model(path: String) -> Dictionary:
 			if not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"]:
 				for p in parts:
 					p[0] = _aged(p[0])
+			elif path.begins_with("fantasy/") and not path.contains("Banner"):
+				for p in parts:
+					_browned(p[0])
 			elif path.begins_with("nature/"):
 				for p in parts:
 					_leafy(p[0])
@@ -184,13 +206,21 @@ static func _aged(m: Mesh) -> Mesh:
 	return out
 
 
+## Furniture painted orange, beside boards that look like boards.
+static func _browned(m: Mesh) -> void:
+	for i in m.get_surface_count():
+		var mat := m.surface_get_material(i) as BaseMaterial3D
+		if mat != null and mat.albedo_texture != null:
+			mat.albedo_color = Color(0.66, 0.76, 0.88)
+
+
 ## Leaves are cut from a picture. Seen this small most of the picture falls below the
 ## cut and the crown goes thin and black, so cut later and let light through.
 static func _leafy(m: Mesh) -> void:
 	for i in m.get_surface_count():
 		var mat := m.surface_get_material(i) as BaseMaterial3D
 		if mat != null and mat.albedo_texture != null and mat.albedo_texture.resource_path.contains("Bark"):
-			mat.albedo_color = Color(0.78, 0.66, 0.52)      # painted pink under a warm light
+			mat.albedo_color = Color(0.33, 0.38, 0.37)      # painted pink under a warm light
 		if mat == null or mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED or mat.emission_enabled:
 			continue
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -200,7 +230,10 @@ static func _leafy(m: Mesh) -> void:
 		mat.emission_texture = mat.albedo_texture
 		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		mat.emission = Color(1, 1, 1)
-		mat.emission_energy_multiplier = 0.45
+		mat.emission_energy_multiplier = 0.3
+		if mat.albedo_texture != null and (mat.albedo_texture.resource_path.contains("Pine") or mat.albedo_texture.resource_path.ends_with("/Leaves.png")):
+			mat.albedo_color = Color(0.46, 0.58, 0.50)      # flat bright greens, among painted leaves
+			mat.emission = Color(0.4, 0.5, 0.42)
 
 
 static func _walk(n: Node, xf: Transform3D, parts: Array) -> void:
@@ -217,7 +250,7 @@ static func pick(family: String, role: String, x: int, y: int, indoors := false)
 	var by: Dictionary = KIT.get(role, {})
 	if by.is_empty():
 		return ""
-	var list: Array = by.get(family + "_in", by.get(family, by["_"])) if indoors else by.get(family, by["_"])
+	var list: Array = by.get(family + "_in", by.get(family, by.get("_in", by["_"]))) if indoors else by.get(family, by["_"])
 	return str(list[absi(hash("%s|%d|%d" % [role, x * 7, y * 13])) % list.size()])
 
 
@@ -332,7 +365,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, inside: Vector3, glow :
 
 func _shade(col: Color, by := 0.07) -> Color:
 	var k := 1.0 + rng.randf_range(-by, by)
-	return Color(col.r * k, col.g * k, col.b * k)
+	return Color(col.r * k, col.g * k, col.b * k, col.a)
 
 
 ## `p` is the middle of the bottom face.
@@ -546,6 +579,10 @@ func _flame(p: Vector3, s: float) -> void:
 	cyl(p + Vector3(-0.09, 0, 0.04) * s, 0.08 * s, 0.0, 0.3 * s, look["glow"].darkened(0.15), 5, true)
 	lights.append([at.origin + p + Vector3(0, 0.6, 0.1), look["glow"], 6.0])
 
+func _splinters() -> void:
+	for i in 9:
+		box(Vector3(rng.randf_range(-0.28, 0.28), 0.02 + 0.03 * (i % 3), rng.randf_range(-0.28, 0.28)), Vector3(rng.randf_range(0.2, 0.42), 0.04, rng.randf_range(0.05, 0.12)), _shade(look["wood"].darkened(0.15), 0.2), rng.randf() * PI)
+
 func _brazier() -> void:
 	for i in 3:
 		lying(Vector3(cos(i * 2.1) * 0.24, 0, sin(i * 2.1) * 0.24), Vector3(sin(i * 2.1) * -0.3, 0, cos(i * 2.1) * 0.3), 0.03, 0.03, 0.6, look["metal"], 5)
@@ -556,10 +593,10 @@ func _brazier() -> void:
 # ── Walls: borders with a body ──────────────────────────────────────────────
 ## A wall between two squares, `h` tall. `along` true = it runs left to right.
 ## Walls on the near side are cut down so nobody is hidden behind one.
-func wall(kind: String, x: float, y: float, along: bool, h: float, metal: bool) -> void:
+func wall(kind: String, x: float, y: float, along: bool, h: float, metal: bool, stuff := "") -> void:
 	rng.seed = hash("%s%.0f%.0f%s" % [kind, x, y, along])
 	at = Transform3D(Basis(Vector3.UP, 0.0 if along else PI / 2), Vector3(x + (0.5 if along else 0.0), 0, y + (0.0 if along else 0.5)))
-	var w: Color = look["wall"]
+	var w: Color = of(look["wall"], STUFF_MAT[stuff]) if STUFF_MAT.has(stuff) else look["wall"]
 	match kind:
 		"wall", "door_shut", "window", "arrow_slit", "curtain", "door_open":
 			var hole: bool = kind != "wall"
@@ -591,6 +628,18 @@ func wall(kind: String, x: float, y: float, along: bool, h: float, metal: bool) 
 					box(Vector3(-0.49, 0, 0), Vector3(0.12, h, 0.24), look["trim"])
 			elif kind == "wall":
 				box(Vector3(0, h, 0), Vector3(1.02, 0.05, 0.2), look["trim"])
+		"breach":      # what a blast leaves: a jagged stub each side, and the rest on the floor
+			for sx in [-1.0, 1.0]:
+				for i in 3:
+					box(Vector3(sx * (0.46 - i * 0.1), 0, 0), Vector3(0.11, h * (0.85 - i * 0.27) * rng.randf_range(0.8, 1.1), 0.16), _shade(w.darkened(0.12 * i), 0.08))
+			# Scorched and thrown both ways, or side on it is only a gap in a line.
+			box(Vector3(0, 0.004, 0), Vector3(0.96, 0.006, 0.9), of(Color("15100d"), "dirt"), rng.randf_range(-0.3, 0.3))
+			for i in 12:
+				var bit := Vector3(rng.randf_range(-0.44, 0.44), 0.03, rng.randf_range(-0.62, 0.62))
+				if i % 3 == 0:
+					box(bit, Vector3(rng.randf_range(0.3, 0.6), 0.06, rng.randf_range(0.08, 0.16)), _shade(w.darkened(0.1), 0.15), rng.randf() * PI)
+				else:
+					lump(bit, Vector3(rng.randf_range(0.07, 0.17), rng.randf_range(0.06, 0.14), rng.randf_range(0.07, 0.16)), _shade(w.darkened(0.2), 0.15), 0.35, 3, 5)
 		"low_wall":
 			if metal:
 				box(Vector3.ZERO, Vector3(1.0, 0.46, 0.24), look["metal"])
@@ -616,7 +665,7 @@ const TORCH := 6      # squares of wall to a torch
 func mass(x: float, y: float, wide: int, face: bool, metal: bool) -> void:
 	at = Transform3D(Basis(), Vector3(x + wide * 0.5, 0, y + 0.5))
 	rng.seed = hash("m%.0f%.0f" % [x, y])
-	box(Vector3.ZERO, Vector3(wide, 0.6, 1.0), Color("17151c") if not metal else Color("12161e"))
+	box(Vector3.ZERO, Vector3(wide, 0.6, 1.0), of(Color("17151c"), "rock") if not metal else of(Color("12161e"), "steel"))
 	if face:
 		for i in wide:
 			var cx := -wide * 0.5 + i + 0.5
@@ -627,7 +676,7 @@ func mass(x: float, y: float, wide: int, face: bool, metal: bool) -> void:
 				for row in 3:
 					var off := 0.25 if row % 2 else 0.0
 					for half in 2:
-						box(Vector3(cx - 0.25 + half * 0.5 - off * 0.5, row * 0.19, 0.5), Vector3(0.47, 0.18, rng.randf_range(0.06, 0.12)), _shade(look["stone"].darkened(0.12), 0.1))
+						box(Vector3(cx - 0.25 + half * 0.5 - off * 0.5, row * 0.19, 0.5), Vector3(0.47, 0.18, rng.randf_range(0.06, 0.12)), _shade(of(look["stone"].darkened(0.12), "stonewall"), 0.1))
 				if (int(x) + i + int(y) * 2) % TORCH == 0:
 					box(Vector3(cx, 0.24, 0.6), Vector3(0.07, 0.26, 0.07), look["wood"])
 					_flame(Vector3(cx, 0.48, 0.62), 0.6)
@@ -645,7 +694,7 @@ func house(r: Rect2i, metal: bool, flat: bool) -> void:
 	var w: Color = _shade(look["wall"], 0.2)
 	var front := 0.8
 	if flat:
-		var deck := w.darkened(0.15) if metal else _shade((look["stone"] as Color).darkened(0.35), 0.12)
+		var deck := w.darkened(0.15) if metal else _shade(of((look["stone"] as Color).darkened(0.35), "concrete"), 0.12)
 		front = rng.randf_range(0.7, 0.95)
 		box(Vector3(0, 0, deep * 0.5), Vector3(wide - 0.04, front - 0.02, deep), w.darkened(0.15))
 		box(Vector3(0, front - 0.04, deep * 0.5), Vector3(wide - 0.06, 0.04, deep - 0.02), deck)
@@ -667,8 +716,8 @@ func house(r: Rect2i, metal: bool, flat: bool) -> void:
 		front = clampf(top - 0.3, 0.45, 1.05)
 		var x := wide * 0.5 - 0.02
 		# Clay, slate or thatch: a street of one roof is a barracks.
-		var tile := _shade([(look["cloth"] as Color).darkened(0.35).lerp(look["wood"], 0.45), (look["stone"] as Color).darkened(0.42), \
-			(look["wood"] as Color).lerp(Color("b59a5e"), 0.45).darkened(0.12), (look["wood"] as Color).darkened(0.3)][rng.randi() % 4], 0.1)
+		var tile := _shade([of((look["cloth"] as Color).darkened(0.35).lerp(look["wood"], 0.45), "clay"), of((look["stone"] as Color).darkened(0.42), "slate"), \
+			of((look["wood"] as Color).lerp(Color("b59a5e"), 0.45).darkened(0.12), "thatch"), of((look["wood"] as Color).darkened(0.3), "boards")][rng.randi() % 4], 0.1)
 		box(Vector3(0, 0, deep - 0.1), Vector3(wide - 0.06, front, 0.14), w)
 		# The roof, in courses, so it reads as tiles and not as a tent.
 		for side in 2:

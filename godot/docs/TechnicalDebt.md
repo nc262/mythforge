@@ -17,21 +17,6 @@ a check. A new shortcut adds a row here in the same commit.
 
 ## Paid, kept for the pattern
 
-- **Object tiles carried an opaque dark-grey background.** The row was **stale**
-  — the fix had already shipped, as the second of the three problems named in
-  `board_paint.gd`'s own header, and nothing here noticed. `_key_background`
-  averages the four corners (a single sample picked up grain and left a dark halo
-  round one boulder), keys anything within tolerance to transparent, and feathers
-  the rim so the object is not a cut-out. Measured on fimbulreach: **boulder
-  68.5 %, crates 78.3 % transparent; grass and dirt 0.0 %**.
-
-  What was genuinely missing was a check. `self_check` now asserts **both**
-  directions, because "an object tile has some transparency" also passes for a
-  keyer that has erased the boulder along with its background — so the ground
-  roles are asserted fully opaque in the same breath, and the object is asserted
-  not to be *mostly* gone. Mutation-tested by disabling the keying: boulder drops
-  68.5 % → 0.0 % and the harness goes red.
-
 - **Terrain sampler was a colour heuristic.** `lay_battlefield()` builds the
   field from roles and the painting follows the field, so there is nothing left
   to misread. See [Terrain.md](Terrain.md).

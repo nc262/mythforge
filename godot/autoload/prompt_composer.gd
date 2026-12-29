@@ -146,8 +146,50 @@ func fight_text() -> String:
 
 ## The turn that tells what the dice just settled. `scene` is `fight_text` from
 ## before the last foe fell, since by now that fight is over.
+## BT-24. One breath of the fight, told while the board plays on: a short question of its
+## own, because the whole envelope takes three seconds to read before the first word.
+## The dice come off first and what they decided is said in words: shown "5 damage", it
+## told a blow that landed as one that went wide.
+var _dice_re := RegEx.create_from_string("\\s*[—-]\\s*(?:d20|[A-Z]{3} save|\\d+ vs)[^→]*→|\\s*\\([^)]*(?:\\d/\\d|left|vs|save)[^)]*\\)|\\s*[—-]\\s*[A-Z]{3} save against DC \\d+|\\.(?=\\.)")
+var _hurt_re := RegEx.create_from_string("(?:for )?(\\d+) (?:(\\w+) )?damage")
+
+func plain_blow(line: String) -> String:
+	var t := _dice_re.sub(line.replace("*", "").replace("✦", ""), "", true).replace("→", ",").replace(" ,", ",").strip_edges()
+	t = t.replace("You cast ", "You cast the spell ")
+	var m := _hurt_re.search(t)
+	while m != null:
+		var n := int(m.get_string(1))
+		t = t.replace(m.get_string(0), "(it hits: %s%s wound)" % ["a light" if n < 5 else ("a deep" if n < 12 else "a terrible"), " " + m.get_string(2) if m.get_string(2) != "" else ""])
+		m = _hurt_re.search(t)
+	for miss in ["a miss", "misses"]:
+		if t.contains(miss):
+			t = t.replace(miss, "(it misses)")
+			break
+	return t
+
+
+func live_beat(lines: Array, said: Array) -> String:
+	var s := GameState.sheet()
+	var ground := Combat.look_round()
+	return "You are the storyteller at the table, calling out a fight as it happens. The place: %s%s. The hero, whom you call \"you\", is %s.\nWhat just happened, in order:\n- %s\nTell exactly that, all of it and nothing else, in ONE sentence of at most 30 words (two only if many things happened), present tense, vivid and concrete: a sound, a smell, a wound, a face, how a body moves. What hits hurts the one it hit; what misses touches nobody. Add no other blow, wound, death, person or speech. No numbers and no rules words.%s Write only those sentences, in %s." % [
+		", ".join([GameState.spot(), str(GameState.state.get("world", {}).get("here", ""))].filter(func(p): return p != "")), " (%s)" % ground if ground != "" else "", str(s.get("name", "the hero")),
+		"\n- ".join(lines.map(func(l): return plain_blow(str(l)))),
+		(" Do not begin with any of these: %s." % ", ".join(said.slice(-3).map(func(t): return "\"%s\"" % " ".join(str(t).split(" ").slice(0, 3))))) if not said.is_empty() else "", GameState.language()]
+
+
+## What it wrote, cut to what was asked for: the first paragraph, two sentences of it.
+func one_breath(page: String) -> String:
+	var t := str(Tags.parse(page)["clean"]).strip_edges().get_slice("\n", 0).trim_prefix("\"").trim_suffix("\"")
+	if looks_like_drift(t, GameState.language()):
+		return ""
+	var ends := RegEx.create_from_string("[.!?…][\"”']?(?=\\s|$)").search_all(t)
+	return t.left(ends[mini(1, ends.size() - 1)].get_end()) if not ends.is_empty() else ""
+
+
 func fight_turn(notes: String, scene := "") -> String:
-	return envelope("%s[This is what just happened in the fight. Tell exactly this in 2-5 sentences, opening on the blow itself, with these foes and in this place. A blow or a spell that is not in these lines has not happened yet.]\n%s" % [scene + "\n" if scene != "" else "", notes.replace("*", "")])   # it copies the stars onto the page
+	# Told to open on the blow, it made one up for a foe that had only run away.
+	var struck := ["damage", "miss", "falls", "finish"].any(func(w): return notes.contains(w))
+	return envelope(("%s[This is what just happened in the fight. Tell exactly this in 2-5 sentences, opening on " + ("the blow itself" if struck else "what they do, and nobody is hit") + ", with these foes and in this place. A blow or a spell that is not in these lines has not happened yet.]\n%s") % [scene + "\n" if scene != "" else "", notes.replace("*", "")])   # it copies the stars onto the page
 
 
 ## Non-Latin drift detector for the language guard. A drifted reply switches

@@ -385,6 +385,15 @@ dice settled. Measured on the real model: without them 10 turns in 18 told the f
 only 2 finishing blows in 8, the rest opened on a morning at the market; with them 17 in 17,
 and 9 in 9 for the blow that ends it.
 
+**While it happens.** `game._tell_live` hands each line the dice settle to a second, short
+question (`Composer.live_beat`), and the answer, one sentence or two, comes up along the
+foot of the board and in the tale. It takes 0.5 to 1.1 s on an RX 7900 GRE and nobody
+waits for it: play goes on, and lines that pile up are told together. What it hears has no
+dice in it (`plain_blow` turns "d20 4 +3 = 7 vs AC 14" into "it misses" and 10 fire damage
+into "a deep fire wound"). Shown the numbers it told a blow that landed as one that went
+wide; shown its own last sentences whole, it kept a dead foe stumbling about, so it is
+only told how not to begin. The full page is kept for a finishing blow and for the end.
+
 ## Pace
 Measured with both sides playing `Combat.plan`, 30 fights on each of four layouts
 against a goblin, a wolf, an ogre and a bandit: the first blow lands in round 1 and a
@@ -394,8 +403,8 @@ can walk to you; before that rule 5 ogres in 120 could never reach the hero.
 ## A round
 Clicking a foe walks up to it and strikes, if the preview says so. End turn runs
 `_sweep`: each other combatant plans, walks, strikes, with a short pause between.
-Whoever beat your initiative acts before you. The narrator tells the round once,
-at the end; a killing blow is told at once.
+Whoever beat your initiative acts before you. The narrator tells it as it goes, and
+never holds up the round; a killing blow stops the table and gets a page of its own.
 
 Entry is `[[combat-start foes="goblin x3, boss"]]` or the prose fallback. The last foe
 falling pays XP and ends it. Companions carry their wounds until a rest.

@@ -50,6 +50,49 @@ var armed := "":               # a spell waiting for its target
 var way_out: Array = []      # the square you would leave the field by, [] for none
 
 
+var _caption: PanelContainer
+
+## The narrator's last breath, along the foot of the board, where you are looking.
+func caption(text: String) -> void:
+	if _caption != null and is_instance_valid(_caption):
+		_caption.queue_free()
+	_caption = PanelContainer.new()
+	_caption.mouse_filter = MOUSE_FILTER_IGNORE
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.03, 0.02, 0.05, 0.78)
+	plate.set_corner_radius_all(6)
+	plate.content_margin_left = 22
+	plate.content_margin_right = 22
+	plate.content_margin_top = 10
+	plate.content_margin_bottom = 10
+	_caption.add_theme_stylebox_override("panel", plate)
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", Ui.c("ink"))
+	_caption.add_child(l)
+	add_child(_caption)
+	_caption.anchor_left = 0.08
+	_caption.anchor_right = 0.92
+	_caption.anchor_top = 1.0
+	_caption.anchor_bottom = 1.0
+	_caption.offset_left = 0
+	_caption.offset_right = 0
+	_caption.offset_bottom = -12
+	_caption.offset_top = -12
+	_caption.grow_vertical = GROW_DIRECTION_BEGIN
+	var t := _caption.create_tween()
+	if not Ui.reduce_motion:
+		l.visible_ratio = 0.0
+		t.tween_property(l, "visible_ratio", 1.0, minf(1.2, text.length() / 110.0))
+	t.tween_interval(4.0 + text.length() / 18.0)      # time to read it
+	t.tween_property(_caption, "modulate:a", 0.0, 0.8)
+	t.tween_callback(_caption.queue_free)
+
+
 func _ready() -> void:
 	# PY-14 — self-drawn: a theme change does not repaint us, so ask.
 	Ui.repaint_on_skin(self)
@@ -548,6 +591,14 @@ func _preview_blast() -> Dictionary:
 	else:
 		var any := Combat.forecast("pc", "pc", armed, b["origin"])
 		out["rows"].append(["%d–%d %s damage · %s save for half" % [int(any["lo"]), int(any["hi"]), any["atk"]["type"], any["atk"]["save"]], "ink"])
+		# What it would do to the walls: the best chance there is of each kind of them.
+		var walls := {}
+		for w in Combat.in_the_way(armed, b):
+			walls[w["stuff"]] = mini(int(w["need"]), int(walls.get(w["stuff"], 999)))
+		var a := Combat.attack_of(Combat.combatant("pc"), armed)
+		for stuff in walls:
+			var odds := roundi(Combat.dice_odds(int(a["n"]), int(a["sides"]), int(a["plus"]), int(walls[stuff])) * 100.0)
+			out["rows"].append(["%s: %s" % [str(Combat.STUFF_WORD[stuff]).capitalize(), "too strong for this" if odds == 0 else "%d%% to break" % odds], "gold" if odds > 0 else "ink_dim"])
 	if b["ok"]:
 		out["rows"].append_array(_cost_rows(armed))
 	if does == "step":

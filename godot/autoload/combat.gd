@@ -1463,6 +1463,8 @@ func blast(nm: String, aim: Array, by := "pc", seat: Array = []) -> Dictionary:
 	else:
 		out["hit"] = out["hit"].filter(func(id): return not spares(nm, id))
 	out["ok"] = stays(nm) in ["cloud", "around"] or out["hit"].any(func(id): return combatant(str(id)).get("side") == "enemy")
+	if not out["ok"] and does(nm) == "" and not in_the_way(nm, out).is_empty():      # a way out, or in
+		out["ok"] = true
 	if not out["ok"]:
 		out["why"] = "No enemy is in it."
 	return out
@@ -1513,8 +1515,16 @@ func player_blast(nm: String, aim: Array) -> Dictionary:
 		out["msg"] += ", ".join(words) + ".*" + ended
 		return out
 	var rolled := _damage(a)
+	var holes := _shatter(nm, b, rolled) if does(nm) == "" else {"n": 0}
+	var behind: Array = []      # who the wall was hiding; it took half of it for them
+	if int(holes["n"]) > 0:
+		behind = blast(nm, aim)["hit"].filter(func(id): return not b["hit"].has(id))
+		b["hit"] = b["hit"] + behind
+		out["broke"] = holes["n"]
 	var lines: Array[String] = ["✦ *You %s **%s** — %s save against DC %d%s." % ["call down" if again else "cast", nm, a["save"], Rules.spell_save_dc(GameState.sheet()),
 		{"cloud": ", and it stays", "around": ", and it goes where you go"}.get(stays(nm), "")]]
+	if int(holes["n"]) > 0:
+		lines.append(str(holes["line"]))
 	for id in b["hit"]:
 		var f := forecast("pc", str(id), nm, b["origin"])
 		var sv := _save(f, str(id))
@@ -1525,7 +1535,7 @@ func player_blast(nm: String, aim: Array) -> Dictionary:
 				_inflict(str(id), does(nm), nm)
 			lines.append("%s rolls **%d** and %s" % [_named(combatant(str(id))), total, "slips free" if saved else "is **%s**" % _shown_word(does(nm))])
 			continue
-		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"])))
+		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"]) * (0.5 if behind.has(id) else 1.0)))
 		if saved:
 			@warning_ignore("integer_division")
 			dmg = dmg / 2 if bool(a["half"]) else 0
@@ -2764,10 +2774,16 @@ func foe_cast(id: String, kind: String, aim) -> Dictionary:
 	out.merge({"cells": b["cells"], "origin": b["origin"]}, true)
 	var lines: Array[String] = ["*%s **%s** — DEX save against DC %d." % [me, str(CASTS[kind]["says"]) % a["type"], int(a["dc"])]]
 	var rolled := _damage(a)
+	var holes := _shatter(kind, b, rolled, id)
+	var behind: Array = []
+	if int(holes["n"]) > 0:
+		lines.append(str(holes["line"]))
+		behind = blast(kind, aim, id)["hit"].filter(func(x): return not b["hit"].has(x))
+		b["hit"] = b["hit"] + behind
 	for hit in b["hit"]:
 		var f := forecast(id, str(hit), kind, b["origin"])
 		var sv := _save(f, str(hit))
-		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"]) / float(a["mult"])))
+		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"]) / float(a["mult"]) * (0.5 if behind.has(hit) else 1.0)))
 		if bool(sv["saved"]):
 			@warning_ignore("integer_division")
 			dmg /= 2
@@ -3488,9 +3504,129 @@ const EDGE_KINDS := {
 	"door_shut":  {"move": true,  "sight": false, "cover": "none"},     # walking through opens it
 	"door_open":  {"move": true,  "sight": true,  "cover": "none"},
 	"cliff":      {"move": true,  "sight": true,  "cover": "half"},
+	"breach":     {"move": true,  "sight": true,  "cover": "half"},     # a hole blown in one, with its rubble
 }
 ## Edges you can cross but not for free (vaulting a rail, scrambling a low wall).
-const EDGE_VAULT := ["low_wall", "railing", "fence", "cliff"]
+const EDGE_VAULT := ["low_wall", "railing", "fence", "cliff", "breach"]
+
+
+# ── BT-23: what a blast does to a wall ──────────────────────────────────────
+## A wall gives when the damage a blast rolled, times how that kind of damage bites this
+## stuff, reaches its toughness. Full force in the inner half of a ball, half in the rest:
+## a stronger cast breaks harder walls, and a wider one breaks more of them.
+const TOUGH := {"cloth": 4, "glass": 6, "wood": 16, "brick": 26, "stone": 32, "concrete": 40, "steel": 52}
+const BITE := {"fire": {"cloth": 3.0, "wood": 1.6}, "cold": {"cloth": 0.5, "wood": 0.8, "steel": 0.8},
+	"lightning": {}, "thunder": {"glass": 3.0, "wood": 1.5, "brick": 2.0, "stone": 2.0, "concrete": 1.7, "steel": 1.2}, "force": {}, "acid": {"steel": 1.3, "stone": 1.2}}
+## What each family of worlds builds in, and which of them build in metal.
+const WALL_STUFF := {"fantasy": "stone", "norse": "wood", "cyber": "concrete", "space": "steel", "steam": "brick", "pirate": "wood", "horror": "stone", "everyday": "brick"}
+const STUFF_WORD := {"cloth": "cloth", "glass": "glass", "wood": "timber", "brick": "brick", "stone": "stone", "concrete": "concrete", "steel": "steel"}
+## Things that fill a square and can be blown to rubble; "" is whatever the walls are.
+const FILL_STUFF := {"crates": "wood", "table": "wood", "wreck": "wood", "thicket": "wood", "pillar": "stone", "statue": "stone", "boulder": "stone", "building": "", "solid": "stone"}
+const FILL_THICK := {"building": 1.2, "solid": 1.5, "boulder": 1.3}
+
+
+## What the walls round this square are made of: timber where the floor is boards.
+func wall_stuff(cell: Array) -> String:
+	var fam: String = WorldSkin.family_for_id(GameState.world_id())
+	return "wood" if role_at(cell) == "wood_floor" and not fam in ["cyber", "space"] else str(WALL_STUFF.get(fam, "stone"))
+
+
+func _edge_stuff(kind: String, cell: Array) -> String:
+	match kind:
+		"wall", "arrow_slit", "low_wall": return wall_stuff(cell)
+		"window": return "glass"
+		"curtain": return "cloth"
+		"door_shut", "door_open", "fence", "railing": return "steel" if WorldSkin.family_for_id(GameState.world_id()) in ["cyber", "space"] else "wood"
+	return ""
+
+
+## What the hero stands on and what is near, for the one who tells it.
+func look_round() -> String:
+	if not active():
+		return ""
+	var here := cell_of("pc")
+	var near := {}
+	for dx in range(-3, 4):
+		for dy in range(-3, 4):
+			var r := role_at([here[0] + dx, here[1] + dy])
+			if FILL_STUFF.has(r) and r != "solid" or r in ["fire", "campfire", "brazier", "debris", "rubble", "bed", "bar"]:
+				near[r.replace("_", " ")] = true
+	return "%s underfoot%s" % [role_at(here).replace("_", " "), "; near you: " + ", ".join(near.keys().slice(0, 4)) if not near.is_empty() else ""]
+
+
+## Everything breakable this blast reaches → [{key, stuff, kind, need: the damage it takes}]
+func in_the_way(nm: String, b: Dictionary, by := "pc") -> Array:
+	var a := attack_of(combatant(by), nm)
+	var out: Array = []
+	if not BITE.has(str(a["type"])) or int(a["n"]) == 0 or stays(nm) in ["cloud", "around"]:
+		return out
+	var bite: Dictionary = BITE[str(a["type"])]
+	var inner := float(a["size"]) * 0.5 if str(a["shape"]) == "ball" else INF
+	var from: Array = b["origin"]
+	var seen := {}
+	var add := func(key: String, stuff: String, kind: String, at: Array, thick: float):
+		if stuff == "" or seen.has(key):
+			return
+		seen[key] = true
+		var near := 1.0 if Vector2(int(at[0]) - int(from[0]), int(at[1]) - int(from[1])).length() <= inner else 0.5
+		out.append({"key": key, "stuff": stuff, "kind": kind, "need": ceili(TOUGH[stuff] * thick / (near * float(bite.get(stuff, 1.0))))})
+	var all := edges()
+	for k in b["cells"]:
+		var c := [int(str(k).get_slice(",", 0)), int(str(k).get_slice(",", 1))]
+		for d in [[0, -1], [0, 1], [-1, 0], [1, 0]]:
+			var n := [c[0] + d[0], c[1] + d[1]]
+			var key := edge_key(c, n)
+			if all.has(key):
+				add.call(key, _edge_stuff(str(all[key]), c), str(all[key]), c, 1.0)
+			elif FILL_STUFF.has(role_at(n)):
+				var role := role_at(n)
+				add.call("%d,%d" % n, str(FILL_STUFF[role]) if str(FILL_STUFF[role]) != "" else str(WALL_STUFF.get(WorldSkin.family_for_id(GameState.world_id()), "stone")), role, n, float(FILL_THICK.get(role, 1.0)))
+	return out
+
+
+## How likely n dice of this many sides reach `need`.
+func dice_odds(n: int, sides: int, plus: int, need: int) -> float:
+	var p := {plus: 1.0}
+	for i in n:
+		var q := {}
+		for t in p:
+			for k in range(1, sides + 1):
+				q[t + k] = float(q.get(t + k, 0.0)) + float(p[t]) / sides
+		p = q
+	var out := 0.0
+	for t in p:
+		out += float(p[t]) if int(t) >= need else 0.0
+	return out
+
+
+## The walls that a blast of this much damage goes through are gone, and what is left of
+## them lies in the way. → {n, line}
+func _shatter(nm: String, b: Dictionary, rolled: int, by := "pc") -> Dictionary:
+	var c := data()
+	var e: Dictionary = c.get("edges", {}).duplicate()
+	var cells: Dictionary = c.get("cells", {}).duplicate()
+	var gone := {}
+	for w in in_the_way(nm, b, by):
+		if rolled < int(w["need"]):
+			continue
+		if cells.has(w["key"]) and FILL_STUFF.has(str(w["kind"])):
+			cells[w["key"]] = "debris" if str(w["stuff"]) == "wood" else "rubble"
+		elif str(w["kind"]) in ["wall", "arrow_slit", "window"]:
+			e[w["key"]] = "breach"
+		else:
+			e.erase(w["key"])
+		var what: String = {"wall": "%s wall", "arrow_slit": "%s wall", "building": "%s wall", "solid": "solid rock", "low_wall": "low %s wall", "door_shut": "%s door", "door_open": "%s door", "window": "%s window", "crates": "stack of crates", "thicket": "tree"}.get(str(w["kind"]), str(w["kind"]))
+		what = what % STUFF_WORD[w["stuff"]] if what.contains("%s") else what
+		gone[what] = int(gone.get(what, 0)) + 1
+	if gone.is_empty():
+		return {"n": 0, "line": ""}
+	c["edges"] = e
+	c["cells"] = cells
+	save(c)
+	var n := 0
+	for k in gone:
+		n += int(gone[k])
+	return {"n": n, "line": "**The blast tears through %s.**" % ", ".join(gone.keys().map(func(k): return "%d ft of %s" % [int(gone[k]) * FEET_PER_CELL, k] if str(k).contains("wall") or str(k).contains("rock") else ("the %s" % k if int(gone[k]) == 1 else "%d %s" % [gone[k], "stacks of crates" if k == "stack of crates" else k + "s"])))}
 
 
 func edges() -> Dictionary:
@@ -3769,7 +3905,7 @@ func _ground_for(world: String) -> Dictionary:
 	return WORLD_GROUND.get(world, WORLD_GROUND[kin(world)])
 
 
-## The shipped world of the same kind, whose painted ground a made-up world borrows.
+## The shipped world of the same kind, whose ground a made-up world borrows.
 func kin(world: String) -> String:
 	if WORLD_GROUND.has(world):
 		return world

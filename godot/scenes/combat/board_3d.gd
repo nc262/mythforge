@@ -10,15 +10,23 @@ extends SubViewport
 
 const Hero := preload("res://scenes/combat/hero_figure.gd")
 const Props := preload("res://scenes/combat/board_props.gd")
-const BoardPaint := preload("res://scenes/combat/board_paint.gd")
 const GROUND := preload("res://scenes/combat/board_ground.gdshader")
+const SOLID := preload("res://scenes/combat/board_solid.gdshader")
+const GROUND_ART := preload("res://assets3d/battlefield/ground.webp")
 const PITCH := deg_to_rad(42.0)     # any steeper and a figure is the top of a head
 const TILT := 0.669                 # sin(PITCH): how tall a square looks beside its width
 const RISE := 0.42                  # how high one step of ground stands, in squares
 const LIFT := 0.743                 # cos(PITCH): how far up the page a height carries
 const HEADROOM := 1.5               # squares of picture kept above the field for tall things
 const SKIRT := 3                    # squares of ground drawn past the edge of the field
+const SIDE := 6                     # and to its left and right, where a wide window looks past a narrow one
 const WET := {"deep_water": 1.0, "shallows": 0.6, "bog": 0.45, "ice": 0.35, "shore_edge": 0.15}
+const MADE_OF := {"grass": "grass", "grass_wild": "scrub", "dirt": "dirt", "sand": "sand", "snow": "snow", "ice": "snow", "stone_floor": "flagstone",
+	"wood_floor": "planks", "cobble": "cobble", "leaf_litter": "leaves", "mud": "mud", "scree": "gravel", "snowdrift": "snow", "undergrowth": "scrub",
+	"shallows": "gravel", "rubble": "gravel", "reeds": "scrub", "bog": "mud", "outcrop": "rock", "chasm": "rock", "deep_water": "mud", "thicket": "scrub",
+	"stairs": "flagstone", "bridge": "planks", "shore_edge": "sand", "solid": "crypt", "building": "crypt"}      # role -> Props.MATS
+## Roles that are a thing in the square, not what the square is made of.
+const OBJECTS := ["boulder", "outcrop", "wreck", "crates", "pillar", "statue", "table", "brazier", "firepit", "debris", "chasm"]
 const SCULPT := "res://assets3d/sculpts/%s.res"   # named as its painting is: goblin, goblin-cyber
 const LEAN := deg_to_rad(-14.0)     # figures lean back a little, to be looked in the face
 const FIGURES := 2                  # the light layer only the miniatures are on
@@ -34,13 +42,16 @@ var _field := Node3D.new()
 var _minis := {}                    # id -> Node3D
 var _built_for := ""
 var _ground: ShaderMaterial = null
-var _solid := StandardMaterial3D.new()
+var _solid := ShaderMaterial.new()
 var _glow := StandardMaterial3D.new()
 
 
 func _init() -> void:
 	own_world_3d = true
 	msaa_3d = Viewport.MSAA_4X
+	# It is drawn once and then looked at, so it can afford the good shadows.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 2, 50, 300)
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.rotation = Vector3(-PITCH, 0, 0)
@@ -48,23 +59,8 @@ func _init() -> void:
 	_cam.far = 90.0
 	add_child(_cam)
 	add_child(_field)
-	_solid.vertex_color_use_as_albedo = true
-	_solid.vertex_color_is_srgb = true
-	_solid.roughness = 0.85
-	# A little grain, or a flat facet reads as plastic.
-	var grain := NoiseTexture2D.new()
-	var fn := FastNoiseLite.new()
-	fn.frequency = 0.03
-	fn.fractal_octaves = 4
-	grain.noise = fn
-	grain.seamless = true
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(0.72, 0.72, 0.72), Color(1.0, 1.0, 1.0)])
-	grain.color_ramp = ramp
-	_solid.albedo_texture = grain
-	_solid.uv1_triplanar = true
-	_solid.uv1_world_triplanar = true
-	_solid.uv1_scale = Vector3.ONE * 0.6
+	_solid.shader = SOLID
+	_solid.set_shader_parameter("mats", GROUND_ART)
 	_glow.vertex_color_use_as_albedo = true
 	_glow.vertex_color_is_srgb = true
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -165,28 +161,36 @@ func _dark(cells: Dictionary, x: int, y: int) -> bool:
 func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 	# The painted ground, carried on past the edge so the field is part of somewhere.
 	var wide := {}
-	for x in range(-1, cols + 1):
+	for x in range(-SIDE, cols + SIDE):
 		for y in range(-SKIRT, rows + 1):
-			wide["%d,%d" % [x + 1, y + SKIRT]] = "solid" if _dark(cells, x, y) else _under(cells, clampi(x, 0, cols - 1), clampi(y, 0, rows - 1))
-	var w := cols + 2
+			wide["%d,%d" % [x + SIDE, y + SKIRT]] = "solid" if _dark(cells, x, y) else _under(cells, clampi(x, 0, cols - 1), clampi(y, 0, rows - 1))
+	var w := cols + SIDE * 2
 	var h := rows + SKIRT + 1
-	# One painted variant each: four of them side by side read as a chequerboard, and
-	# the shader already breaks up the repeats.
-	var tex: Texture2D = BoardPaint.compose(world if Compiler.tile_art(world, "dirt", 1) != null else Combat.kin(world), wide, w, h, 1)
 	var wet := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var flat := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var steel: bool = WorldSkin.family_for_id(world) in ["space", "cyber"]     # decks, not flagstones
+	var fam := WorldSkin.family_for_id(world)
+	var steel: bool = fam in ["space", "cyber"]     # decks, not flagstones
+	var made := MADE_OF.duplicate()
+	if steel:
+		made["stone_floor"] = "deck"
+	elif str(Combat.data().get("stencil", "")) in ["cave", "dungeon"]:
+		made["stone_floor"] = "crypt"
+	if fam in ["cyber", "everyday"]:
+		made["cobble"] = "asphalt"
+	var kinds := Image.create(w, h, false, Image.FORMAT_R8)
 	for x in w:
 		for y in h:
 			var role := str(wide["%d,%d" % [x, y]])
+			kinds.set_pixel(x, y, Color8(Props.MATS.find(str(made.get(role, "dirt"))), 0, 0))
 			wet.set_pixel(x, y, Color(float(WET.get(role, 0.0)), 1.0 if role == "chasm" else 0.0, 0.0))
 			flat.set_pixel(x, y, Color(0.60, 0.66, 0.74) if steel and role == "stone_floor" else Combat.ROLES.get(role, {}).get("tint", Color(0.4, 0.4, 0.4)))
 	_ground = ShaderMaterial.new()
 	_ground.shader = GROUND
-	_ground.set_shader_parameter("paint", tex if tex != null else ImageTexture.create_from_image(flat))
+	_ground.set_shader_parameter("mats", GROUND_ART)
+	_ground.set_shader_parameter("kinds", ImageTexture.create_from_image(kinds))
 	_ground.set_shader_parameter("tint_map", ImageTexture.create_from_image(flat))
 	_ground.set_shader_parameter("wet_map", ImageTexture.create_from_image(wet))
-	_ground.set_shader_parameter("area", Vector4(-1, -SKIRT, w, h))
+	_ground.set_shader_parameter("area", Vector4(-SIDE, -SKIRT, w, h))
 	_ground.set_shader_parameter("field", Vector2(cols, rows))
 	_ground.set_shader_parameter("low", 1.0 if Combat._field("high").is_empty() else 0.8)
 	_ground.set_shader_parameter("line", Ui.c("gold"))
@@ -196,12 +200,12 @@ func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(w, h)
 		m.mesh = plane
-		m.position = Vector3(w * 0.5 - 1.0, 0, h * 0.5 - SKIRT)
+		m.position = Vector3(w * 0.5 - SIDE, 0, h * 0.5 - SKIRT)
 	else:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_normal(Vector3.UP)
-		for x in range(-1, cols + 1):
+		for x in range(-SIDE, cols + SIDE):
 			for y in range(-SKIRT, rows + 1):
 				var c := corners(x, y)
 				for i in [0, 1, 3, 0, 3, 2]:
@@ -288,7 +292,7 @@ func _face_ledges(p: Props) -> void:
 ## top-down barrel must not lie under it.
 func _under(cells: Dictionary, x: int, y: int) -> String:
 	var plain := func(role: String) -> bool:
-		return role != "" and role != "thicket" and (role == "chasm" or not role in BoardPaint.OBJECTS)
+		return role != "" and not role in ["thicket", "rubble"] and (role == "chasm" or not role in OBJECTS)
 	var own := str(cells.get("%d,%d" % [x, y], ""))
 	if plain.call(own):
 		return own
@@ -403,7 +407,7 @@ func _raise_walls(cells: Dictionary, edges: Dictionary, fam: String, p: Props, m
 			h = 0.34
 		elif not along and here != past:
 			h = 0.8
-		p.wall(str(edges[key]), x, y, along, h, metal)
+		p.wall(str(edges[key]), x, y, along, h, metal, Combat.wall_stuff([x, y] if here or not past else ([x, y - 1] if along else [x - 1, y])))
 
 
 ## Scenery past the edge of the field, where nobody can stand.
@@ -428,9 +432,10 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.background_color = Color("0b0a10")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("8fa3d6") if night else (Color("c9b49a") if indoors else Color("c3d2e6"))
-	env.ambient_light_energy = 0.42 if night else (0.5 if indoors else 0.62)
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
+	env.ambient_light_energy = 0.4 if night else (0.42 if indoors else 0.5)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
+	env.tonemap_white = 4.0
 	env.ssao_enabled = true
 	env.ssao_radius = 0.7
 	env.ssao_intensity = 2.4
@@ -443,7 +448,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, -38, 0)
 	sun.light_color = Color("a9bcff") if night else (Color("ffd9a8") if indoors or ti in [0, 4] else Color("fff1d8"))
-	sun.light_energy = 0.55 if night else (0.6 if indoors else 1.25)
+	sun.light_energy = 0.55 if night else (0.6 if indoors else 1.35)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 70.0
@@ -468,7 +473,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 		o.position = l[0]
 		o.light_color = l[1]
 		o.omni_range = float(l[2])
-		o.light_energy = 2.2 if night or indoors else 1.0
+		o.light_energy = 1.5 if night or indoors else 0.5
 		o.shadow_enabled = n < 2
 		_field.add_child(o)
 		n += 1
@@ -643,8 +648,13 @@ func _ring(n: Node3D, inner: float, outer: float, ink: Color, own: float) -> Mes
 
 
 ## A foe's sculpt, for this world: a neon goblin is not the one from the greenwood.
+## Somebody not sculpted yet borrows the figure of the nearest thing to them, before a card.
+const LIKE := {"street-thug": "bandit", "pickpocket": "bandit", "con-artist": "bandit", "guard-dog": "wolf",
+	"phase-spider": "giant-spider", "hellhound": "zombie-dog", "deathless-scholar": "cultist"}
+
 static func sculpt_of(nm: String) -> String:
-	return SCULPT % Art.beast_key(str(Combat.bestiary_for(nm).get("slug", ""))).trim_prefix("beast-")
+	var own := Art.beast_key(str(Combat.bestiary_for(nm).get("slug", ""))).trim_prefix("beast-")
+	return SCULPT % (own if ResourceLoader.exists(SCULPT % own) else LIKE.get(own, own))
 
 
 ## The body itself, in the round: you as you are dressed, a foe as it was sculpted.

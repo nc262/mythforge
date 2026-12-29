@@ -51,19 +51,21 @@ func reset() -> void:
 
 
 ## Called after every completed exchange: store a beat, batch the extractors.
-func record(player_msg: String, gm_reply: String) -> void:
+## `think` = also read it for trouble, people and quests, which a round of blows has none of.
+func record(player_msg: String, gm_reply: String, think := true) -> void:
 	if player_msg.strip_edges() == "" or gm_reply.strip_edges() == "":
 		return
 	transcript.append({"role": "user", "content": player_msg})
 	transcript.append({"role": "assistant", "content": gm_reply})
 	if transcript.size() > 60:
 		transcript = transcript.slice(-60)
-	_player_turns += 1
+	_player_turns += int(think)
 	var beat := "Player: %s\nGM: %s" % [player_msg.left(300), gm_reply.left(500)]
 	# The embedding runs on the same Vulkan device as the narrator; the beat never
 	# leaves the machine or the process.
 	LocalMemory.add_beat(GameState.cid(), beat, int(GameState.clock().get("day", 1)))
-	_after_turn(player_msg, gm_reply, _player_turns % CODEX_EVERY == 0)
+	if think:
+		_after_turn(player_msg, gm_reply, _player_turns % CODEX_EVERY == 0)
 
 
 ## The trouble read, then (on its cadence) the codex and quests — in that order,

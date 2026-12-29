@@ -711,31 +711,17 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 				"%s's %s ground is a real role" % [wid, slot])
 		assert(int(Combat.ROLES[str(ground["open"])]["move"]) == 1,
 			"%s's open ground is walkable at full speed" % wid)
-	# An object tile is prompted onto "a plain flat dark grey background", so a
-	# boulder arrives as a grey SQUARE. `board_paint._key_background` lifts that
-	# field out at composite time. Nothing proved it — TechnicalDebt still carried
-	# the row as open, which is how a paid debt starts looking like an open one.
-	#
-	# ASSERT BOTH DIRECTIONS. "an object tile has transparency" alone passes for a
-	# keyer that has gone mad and erased the boulder too, so the ground roles are
-	# checked to be FULLY opaque in the same breath. Measured on fimbulreach:
-	# boulder 68.5 %, crates 78.3 %, grass and dirt 0.0 %.
-	var bp := load("res://scenes/combat/board_paint.gd")
-	for probe in [["boulder", true], ["crates", true], ["grass", false], ["dirt", false]]:
-		var pi: Image = bp._tile("fimbulreach", str(probe[0]), 1)
-		assert(pi != null, "board paint: no '%s' tile for fimbulreach — is the world package unpacked?" % probe[0])
-		var clear := 0
-		for py in pi.get_height():
-			for px in pi.get_width():
-				if pi.get_pixelv(Vector2i(px, py)).a < 0.02:
-					clear += 1
-		var pct := 100.0 * float(clear) / float(pi.get_width() * pi.get_height())
-		if bool(probe[1]):
-			assert(pct > 25.0, "board paint: '%s' keeps its studio background (%.1f%% clear) — it will draw as a grey square" % [probe[0], pct])
-			assert(pct < 95.0, "board paint: '%s' was keyed away almost entirely (%.1f%% clear) — the object is gone, not its background" % [probe[0], pct])
-		else:
-			assert(pct < 2.0, "board paint: ground role '%s' is %.1f%% transparent — the keyer is eating material tiles" % [probe[0], pct])
-	print("  board paint: object tiles keyed off their studio field, ground tiles left opaque")
+	# Every kind of ground and every wall names a material that is on the sheet, and the
+	# sheet holds as many pictures as there are names: one short and all after it shift.
+	var board := load("res://scenes/combat/board_3d.gd")
+	var props := load("res://scenes/combat/board_props.gd")
+	assert(board.GROUND_ART.get_layers() == props.MATS.size(), "ground.webp holds %d pictures for %d names" % [board.GROUND_ART.get_layers(), props.MATS.size()])
+	for role in Combat.ROLES:
+		assert(board.MADE_OF.has(role) and props.MATS.has(board.MADE_OF[role]) or board.OBJECTS.has(role), "nothing to draw %s with" % role)
+	for who in board.LIKE:
+		assert(ResourceLoader.exists(board.SCULPT % board.LIKE[who]), "%s borrows a figure nobody made" % who)
+	for stuff in ["wood", "brick", "stone", "concrete", "steel"]:
+		assert(props.MATS.has(props.STUFF_MAT[stuff]) and Combat.TOUGH.has(stuff), "a wall of %s looks like nothing" % stuff)
 	var first_lay: Dictionary = Combat.data().get("cells", {}).duplicate()
 	Combat.lay_battlefield("shore", "fimbulreach", 7)
 	assert(Combat.data().get("cells", {}) == first_lay, "the same seed lays the same field")
@@ -3333,6 +3319,48 @@ func _hero_turn(fresh := false) -> void:
 
 
 ## Two foes and the hero on bare open ground, exactly where the rule needs them.
+## BT-23: a blast goes through a wall it is strong enough for, and no other.
+func _check_breaking() -> void:
+	GameState.sheet()["spells"].append({"name": "Fireball", "level": 3})
+	var wall_off := func(floor_role: String):
+		_stage([4, 5], {"Goblin": [8, 5], "Ogre": [12, 5]})
+		var c := Combat.data()
+		for k in c["cells"]:
+			c["cells"][k] = floor_role
+		for y in Combat.MAP_ROWS:
+			c["edges"]["10,%d,W" % y] = "wall"
+		Combat.save(c)
+	var pow_at := func(rolled: int) -> int: return int(Combat._shatter("Fireball", Combat.blast("Fireball", [9, 5]), rolled)["n"])
+	assert(Combat.TOUGH["wood"] < Combat.TOUGH["brick"] and Combat.TOUGH["stone"] < Combat.TOUGH["concrete"] and Combat.TOUGH["concrete"] < Combat.TOUGH["steel"])
+	wall_off.call("wood_floor")
+	assert(not Combat.blast("Fireball", [9, 5])["hit"].has("Ogre"), "a wall that stands keeps the fire out")
+	assert(pow_at.call(9) == 0, "nine points of fire do not break timber")
+	assert(pow_at.call(10) > 0, "ten do")
+	var few := Combat.edges().values().count("breach")
+	assert(Combat.can_step([9, 5], [10, 5]) and Combat.has_los([8, 5], [12, 5]) and Combat.blast("Fireball", [9, 5])["hit"].has("Ogre"), "a hole to walk, see and burn through")
+	wall_off.call("wood_floor")
+	pow_at.call(30)
+	assert(Combat.edges().values().count("breach") > few, "a stronger blast opens a wider hole")
+	wall_off.call("stone_floor")
+	assert(pow_at.call(30) == 0 and pow_at.call(32) > 0, "stone wants a stronger one")
+	# Cast for real, with nobody in sight: out through the wall, and half of it for the ogre.
+	wall_off.call("wood_floor")
+	Combat.combatant("Goblin")["hp"] = 0
+	var out := Combat.player_blast("Fireball", [9, 5])
+	assert(bool(out["spent"]) and int(out.get("broke", 0)) > 0 and str(out["msg"]).contains("timber wall") and str(out["msg"]).contains("Ogre"), str(out["msg"]))
+	assert(is_equal_approx(Combat.dice_odds(2, 6, 0, 12), 1.0 / 36.0) and Combat.dice_odds(8, 6, 0, 8) > 0.999)
+
+
+## BT-24: the storyteller hears what the dice decided, not the dice.
+func _check_plain_blows() -> void:
+	for p in [["✦ *You cast **Fire Bolt** at the Goblin — d20 10 +5 = **15** vs AC 14 (+2 cover) → **10 fire damage** — **the Goblin falls!**.*", "You cast the spell Fire Bolt at the Goblin (it hits: a deep fire wound) — the Goblin falls!."],
+			["*The Goblin hits you for **3 damage** (5/8 left).*", "The Goblin hits you (it hits: a light wound)."],
+			["*The Goblin swings its Club — d20 4 +3 = 7 vs AC 14 → misses.*", "The Goblin swings its Club (it misses)."]]:
+		assert(Composer.plain_blow(p[0]) == p[1], Composer.plain_blow(p[0]))
+	assert(Composer.one_breath("\"It lands. He reels! Then more.\"\n\nAnd more.") == "It lands. He reels!")
+	assert(Composer.one_breath("cut off in the mid") == "")
+
+
 ## BT-20: the game has one way out, and it waits for the model.
 func _check_way_out() -> void:
 	for dir in ["autoload", "scripts", "scenes/ui", "scenes/forge", "scenes/combat"]:
@@ -3583,6 +3611,8 @@ func _lasting_spells() -> void:
 	assert(Combat.forecast("Ogre", "pc", "", [5, 5])["mode"] == "dis", "words hurt")
 	Combat.shake_off("Ogre")
 	assert(not Combat.has_cond("Ogre", "mocked"), "for one turn")
+	_check_breaking()
+	_check_plain_blows()
 	# Three rays, each with its own target, paid for once and gone with the turn.
 	_stage([4, 5], {"Goblin": [8, 5], "Ogre": [10, 8]})
 	had = int(GameState.sheet()["mana"])

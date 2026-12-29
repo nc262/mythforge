@@ -1366,7 +1366,7 @@ func _on_done(_ok: bool) -> void:
 		check = Tags.detect_check(_last_scene)
 	check = Rules.legal_check(check, int(GameState.sheet().get("hpMax", 10)))
 	# In a fight the board hurts people, and a page that tells a round asks for nothing.
-	if Combat.active() and (_told_round or str(check.get("type", "")) == "damage"):
+	if _told_round or (Combat.active() and str(check.get("type", "")) == "damage"):
 		check = {}
 	# BT-14: the narrator took it for an attack where the read before the turn did not.
 	# One loose die with nobody at the end of it is not a fight; the board is.
@@ -1616,6 +1616,7 @@ func _start_combat(foes: String, how := "open", said := "") -> void:
 		if o["creeps"]:
 			crept = int(Rules.resolve_check({"ability": "DEX", "skill": "Stealth"}, GameState.sheet(), GameState.inv())["total"])
 	var first := true
+	_live_said = []
 	Combat.mustering = true
 	for part in foes.split(","):
 		var nm := part.strip_edges()
@@ -2384,8 +2385,7 @@ func _ask_to_yield() -> void:
 		dlg.queue_free()
 		if not Combat.active():
 			return
-		var before := "" if _round_gm.is_empty() else "\n".join(_round_gm).replace("*", "") + "\n"
-		_round_gm = []
+		var before := _untold().replace("*", "")
 		_arm("")
 		_end_combat(false)
 		var lost := GameState.robbed_by(by)
@@ -2493,8 +2493,7 @@ func _flee() -> void:
 	if not await _walk_pc([run["path"].back(), Combat.OFF]):
 		return
 	var behind := ", ".join(Combat.hostiles("pc").map(func(m): return str(m["name"])))
-	var before := "" if _round_gm.is_empty() else "\n".join(_round_gm).replace("*", "") + "\n"
-	_round_gm = []
+	var before := _untold().replace("*", "")
 	_say_system("You get away. The fight is behind you, and so are they: %s." % behind, "boot")
 	_end_combat(false)
 	_last_player_msg = "I run, and get away."
@@ -2628,8 +2627,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 		if not Combat.won():
 			return false
 		var told := Composer.fight_text()
-		var notes := "\n".join(_round_gm)
-		_round_gm = []
+		var notes := _untold()
 		_end_combat()
 		_last_player_msg = notes
 		_stream(Composer.fight_turn(notes + "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]" + _left_behind, told))
@@ -2706,7 +2704,58 @@ func _ask_counter(id: String) -> bool:
 var _told_round := false      # the narrator is telling what the dice did, not answering you
 
 
+## BT-24: the fight is told while it happens. Each line the dice settle becomes a breath of
+## story about a second later, on the board and in the tale, and nobody waits for it. The
+## full page is kept for a finishing blow and for the end.
+var _live_n := 0            # how many of `_round_gm` have been told
+var _live_on := false
+var _live_said: Array = []  # this fight's breaths, newest last
+var _live_page := ""        # and this round's
+
+func _process(_delta: float) -> void:
+	_tell_live()
+
+
+func _tell_live() -> void:
+	_live_n = mini(_live_n, _round_gm.size())
+	if _live_on or _live_n == _round_gm.size() or Mode.busy or not Combat.active() or not LocalGM.available() or not GameState.is_dm():
+		return
+	_live_on = true
+	Art.hold = true
+	var lines := _round_gm.slice(maxi(_live_n, _round_gm.size() - 4))      # far behind: what is freshest
+	_live_n = _round_gm.size()
+	var page := Composer.one_breath(await LocalGM.prose(Composer.live_beat(lines, _live_said)))
+	_live_on = false
+	Art.hold = Mode.busy      # a page that began meanwhile still has the card
+	if page == "" or Mode.busy or not Combat.active():
+		return
+	_live_said.append(page)
+	_live_page += page + " "
+	_bubble("gm").append_text(_bb(page))
+	_battle_grid.caption(page)
+
+
+## What the dice did that nobody has told yet, taken off the list.
+func _untold() -> String:
+	_remember_live()
+	var rest := _round_gm
+	_round_gm = []
+	return "" if rest.is_empty() else "\n".join(rest) + "\n"
+
+
+## What was told live goes into the tale's memory, and off the list.
+func _remember_live() -> void:
+	if _live_page != "":
+		Chronicle.record("\n".join(_round_gm.slice(0, _live_n)).replace("*", ""), _live_page, false)
+	_live_page = ""
+	_round_gm = _round_gm.slice(_live_n)
+	_live_n = 0
+
+
 func _flush_round_gm() -> void:
+	if LocalGM.available() and GameState.is_dm() and Combat.active():
+		_remember_live()
+		return
 	if _round_gm.is_empty():
 		return
 	var notes := "\n".join(_round_gm)
@@ -2896,6 +2945,8 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 		flash.tween_property(_battle_tint, "color", Color(Ui.c("gold"), 0.12), 0.3)
 		flash.tween_property(_battle_tint, "color", Color(Ui.c("danger"), 0.0), 1.2)
 	var dlg := ConfirmationDialog.new()
+	Ui.dress_dialog(dlg)
+	dlg.get_theme_stylebox("panel").set_content_margin_all(20)
 	dlg.title = "The foe is finished."
 	dlg.ok_button_text = "Strike ›"
 	dlg.get_cancel_button().text = "Let the GM paint it"
@@ -2914,8 +2965,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 			_say_me(Ui.ico("sword", 16) + " " + _bb(flourish))
 		_last_player_msg = mech_msg
 		_told_round = true
-		var before := "" if _round_gm.is_empty() else "\n".join(_round_gm) + "\n"
-		_round_gm = []
+		var before := _untold()
 		var frame := before + "%s\n[%s%s]" % [mech_msg,
 			("My finishing flourish: " + flourish + ". ") if flourish != "" else "",
 			"Victory — the last foe falls! Narrate the killing blow in full cinema, then the aftermath.%s" % _left_behind.replace("\n[", " ").trim_suffix("]") if won else "The foe falls — narrate the finish with cinema."]

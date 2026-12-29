@@ -1,8 +1,9 @@
 shader_type spatial;
-// The battlefield's floor: the painted tiles, broken up so they stop repeating,
-// with relief from their own light and dark, water that shines, and the grid and
+// The battlefield's floor: the painted materials at their full sharpness, each kind of
+// ground growing into the next one where nobody built it, with relief from their own light and dark, water that shines, and the grid and
 // the squares you can walk to painted ON it, under everything that stands there.
-uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2DArray mats : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D kinds : filter_nearest, repeat_disable;      // which of them each square is
 uniform sampler2D tint_map : source_color, filter_linear, repeat_disable;   // the colour each kind of ground should be
 uniform sampler2D wet_map : filter_linear, repeat_disable;      // r = water, g = a hole
 uniform sampler2D reach : filter_nearest, hint_default_black;
@@ -22,18 +23,73 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1) * 0.3 + noise(p * 4.3) * 0.2; }
 
+// How many squares each picture covers, so a leaf is leaf-sized and a flagstone is not a tile.
+const float SPAN[24] = float[24](2.4, 3.0, 3.2, 3.4, 2.6, 2.2, 3.0, 5.0, 5.0, 2.4, 2.6, 4.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 4.0, 2.0, 2.0, 2.0, 5.0, 4.0);
+
+int kind_at(ivec2 q) { return int(round(texelFetch(kinds, clamp(q, ivec2(0), ivec2(area.zw) - 1), 0).r * 255.0)); }
+
+// Laid by hand: planks, flagstones, cobbles, decks, asphalt, old tiles. They stop at a line.
+bool built(int k) { return k == 2 || k == 3 || k == 4 || k == 11 || k == 22 || k == 23; }
+
+vec3 sheet(int k, vec2 p, vec2 dx, vec2 dy) {
+	p /= SPAN[k];
+	dx /= SPAN[k];
+	dy /= SPAN[k];
+	// Each strip of boards, or course of stone, starts somewhere else along its length.
+	if (k == 2) { p.y += floor(p.x) * 0.37; } else if (built(k)) { p.x += floor(p.y) * 0.37; }
+	if (built(k)) { return textureGrad(mats, vec3(p, float(k)), dx, dy).rgb; }
+	// What grew there never repeats: patches of the same picture, each from another corner of it.
+	float w = noise(p * 1.3 + float(k)) * 8.0;
+	float i = floor(w);
+	float f = w - i;
+	vec3 a = textureGrad(mats, vec3(p + sin(vec2(3.0, 7.0) * i), float(k)), dx, dy).rgb;
+	vec3 b = textureGrad(mats, vec3(p + sin(vec2(3.0, 7.0) * (i + 1.0)), float(k)), dx, dy).rgb;
+	return mix(a, b, smoothstep(0.2, 0.8, f - 0.1 * dot(a - b, vec3(1.0))));
+}
+
+// The colour of the ground at `p`, and how high it stands there, 0..1.
+vec3 ground(vec2 p, out float high) {
+	vec2 dx = dFdx(at.xz);
+	vec2 dy = dFdy(at.xz);
+	vec2 q = p - area.xy;
+	int own = kind_at(ivec2(floor(q)));
+	if (built(own)) {
+		vec3 one = sheet(own, p, dx, dy);
+		high = dot(one, vec3(0.33));
+		return one;
+	}
+	q += (vec2(fbm(p * 1.7), fbm(p * 1.7 + 31.0)) - 0.5) * 0.9 - 0.5;
+	ivec2 base = ivec2(floor(q));
+	vec2 f = fract(q);
+	vec3 sum = vec3(0.0);
+	float all = 0.0;
+	high = 0.0;
+	for (int i = 0; i < 4; i++) {
+		ivec2 d = ivec2(i % 2, i / 2);
+		int k = kind_at(base + d);
+		if (built(k)) { k = own; }
+		float share = mix(1.0 - f.x, f.x, float(d.x)) * mix(1.0 - f.y, f.y, float(d.y));
+		vec3 one = sheet(k, p, dx, dy);
+		float up = dot(one, vec3(0.33));
+		float say = pow(share * (0.4 + up), 4.0) + 1e-5;      // what stands higher shows through first
+		sum += one * say;
+		high += up * say;
+		all += say;
+	}
+	high /= all;
+	return sum / all;
+}
+
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 void fragment() {
 	vec2 uv = (at.xz - area.xy) / area.zw;
-	vec3 c = texture(paint, uv).rgb;
 	vec4 w = texture(wet_map, uv);
-	// The painting keeps its detail; how light and what colour the ground is comes from
-	// the material. Some worlds painted blue planks and grey snow.
+	float h0;
+	vec3 c = ground(at.xz, h0);
+	// The colour each world gives its ground, over the painting's own.
 	vec3 t = texture(tint_map, uv).rgb;
-	float usual = max(dot(textureLod(paint, uv, 7.0).rgb, vec3(0.33)), 0.02);
-	float detail = pow(clamp(dot(c, vec3(0.33)) / usual, 0.2, 2.2), 0.8);
-	c = mix(c, t * 0.5 * detail, 0.62);
+	c = mix(c, t * dot(c, vec3(0.33)) * 1.7, 0.3);
 	// Big soft patches of light and dark, warm and cool: a field, not a tile sheet.
 	float big = fbm(at.xz * 0.33);
 	float mid = fbm(at.xz * 1.3 + 9.0);
@@ -41,11 +97,11 @@ void fragment() {
 	c *= 0.72 + big * 0.5 + (mid - 0.5) * 0.28;
 	c *= mix(vec3(0.95, 0.98, 1.06), vec3(1.06, 1.0, 0.92), big);
 	// Relief from the painting's own shading.
-	vec2 px = 1.6 / vec2(textureSize(paint, 0));
-	float l0 = dot(texture(paint, uv).rgb, vec3(0.33));
-	float lx = dot(texture(paint, uv + vec2(px.x, 0.0)).rgb, vec3(0.33));
-	float lz = dot(texture(paint, uv + vec2(0.0, px.y)).rgb, vec3(0.33));
-	vec3 n = normalize(vec3((l0 - lx) * 2.6, 1.0, (l0 - lz) * 2.6));
+	float hx;
+	float hz;
+	ground(at.xz + vec2(0.016, 0.0), hx);
+	ground(at.xz + vec2(0.0, 0.016), hz);
+	vec3 n = normalize(vec3((h0 - hx) * 3.0, 1.0, (h0 - hz) * 3.0));
 	float rough = 0.93;
 	if (w.r > 0.05) {
 		float a = noise(at.xz * vec2(2.2, 5.0)) - 0.5;

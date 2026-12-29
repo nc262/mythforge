@@ -76,7 +76,35 @@ Key form: `"x,y,N"` and `"x,y,W"`.
 | `curtain` | no | yes | — | the inverse of a window |
 | `fence` | no (costs 1 extra) | no | half | |
 | `cliff` | one-way | no | — | descend freely, climb costs |
+| `breach` | no (costs 1 extra) | no | half | a hole a blast left in a wall, with its rubble |
 | `open` | no | no | none | the default; not stored |
+
+### What a wall is made of, and what breaks it
+
+`Combat.wall_stuff` names it: timber where the floor is boards, else what that family of
+worlds builds in (`WALL_STUFF`). Doors and fences are timber or steel, a window glass, a
+curtain cloth. The board draws the same stuff, so what you see is what you must break.
+
+A wall gives when the damage an area spell **rolled**, times how that kind of damage bites
+this stuff (`BITE`: thunder shakes masonry, fire eats timber, acid eats steel), reaches its
+toughness (`TOUGH`):
+
+| cloth | glass | timber | brick | stone | concrete | steel |
+|---|---|---|---|---|---|---|
+| 4 | 6 | 16 | 26 | 32 | 40 | 52 |
+
+- In the outer half of a ball the blast counts for half. So a stronger cast breaks harder
+  walls, and a wider one breaks more of them. Near its middle
+  a plain Fireball always opens timber, brick two times in three and stone one in four; cast
+  two circles up it opens stone three times in four. Shatter, a circle cheaper, opens stone
+  one time in three. Steel wants the greatest spells there are.
+- A wall, slit or window becomes a `breach`; a door, fence or curtain is gone; a house,
+  pillar or rock becomes `rubble`, and a table or crate `debris`. You can walk, see and shoot through all of it.
+- Whoever the wall was hiding is caught by what comes through, for half.
+- The preview names each material in the blast and its odds of breaking. You may cast an
+  area spell with nobody in it if there is something to break.
+- Foes' breath and bursts do the same. Poison, psychic, necrotic and radiant harm no wall,
+  nor does a spell that stays.
 
 ## Mechanics this requires
 
@@ -117,8 +145,11 @@ nothing while the player thinks. `battle_grid.gd` draws the path, health and nam
 over that picture. The camera leans over at a fixed 42 degrees with no
 perspective: a square stays a rectangle on screen and clicks need no 3D maths.
 
-- **Ground** is the baked tiles, blended by `board_paint.gd`, with relief, water
-  and the grid added in `board_ground.gdshader`.
+- **Ground and walls** come off one sheet, `ground.webp`: 24 painted materials
+  (`Props.MATS`), made by `scripts/paint_ground.py`. `board_ground.gdshader` draws the
+  floor from it at full sharpness, grows wild ground into its neighbour, and adds relief,
+  water and the grid. What the board builds itself carries its material in the alpha of
+  its vertex colour (`Props.of`), and `board_solid.gdshader` reads it.
 - **Objects** are `board_props.gd`. A role is the rule; what stands there is the
   world's: `KIT` maps role and world family to objects, `MODEL` maps an object to
   CC0 models in `assets3d/battlefield/`. A few with no good model are drawn in code.

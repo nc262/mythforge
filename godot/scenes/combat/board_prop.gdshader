@@ -18,7 +18,7 @@ void fragment() {
 	vec3 c = t.rgb;
 	c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.6);
 	// Their wood is orange, and orange drained of colour turns pink. Push it to brown.
-	c *= mix(vec3(1.0), vec3(0.86, 0.74, 0.48), smoothstep(0.0, 0.1, c.r - c.b));
+	c *= mix(vec3(1.0), vec3(0.60, 0.58, 0.46), smoothstep(0.0, 0.1, c.r - c.b));
 	float worn = noise(at * 5.0) * 0.6 + noise(at * 17.0) * 0.4;
 	ALBEDO = c * (0.42 + worn * 0.36);
 	ROUGHNESS = 0.88;
