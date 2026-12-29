@@ -213,7 +213,25 @@ func _process(delta: float) -> void:
 	for id in pos:
 		var target := _seat(id)
 		var at: Vector2 = _disp.get(id, target)
-		if at.distance_to(target) > 0.5:
+		var trail: Array = Combat.trails.get(id, [])
+		if not trail.is_empty():
+			# Step by step along the way it took, quicker the further it has to go.
+			if Combat.distance(trail.back(), pos[id]) > 0 or Ui.reduce_motion:      # it has been moved since
+				Combat.trails.erase(id)
+			else:
+				var go := delta * _cell_size().x * maxf(9.0, trail.size() / 0.6)
+				while go > 0.0 and not trail.is_empty():
+					var next := _cell_center(trail[0], int(Combat.body(Combat.combatant(id))["span"]))
+					var off := at.distance_to(next)
+					at = at.move_toward(next, go)
+					go -= off
+					if go >= 0.0:
+						trail.pop_front()
+				if trail.is_empty():
+					Combat.trails.erase(id)
+			_disp[id] = at
+			moving = true
+		elif at.distance_to(target) > 0.5:
 			_disp[id] = at.lerp(target, 1.0 - exp(-10.0 * delta))
 			moving = true
 		else:

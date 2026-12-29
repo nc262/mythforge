@@ -3020,6 +3020,7 @@ func walk(id: String, path: Array) -> Dictionary:
 	if off:
 		out["out"] = true
 	_open_doors(path)
+	trails[id] = path.duplicate()
 	var pos := positions()
 	pos[id] = path.back()
 	save_positions(pos)
@@ -3435,15 +3436,19 @@ func _steps(span: int) -> PackedByteArray:
 	return out
 
 
-## A diagonal cuts a corner. 5e forbids it when BOTH ways round that corner are
-## shut — otherwise walls leak at every corner.
+## A diagonal cuts a corner. Nobody walks or strikes across one that is solid on either
+## side: a wall, or a square filled to the ceiling (rock, a house, a pillar). Looking past
+## needs only one side open. (Asked of the borders alone, it let 174 pairs of squares on 48
+## fields through between two blocks of rock, and 6,575 across the corner of one.)
 func _corner(g: Dictionary, ax: int, ay: int, bx: int, by: int, what: int) -> bool:
 	var w: int = g["w"]
 	var north: PackedByteArray = g["north"]
 	var west: PackedByteArray = g["west"]
 	var ex := maxi(ax, bx)
 	var ey := maxi(ay, by)
-	return ((west[ay * w + ex] | north[ey * w + bx]) & what) == 0 or ((north[ey * w + ax] | west[by * w + ex]) & what) == 0
+	var one: bool = ((west[ay * w + ex] | north[ey * w + bx]) & what) == 0 and (g["move"][ay * w + bx] | g["see"][ay * w + bx]) != 0
+	var two: bool = ((north[ey * w + ax] | west[by * w + ex]) & what) == 0 and (g["move"][by * w + ax] | g["see"][by * w + ax]) != 0
+	return (one and two) if what & NO_WALK else (one or two)
 
 
 ## How high the ground is under these squares, in steps of 5 ft: the highest of them.
@@ -3920,6 +3925,11 @@ func positions() -> Dictionary:
 	return GameState._merged("bmap", {"pos": {}}).get("pos", {})
 
 
+## The squares each of them last walked, for the board to walk them through: drawn as a
+## straight line from here to there, they went through the walls they had gone round.
+var trails := {}
+
+
 func save_positions(pos: Dictionary) -> void:
 	GameState.save_kind("bmap", {"pos": pos})
 	changed.emit()
@@ -4174,6 +4184,7 @@ func move_pc(to: Array) -> bool:
 	budget["left"] = int(budget["left"]) - int(route["cost"])
 	save(c)
 	_open_doors(route["path"])
+	trails["pc"] = route["path"].duplicate()
 	var pos := positions()
 	pos["pc"] = [int(to[0]), int(to[1])]
 	save_positions(pos)

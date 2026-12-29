@@ -85,8 +85,10 @@ The full list, so none of it is discovered late:
 
 - **`can_step(from, to)`** — destination cell passable **and** the shared edge
   passable **and** unoccupied. Replaces every `terrain_at(c) == "block"` test.
-- **Diagonal corner-cutting** — 5e forbids moving diagonally when *both*
-  orthogonal edges of the corner block. Without this, walls leak at every corner.
+- **Diagonal corner-cutting** — nobody steps or strikes diagonally past a corner that is
+  solid on *either* side, be it a wall or a square filled to the ceiling (rock, a house, a
+  pillar). The eye is stopped only when both sides are. The board walks a figure along
+  `Combat.trails`, never in a straight line.
 - **`move_cost(cell, edge)`** — difficult terrain doubles; vaulting a low wall
   or fence adds. Water already doubles today and must keep doing so.
 - **`has_los(a, b)`** — a ray that tests **edge crossings**, not cell contents.

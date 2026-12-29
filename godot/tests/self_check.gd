@@ -785,10 +785,21 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(not Combat.can_step([3, 3], [4, 3]), "a wall on the border stops the step")
 	assert(not Combat.has_los([3, 3], [6, 3]), "a wall on the border stops the eye")
 	assert(not Combat._impassable([4, 3]), "the square beyond a wall is still open ground")
-	# Corner-cutting: one wall leaves a diagonal open, two pinch it shut.
-	assert(Combat.can_step([3, 3], [4, 2]), "one wall still leaves a way round the corner")
+	# Corner-cutting: one wall stops a diagonal step and a blow, but not the eye; two stop all.
+	assert(not Combat.can_step([3, 3], [4, 2]) and not Combat.touches([[3, 3]], [[4, 2]], 1), "through the corner of a wall")
+	assert(Combat.has_los([3, 3], [4, 2]), "you can look round the end of a wall")
 	Combat.set_edge([3, 3], [3, 2], "wall")
-	assert(not Combat.can_step([3, 3], [4, 2]), "two walls pinch the corner shut")
+	assert(not Combat.has_los([3, 3], [4, 2]), "two walls pinch the corner shut")
+	# Rock, houses and pillars are walls too, though they fill a square.
+	assert(Combat.can_step([12, 3], [13, 4]))
+	var rocky := Combat.data()
+	rocky["cells"]["13,3"] = "solid"
+	Combat.save(rocky)
+	assert(not Combat.can_step([12, 3], [13, 4]) and not Combat.touches([[12, 3]], [[13, 4]], 1) and Combat.has_los([12, 3], [13, 4]), "through the corner of a rock")
+	rocky["cells"]["12,4"] = "building"
+	Combat.save(rocky)
+	assert(not Combat.has_los([12, 3], [13, 4]), "between two of them")
+	assert(Combat.move_pc([3, 4]) and Combat.trails["pc"] == [[3, 3], [3, 4]], "the board is told the way")
 	# A window stops the body but not the eye; a curtain does the reverse.
 	Combat.set_edge([3, 3], [4, 3], "window")
 	assert(not Combat.can_step([3, 3], [4, 3]), "you cannot walk through a window")

@@ -2518,9 +2518,11 @@ func _take_blow(r: Dictionary) -> bool:
 
 
 ## A breath between actors, so a round reads as things happening in turn.
-func _beat() -> void:
+## `walked`: squares the board is still walking somebody through. Nobody strikes from
+## the far side of a wall they have not come round yet.
+func _beat(walked := 0) -> void:
 	if not Ui.reduce_motion:
-		await get_tree().create_timer(0.35).timeout
+		await get_tree().create_timer(maxf(0.35, minf(walked / 9.0, 0.6) + 0.1)).timeout
 
 
 ## End Turn: everyone else acts on their own, then play returns to you. The GM
@@ -2616,7 +2618,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 	if bool(w["fell"]):
 		return false
 	if int(w["moved"]) > 0:
-		await _beat()
+		await _beat(int(w["moved"]))
 	if w.has("out"):
 		var gone := "%s gets away." % Combat._named(cur)
 		Combat.depart(id)
