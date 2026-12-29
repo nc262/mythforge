@@ -24,7 +24,7 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
-BT-8 to BT-11 are the rest of the battle overhaul, in order; the rules so far are in
+BT-8 to BT-12 are the rest of the battle overhaul, in order; the rules so far are in
 [Combat.md](Combat.md).
 
 | # | What the player gets | Kind | E |
@@ -35,6 +35,7 @@ BT-8 to BT-11 are the rest of the battle overhaul, in order; the rules so far ar
 | BT-9 | **Spells that stay, and spells that split.** Wall of Fire, Spirit Guardians, Call Lightning and Insect Plague should hold their ground for more than one turn; the first three still strike one target once. Scorching Ray throws one of its three rays | feature | M |
 | BT-10 | **The rest of the control spells.** Haste, Banishment, Greater Invisibility and Polymorph still do nothing in a fight, and no foe casts anything | feature | M |
 | BT-11 | **The class features still asleep.** These are on the sheet and do nothing in a fight: Ki, Stunning Strike and Martial Arts (a monk has no fists of their own), Frenzy, Vow of Enmity, Sacred Weapon, Guided Strike, Tides of Chaos, Fey Presence, Shadow Step, Metamagic, Indomitable, Aura of Protection, Lucky, and Hex and Hunter's Mark. Danger Sense and Evasion wait for foes who make you save on DEX (BT-10). A bard's die goes only to the bard. Monk first | bug | M |
+| BT-12 | **Anyone can die, and the party can earn them back.** Companions make death saves like you do, instead of being left on 1 HP; a friend can steady whoever is down. The dead stay dead until the party earns their return: a quest with a price, and time running out on it. Your own death leads there too, instead of ending on "You have fallen" | feature | L |
 | PY-19 | **Screens that use their space.** The chat log leaves the middle ~40 % of the window empty; the Record and the Appearance rune have the same problem. Default: anchor the chat to the bottom, and make the body render larger | feel | M |
 | AT-20 | **City pins and menu icons that fit the world.** Places on the map have pictures of their own now (`map_place.gd`), but the round pins in the three city maps and the marks in `MythIcon` are still one shared set: a Capsule Hotel and a coaching inn share one tankard | feature | S |
 | PY-23 | **Weapons and armour that fit the world.** Non-fantasy worlds still get medieval gear. Cyber is written but not painted; steam, norse, pirate, everyday and space are unwritten. Needs the names approved first, then ~1.2 h of GPU per world. Includes PY-29 | feature | L |

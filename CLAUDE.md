@@ -1,8 +1,11 @@
 # CLAUDE.md: Mythforge
 
-A single-player desktop RPG in Godot 4.7 whose Game Master is a local LLM. One
-player, one PC: no server, no account, no cloud. Success is *"it feels like a
-finished game I want to keep playing."*
+A desktop RPG in Godot 4.7 whose Game Master is a local LLM. No account, no cloud.
+Success is *"it feels like a finished game I want to keep playing."*
+
+**One player today; online co-op is planned.** Everyone installs the game, the best
+PC hosts, and the others' PCs share the load. Nothing is networked yet, so until it
+is: every rule belongs to a character, never to "the hero", and one machine decides.
 
 **The goal right now is in [Roadmap.md](godot/docs/Roadmap.md); the open work is in
 [Backlog.md](godot/docs/Backlog.md).** `/next` works a batch of it. Read those two,

@@ -43,6 +43,6 @@ Backlog row (with priority) → Roadmap milestone.
 - **Non-fantasy clothes on the figurine.** The only CC0 outfits on this rig are
   Peasant and Ranger. New geometry is the only real answer. `scripts/sculpt.py` can make
   it from a painting, but as a statue: it would still need cutting and fitting to the rig.
-- **Co-op.** Wanted, and on the [Roadmap](Roadmap.md). There is no networking design, and
-  the kind is not chosen.
+- **Co-op.** Online, hosted by the best PC, the others sharing the load. It is on the
+  [Roadmap](Roadmap.md); there is no networking design.
 - **A photo or share mode, a camp mode, a finale slideshow, festivals and seasons.**
