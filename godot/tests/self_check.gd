@@ -816,6 +816,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_high_ground()
 	_dying_and_back()
 	_aid_and_control()
+	_lasting_spells()
 	_area_spells()
 	_board_objects()
 
@@ -3261,6 +3262,98 @@ func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 	Combat.save_positions(pos)
 
 
+## Spells that hold their ground, the storm you can call on again, and the one that splits.
+func _lasting_spells() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "features": [], "feats": [], "subclass": "", "conditions": [], "hpMax": 200, "mana": 99999,
+		"spells": ["Wall of Fire", "Spirit Guardians", "Call Lightning", "Insect Plague", "Scorching Ray", "Bless"].map(func(n): return {"name": n, "level": Rules.spell_named(n)["level"]})}, true)
+	var again := func(): Combat._budget(Combat.data())["attacksLeft"] = 1
+	var to_turn := func(id: String):
+		while str(Combat.current(Combat.data())["id"]) != id:
+			Combat.next_turn()
+	# A wall lies across your line of sight and has no gap in it, whichever way it runs.
+	_stage([4, 5], {"Goblin": [12, 5], "Ogre": [16, 5]})
+	assert(Combat.blast("Wall of Fire", [12, 5])["cells"].keys().all(func(k): return absi(int(str(k).get_slice(",", 0)) - 12) <= 1), "a wall you look straight at runs straight across, and burns a square to either side")
+	for aim in [[12, 9], [10, 11], [14, 7], [7, 12]]:
+		var cells: Dictionary = Combat.blast("Wall of Fire", aim)["cells"]
+		for k in cells:
+			var x := int(str(k).get_slice(",", 0))
+			var y := int(str(k).get_slice(",", 1))
+			for d in [-1, 1]:
+				assert(not cells.has("%d,%d" % [x + 1, y + d]) or cells.has("%d,%d" % [x + 1, y]) or cells.has("%d,%d" % [x, y + d]), "you can slip through a slanting wall at %s" % k)
+	# It burns whoever it goes up under, and again if they end their turn there. Once a turn.
+	GameState.state["sheet"]["hp"] = 200
+	var cast := Combat.player_blast("Wall of Fire", [12, 5])
+	assert(bool(cast["spent"]) and Combat.holding() == "Wall of Fire" and int(Combat.combatant("Goblin")["hp"]) < 200 and int(Combat.combatant("Ogre")["hp"]) == 200, "the wall burns what it stands on: " + str(cast["msg"]))
+	assert(str(Combat.burn("Goblin")["msg"]) == "", "...once in a turn")
+	to_turn.call("Goblin")
+	var hp := int(Combat.combatant("Goblin")["hp"])
+	assert(str(Combat.burn("Goblin")["msg"]).contains("Wall of Fire") and int(Combat.combatant("Goblin")["hp"]) < hp and str(Combat.burn("Goblin")["msg"]) == "", "...and again on its own turn, if it stays")
+	# Stepping through costs a burn, and what cannot afford one goes round.
+	to_turn.call("Ogre")
+	var w := Combat.walk("Ogre", [[16, 5], [15, 5], [14, 5], [13, 5], [12, 6]])
+	assert(int(w["moved"]) == 4 and int(Combat.combatant("Ogre")["hp"]) < 200 and str(w["lines"]).contains("Wall of Fire"), "nobody walks through fire for nothing")
+	_stage([4, 5], {"Goblin": [14, 5]})
+	Combat.player_blast("Wall of Fire", [10, 5])
+	to_turn.call("Goblin")
+	Combat.combatant("Goblin")["hp"] = 1
+	var gone := Combat.walk("Goblin", [[14, 5], [13, 5], [12, 5], [11, 5], [10, 5]])
+	assert((bool(gone["fell"]) and Combat.cell_of("Goblin") == [11, 5] and bool(gone["won"])) or int(Combat.combatant("Goblin")["hp"]) == 1, "it falls where it burned, and that can win a fight")
+	_stage([4, 2], {"Goblin": [12, 2]})
+	Combat.player_blast("Wall of Fire", [10, 2])      # open at its lower end
+	Combat.combatant("Goblin")["hp"] = 8
+	assert(Combat.walks_into("Goblin", Combat.plan("Goblin")["path"]) < 0, "a goblin that would burn to death looks for the end of the wall")
+	Combat.combatant("Goblin")["hp"] = 2000
+	assert(not Combat.plan("Goblin")["path"].is_empty(), "...and a troll does not stand and wait")
+	assert(Combat.walks_into("pc", Combat.pc_route([8, 2])["path"]) < 0, "you are not led through your own fire")
+	# Shoved into it.
+	Combat.save_positions({"pc": [7, 5], "Goblin": [8, 5]})
+	assert(Combat.walks_into("Goblin", [[8, 5]] + Combat.pushed([7, 5], "Goblin")["path"]) == 1, "you can shove one into your own fire")
+	# Pain can end it.
+	assert(str(Combat._hurt_pc(999)["lost"]).contains("Wall of Fire") and Combat.zones().is_empty() and Combat.hot("Goblin").is_empty(), "down, and the fire is out")
+	# Spirits go where you go, know their friends, and slow what they burn.
+	_stage([4, 5], {"Goblin": [8, 5]})
+	Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 200, "hpMax": 200, "ac": 12, "init": 5, "side": "ally", "conditions": []})
+	Combat.save_positions(Combat.positions().merged({"cmp0": [5, 5]}, true))
+	assert(bool(Combat.player_blast("Spirit Guardians", [4, 5])["spent"]) and int(Combat.combatant("Goblin")["hp"]) == 200, "you may raise them with nobody near")
+	assert(Combat.hot("cmp0").is_empty() and Combat.hot("pc").is_empty() and not Combat.hot("Goblin").has(Vector2i(8, 5)), "they know their friends")
+	Combat.save_positions(Combat.positions().merged({"pc": [6, 5]}, true))
+	assert(Combat.hot("Goblin").has(Vector2i(8, 5)), "...and come along")
+	to_turn.call("Goblin")
+	for i in 60:
+		Combat.zones()[0]["burnt"].clear()
+		Combat.combatant("Goblin")["hp"] = 200
+		Combat.burn("Goblin")
+		if Combat.has_cond("Goblin", "slowed"):
+			break
+	assert(Combat.has_cond("Goblin", "slowed"), "whoever fails is slowed")
+	# The storm answers every turn and is paid for once.
+	_stage([4, 5], {"Goblin": [12, 5]})
+	assert(bool(Combat.player_blast("Call Lightning", [12, 5])["spent"]))
+	var had := int(GameState.sheet()["mana"])
+	assert(not bool(Combat.player_blast("Call Lightning", [12, 5])["spent"]), "one bolt a turn")
+	again.call()
+	hp = int(Combat.combatant("Goblin")["hp"])
+	assert(Combat.would_end("Call Lightning") == "" and bool(Combat.player_blast("Call Lightning", [12, 5])["spent"]) and int(GameState.sheet()["mana"]) == had and int(Combat.combatant("Goblin")["hp"]) < hp and Combat.zones().size() == 1, "the second bolt is free")
+	again.call()
+	Combat.player_aid("Bless", "pc")
+	assert(Combat.zones().is_empty() and not Combat.called("Call Lightning"), "another spell to keep up, and the storm is over")
+	# Three rays, each with its own target, paid for once and gone with the turn.
+	_stage([4, 5], {"Goblin": [8, 5], "Ogre": [10, 8]})
+	had = int(GameState.sheet()["mana"])
+	Combat.set_power(1)
+	for who in ["Goblin", "Ogre", "Goblin", "Ogre"]:
+		assert(bool(Combat.player_spell(who, "Scorching Ray")["spent"]), "three rays, and one more for the stronger circle")
+		Combat.set_power(0)
+	assert(int(GameState.sheet()["mana"]) == had - Rules.mana_cost(3) and not bool(Combat.player_spell("Ogre", "Scorching Ray")["spent"]), "...and not one after that")
+	assert(int(Combat.forecast("pc", "Ogre", "Scorching Ray")["hi"]) == 12, "a ray is 2d6")
+	again.call()
+	Combat.player_spell("Goblin", "Scorching Ray")
+	Combat.next_turn()
+	assert(Combat.rays_left("Scorching Ray") == 0, "what you have not thrown is lost with the turn")
+	GameState.state["sheet"] = was
+
+
 ## An area spell: the squares it covers, who is in them, and that the roll keeps the
 ## preview's word for every one of them.
 func _area_spells() -> void:
@@ -3270,7 +3363,7 @@ func _area_spells() -> void:
 	for sp in Rules.spells:
 		if sp.has("shape") and not sp.has("does"):
 			var a := Combat.attack_of(Combat.combatant("pc"), str(sp["name"]))
-			assert(sp["shape"] in ["ball", "line", "cone"] and int(a["size"]) > 0 and str(a["save"]) != "" and bool(a["dice"]) and bool(a["half"]),
+			assert(sp["shape"] in ["ball", "line", "cone", "wall", "aura"] and int(a["size"]) > 0 and str(a["save"]) != "" and bool(a["dice"]) and bool(a["half"]),
 				"%s has a shape and no save, size or damage to go with it" % sp["name"])
 	var foes := {"Goblin": [12, 5], "Ogre": [14, 6], "Bandit": [20, 5]}
 	_stage([4, 5], foes)
@@ -4098,7 +4191,7 @@ func _aid_and_control() -> void:
 	var said := ""
 	for i in 11:
 		said += Combat.shake_off("Goblin")
-	assert(not Combat.has_cond("Goblin", "paralyzed") and said.contains("no longer held") and Combat.holding() == "", "it tears free in the end")
+	assert(not Combat.has_cond("Goblin", "paralyzed") and said.contains("no longer held") and Combat.holding() == "Call Lightning", "it tears free in the end")
 	Combat._inflict("Goblin", "paralyzed", "Hold Person")
 	put.call("_conc", "Hold Person")
 	assert(str(Combat._hurt_pc(999)["lost"]).contains("Hold Person") and not Combat.has_cond("Goblin", "paralyzed"), "down, you let go of it")

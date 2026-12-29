@@ -213,6 +213,7 @@ func _fight_it_out() -> void:
 	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
 	await _run_for_it(asked)
 	await _up_the_hill(asked)
+	await _hold_ground(asked)
 	await _down_and_out(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
@@ -537,6 +538,48 @@ func _check_effort(board: Control) -> void:
 func _next_round(asked: Array) -> void:
 	_game._on_combat_action("cnext")
 	await _pump(asked)
+
+
+## Three rays by three clicks, and a wall of fire that burns whoever is in it, you too.
+func _hold_ground(asked: Array) -> void:
+	var was := GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "hp": 400, "hpMax": 400, "companions": [], "conditions": [], "features": [], "mana": 60,
+		"spells": [{"name": "Scorching Ray", "level": 2}, {"name": "Wall of Fire", "level": 4}]}, true)
+	_game._start_combat("Ogre")
+	await _pump(asked)
+	if Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	var foe: Dictionary = Combat.hostiles("pc")[0]
+	foe["hp"] = 900
+	foe["hpMax"] = 900
+	_bring_one_near()
+	var id := str(foe["id"])
+	_game._on_combat_action("spl:Scorching%20Ray")
+	for i in 3:
+		_ck(_game._battle_grid.armed == "Scorching Ray", "rays: ray %d is not in your hand" % (i + 1))
+		_game._on_grid_token(id)
+	_ck(_game._battle_grid.armed == "" and int(GameState.sheet()["mana"]) == 56, "rays: three thrown and it is still in your hand, or was paid for twice")
+	await _next_round(asked)
+	_bring_one_near()
+	_game._on_combat_action("spl:Wall%20of%20Fire")
+	await _game._cast_at(Combat.cell_of(id))
+	await _pump(asked)
+	_ck(int(Combat.combatant(id)["hp"]) < 900 and Combat.holding() == "Wall of Fire" and _game._combat_spell_row(Combat.data()).contains("Keeping up"), "wall: it went up and nobody says so")
+	var fire: Dictionary = Combat.hot("pc")
+	var seats: Array = fire.keys().filter(func(q): return Combat.can_stand([q.x, q.y], 1) and not Combat._taken().has(q))
+	_ck(not seats.is_empty(), "wall: it burns nowhere")
+	if not seats.is_empty():
+		Combat.save_positions(Combat.positions().merged({"pc": [seats[0].x, seats[0].y]}, true))
+		var hp := int(GameState.sheet()["hp"])
+		_game._tell_burn(Combat.burn("pc"))
+		_ck(int(GameState.sheet()["hp"]) < hp, "wall: your own fire does not burn you")
+	await _next_round(asked)
+	_game._end_combat()
+	await _pump(asked)
+	_ck(Combat.zones().is_empty() or not Combat.active(), "wall: the fight is over and it burns on")
+	GameState.state["sheet"] = was
+	print("  held ground: three rays and a wall of fire")
 
 
 ## A Fireball by hand: ready it, see who it catches, put it away, ready it, click.

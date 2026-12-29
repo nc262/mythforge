@@ -51,6 +51,38 @@ fight would also drop the hero, they are left on 1 HP.
 
 On a pad the shoulder buttons go through the spells you can cast and B puts one away.
 
+## Spells that stay, and spells that split
+Rough: simulated and looked at, not played. A spell's `stays` in `spells.json` makes it a
+zone on the fight (`Combat.zones`) for as long as its caster keeps it up; `rays` splits it.
+
+| | What it does |
+|---|---|
+| Wall of Fire (`cloud`, shape `wall`) | 60 ft of fire across your line of sight, burning a square to either side: 5d8, DEX for half |
+| Insect Plague (`cloud`) | a 20 ft ball that stays where you put it: 4d10, CON for half. In both, you and your friends burn too |
+| Spirit Guardians (`around`, shape `aura`) | 15 ft round you, wherever you go; spares your side: 2d8, WIS for half, or slowed |
+| Call Lightning (`calls`) | 3d10 on a 5 ft burst, and another each turn for your action and no mana. 4d10 outdoors in a storm |
+| Scorching Ray (`rays`: 3) | a roll and a target for each click, paid for once, one ray more for each stronger circle. What you have not thrown is lost with the turn |
+
+- **It burns** (`Combat.burn`) whoever it is cast on, whoever steps or is shoved into it, and
+  whoever ends their turn in it: once in any one turn. Cover is no help.
+- **Everyone walks round it** while there is a way (`_walk_from`'s `fire`), you included. A foe
+  the burn would take half its health from goes the long way about, over several turns, and
+  only runs through when there is no other. `best_stance` counts the burn against a square.
+- Being raised over nobody is allowed for the first three: a wall is worth having empty.
+- The board draws them in `board_3d.show_zones`; the hover card warns you off your own.
+
+A caster and two companions, 22 to 61 simulated fights a row, always the one spell and then
+cantrips (the cleric: a mace). Share won:
+
+| | Cantrips only | With the spell |
+|---|---|---|
+| Level 5, ogre and 2 bandits | cleric 33%, wizard 33%, druid 22% | Spirit Guardians 70%, Call Lightning 63%, Scorching Ray 76%, Fireball 42% |
+| Level 7, the same | druid 28% | Wall of Fire 82%, Spirit Guardians 78%, Call Lightning 71%, Scorching Ray 78%, Fireball 63% |
+| Level 9, ogre and 3 bandits | | Insect Plague 50% |
+
+Spirit Guardians is 2d8 and not the 3d8 of the book: at 3d8 one cast won 88% of those fights
+at level 5, for a quarter of the day's mana.
+
 ## Mending, blessing, stepping, holding
 A spell's `does` in `spells.json` says what it does besides damage: `heal`, `step`, or
 a condition from `condition_fx` in `tables.json`. `many` finds its own people, `bonus`

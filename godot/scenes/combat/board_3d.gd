@@ -489,6 +489,77 @@ func show_reach(cost: Dictionary, ink: Color, fill: float) -> void:
 	repaint()
 
 
+## Spells that hold their ground: `zones` = [{type, cells}]. Fire burns on its squares,
+## spirits stand round in a ring, a swarm hangs in the air.
+const SPELL := preload("res://scenes/combat/board_spell.gdshader")
+const ZONE_INK := {"fire": Color(0.95, 0.3, 0.06), "radiant": Color(1.0, 0.86, 0.5), "piercing": Color(0.42, 0.5, 0.12)}
+var _zones: Node3D = null
+
+func show_zones(zones: Array) -> void:
+	if _zones != null:
+		_zones.queue_free()
+	_zones = Node3D.new()
+	add_child(_zones)
+	var img := Image.create(cols, rows, false, Image.FORMAT_RGBA8)
+	var p := Props.new("fantasy")
+	var cards: Array = []      # [foot, wide, tall, spirit]
+	for z in zones:
+		var squares: Array = z["cells"].keys().map(func(k): return Vector2i(int(str(k).get_slice(",", 0)), int(str(k).get_slice(",", 1))))
+		squares.sort_custom(func(q, r): return q.y < r.y)      # the far ones first, or they show through the near
+		var lamps := 0
+		for sq in squares:
+			img.set_pixel(sq.x, sq.y, ZONE_INK.get(z["type"], Ui.c("gold")))
+			p.rng.seed = hash(sq)
+			var at := Vector3(sq.x + 0.5, top([sq.x, sq.y]), sq.y + 0.5)
+			var rim := not [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].all(func(d): return squares.has(sq + d))
+			match str(z["type"]):
+				"fire":
+					if rim:
+						cards.append([at + Vector3(p.rng.randf_range(-0.2, 0.2), 0, p.rng.randf_range(-0.2, 0.3)), 0.5, p.rng.randf_range(0.35, 0.6), 0])
+						continue
+					for i in 2:      # at the back of the square, so whoever is in it is still seen
+						cards.append([at + Vector3(-0.2 + i * 0.4, 0, -0.35 + i * 0.2), 1.0, p.rng.randf_range(1.3, 1.9), 0])
+					lamps += 1
+					if lamps % 3 == 1:
+						var o := OmniLight3D.new()
+						o.position = at + Vector3(0, 0.8, 0)
+						o.light_color = Color("ff8a3a")
+						o.omni_range = 4.0
+						o.light_energy = 0.8
+						_zones.add_child(o)
+				"radiant":
+					if rim:
+						cards.append([at, 0.62, 1.15, 1])
+				"piercing":
+					p.at = Transform3D(Basis(), at)
+					for i in 16:
+						p.box(Vector3(p.rng.randf_range(-0.5, 0.5), p.rng.randf_range(0.1, 1.3), p.rng.randf_range(-0.5, 0.5)),
+							Vector3(0.05, 0.03, 0.08), Color("23260f") if i % 3 else Color("8f9a3c"), p.rng.randf() * TAU)
+	if _ground != null:
+		_ground.set_shader_parameter("zone", ImageTexture.create_from_image(img))
+	var swarm := MeshInstance3D.new()
+	swarm.mesh = p.mesh()
+	swarm.material_override = _solid
+	_zones.add_child(swarm)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	var quad := QuadMesh.new()
+	quad.center_offset = Vector3(0, 0.5, 0)
+	quad.material = ShaderMaterial.new()
+	quad.material.shader = SPELL
+	many.mesh = quad
+	many.instance_count = cards.size()
+	for i in cards.size():
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -PITCH * 0.6).scaled_local(Vector3(cards[i][1], cards[i][2], 1.0)), cards[i][0]))
+		many.set_instance_custom_data(i, Color(fposmod(i * 0.618, 1.0), cards[i][3], 0))
+	var mm := MultiMeshInstance3D.new()
+	mm.multimesh = many
+	mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_zones.add_child(mm)
+	repaint()
+
+
 # ── The miniatures ──────────────────────────────────────────────────────────
 
 ## `who` = [{id, name, at: Vector2 (squares), face: radians, span, small, ally, up, now, art}]

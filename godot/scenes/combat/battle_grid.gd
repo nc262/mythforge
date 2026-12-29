@@ -39,6 +39,7 @@ var _field_sig := ""           # which field the camera was last set up for
 var _panning := false
 var _zoomed := false           # the player chose the zoom; keep it when the page changes
 var _followed := ""            # whose turn the camera last went to
+var _zone_sig := 0
 var _reach_sig := 0
 var armed := "":               # a spell waiting for its target
 	set(v):
@@ -444,6 +445,11 @@ func _preview() -> Dictionary:
 		return {"title": what, "rows": [["You cannot stand here", "ink_dim"], ["You can see over it" if see else "Nobody can see or shoot past it", "ink_dim"]]}
 	var left := int(Combat.move_budget(c)["left"]) - int(route["cost"])
 	var rows: Array = []
+	var into := Combat.walks_into("pc", route["path"])
+	if into > 0:
+		rows.append(["Through your own %s: a save, or burn" % _zone_at(route["path"][into]), "danger"])
+	if _zone_at(_hover) != "" and Combat.hot("pc").has(Vector2i(int(_hover[0]), int(_hover[1]))):
+		rows.append(["End your turn there and it burns you", "danger"])
 	var up := Combat.level([_hover]) - Combat.level([Combat.cell_of("pc")])
 	if up != 0:
 		rows.append(["%d ft %s than you are" % [absi(up) * Combat.FEET_PER_CELL, "higher" if up > 0 else "lower"], "gold" if up > 0 else "ink_dim"])
@@ -457,11 +463,27 @@ func _preview() -> Dictionary:
 	return {"path": route["path"], "ok": true, "title": "Move %d ft · %d left" % [int(route["cost"]) * Combat.FEET_PER_CELL, left * Combat.FEET_PER_CELL], "rows": rows}
 
 
+## The spell that stays on this square, by name.
+func _zone_at(cell: Array) -> String:
+	for z in Combat.zones():
+		if Combat.zone_cells(z).has("%d,%d" % [int(cell[0]), int(cell[1])]):
+			return str(z["spell"])
+	return ""
+
+
 ## What casting it now would cost you besides the slot.
 func _cost_rows(nm: String) -> Array:
 	var rows: Array = []
 	var lv := int(Rules.spell_named(nm).get("level", 0))
-	if lv > 0:
+	if Combat.stays(nm) != "" and not Combat.called(nm):
+		rows.append([{"cloud": "It stays: whoever steps in or ends a turn there burns again", "around": "It goes where you go, and spares your friends",
+			"calls": "Another bolt every turn, for an action and nothing more"}[Combat.stays(nm)], "gold"])
+	if Rules.spell_named(nm).has("rays"):
+		var n := Combat.rays_left(nm) if Combat.rays_left(nm) > 0 else Combat.rays(nm)
+		rows.append(["%d %s, one for each click" % [n, "rays"] if n > 1 else "The last ray", "gold"])
+	if Combat.called(nm) or Combat.rays_left(nm) > 0:
+		rows.append(["Already paid for", "ink_soft"])
+	elif lv > 0:
 		rows.append(["Costs %d of your %d %s" % [Rules.mana_cost(lv + Combat.power()), int(GameState.sheet()["mana"]), GameState.mana_word()], "ink_soft"])
 	if Combat.spent(nm):
 		rows.append(["Your %s is spent this turn" % ("bonus action" if Combat._bonus(nm) else "action"), "ink_soft"])
@@ -525,7 +547,7 @@ func _preview_blast() -> Dictionary:
 		else:
 			out["rows"].append(["%s   %d%% %s" % [str(Combat.combatant(id).get("name", "?")), odds, fate], "ink_soft"])
 	if b["ok"]:
-		out["title"] = "%s   catches %d" % [armed, ids.size()]
+		out["title"] = "%s   catches %s" % [armed, ids.size() if not ids.is_empty() else "nobody yet"]
 	return out
 
 
@@ -583,6 +605,8 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		if not st.is_empty():
 			f = st["f"]
 			path = st["path"]
+			if Combat.walks_into("pc", path) > 0:
+				rows.append(["Through your own fire: a save, or burn", "danger"])
 			rows.append(["Move %d ft first" % (int(st["cost"]) * Combat.FEET_PER_CELL), "ink_soft"])
 			for h in st["provokes"]:
 				rows.append(["The %s strikes as you leave" % str(Combat.combatant(h).get("name", "foe")), "danger"])
@@ -590,7 +614,7 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		return {"title": nm, "ok": false, "to": id, "path": [], "rows": [[str(f["why"]), "danger"], [traits, "ink_dim"]]}
 	var a: Dictionary = f["atk"]
 	var grip := Combat.does(armed)
-	rows.push_front([_shove_word(Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id)) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
+	rows.push_front([_shove_word(Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id), id) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
 		else ("%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
 	if str(a["leaves"]) != "":
 		rows.append(["Leaves it %s" % Combat._shown_word(str(a["leaves"])), "gold"])
@@ -606,12 +630,14 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 
 
-func _shove_word(p: Dictionary) -> String:
+func _shove_word(p: Dictionary, id: String) -> String:
 	var how: Array[String] = []
 	if not p["path"].is_empty():
 		how.append("driven back %d ft" % (p["path"].size() * Combat.FEET_PER_CELL))
 	if str(p["into"]) != "":
 		how.append("%s, 1–6 damage" % Combat.HAZARDS[p["into"]])
+	elif not p["path"].is_empty() and Combat.walks_into(id, [Combat.cell_of(id)] + p["path"]) > 0:
+		how.append("into your %s" % _zone_at(p["path"].back()))
 	return "Shove · STR save or be %s and knocked down" % " ".join(how) if not how.is_empty() else "Shove · STR save or be knocked down"
 
 
@@ -685,6 +711,8 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 	var who: Array = []
 	var sig := "%s|%s|%s|%d|%d|%d" % [size, GameState.world_id(), Ui.c("gold"), laid.hash(), Combat.edges().hash(), hash([reach, ink])]
 	sig += str(_origin()) + str(cs.x)
+	var zones: Array = Combat.zones().map(func(z): return {"type": Combat.attack_of(Combat.combatant("pc"), str(z["spell"]))["type"], "cells": Combat.zone_cells(z)})
+	sig += str(zones.hash())
 	var pos := Combat.positions()
 	for m in c.get("combatants", []):
 		var id := str(m.get("id", ""))
@@ -704,6 +732,9 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 	_shown = sig
 	_table.aim(size, _origin(), cs.x, clampf(get_screen_transform().get_scale().x, 1.0, 2.0))
 	_table.build(laid, Combat.edges(), str(c.get("stencil", "")))
+	if zones.hash() != _zone_sig or _table.fresh:
+		_zone_sig = zones.hash()
+		_table.show_zones(zones)
 	if hash([reach, ink]) != _reach_sig or _table.fresh:
 		_reach_sig = hash([reach, ink])
 		_table.fresh = false

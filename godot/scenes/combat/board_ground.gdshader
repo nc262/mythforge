@@ -6,6 +6,7 @@ uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D tint_map : source_color, filter_linear, repeat_disable;   // the colour each kind of ground should be
 uniform sampler2D wet_map : filter_linear, repeat_disable;      // r = water, g = a hole
 uniform sampler2D reach : filter_nearest, hint_default_black;
+uniform sampler2D zone : source_color, filter_nearest, hint_default_transparent;   // a spell that stays, in its own colour
 uniform vec4 area;                               // x, z, width, depth of the painted floor
 uniform vec2 field;                              // the squares that count
 uniform vec3 line : source_color;
@@ -67,6 +68,12 @@ void fragment() {
 		vec2 fw = fwidth(at.xz);
 		float grid = 1.0 - min(smoothstep(0.0, fw.x * 1.4, edge.x), smoothstep(0.0, fw.y * 1.4, edge.y));
 		c = mix(c, c * 0.45, grid * 0.5);
+		vec4 z = texture(zone, at.xz / field);
+		if (z.a > 0.5) {
+			float lit = fbm(at.xz * 2.4);
+			c = mix(c, z.rgb, 0.12 + 0.22 * lit);
+			own = z.rgb * 0.2 * lit * lit;
+		}
 		// Where you can walk: a faint wash, and one line round the outside of it.
 		if (texture(reach, at.xz / field).r > 0.5) {
 			vec2 to = sign(g - 0.5);
@@ -74,7 +81,7 @@ void fragment() {
 			float side_z = texture(reach, (at.xz + vec2(0.0, to.y)) / field).r * step(0.0, at.z + to.y) * step(at.z + to.y, field.y);
 			float rim = max((1.0 - side_x) * (1.0 - smoothstep(0.05, 0.08, edge.x)), (1.0 - side_z) * (1.0 - smoothstep(0.05, 0.08, edge.y)));
 			c = mix(c, line, fill + rim * 0.6);
-			own = line * (fill * 0.25 + rim * 0.25);
+			own += line * (fill * 0.25 + rim * 0.25);
 		}
 	}
 	ALBEDO = c;

@@ -353,7 +353,8 @@
     "Wizard",
     "Sorcerer"
    ],
-   "desc": "Three rays of flame, 2d6 each, split between targets as you please."
+   "rays": 3,
+   "desc": "Three rays of flame, 2d6 fire each, split between targets as you please."
   },
   {
    "slug": "spiritual-weapon",
@@ -466,7 +467,11 @@
     "Cleric"
    ],
    "conc": true,
-   "desc": "Protective spirits whirl around you — enemies entering the 15-foot circle take 3d8 and slow. Walk into the fray."
+   "shape": "aura",
+   "size": 15,
+   "stays": "around",
+   "leaves": "slowed",
+   "desc": "Protective spirits whirl around you and go where you go — enemies within 15 feet take 2d8 radiant, WIS save for half, and slow. Walk into the fray."
   },
   {
    "slug": "fear",
@@ -507,7 +512,10 @@
     "Druid"
    ],
    "conc": true,
-   "desc": "A storm cloud gathers; each turn you point and 3d10 lightning answers. Outdoors in a real storm, it hits harder."
+   "shape": "ball",
+   "size": 5,
+   "stays": "calls",
+   "desc": "A storm cloud gathers; each turn you point and 3d10 lightning answers, DEX save for half. Outdoors in a real storm, it hits harder."
   },
   {
    "slug": "hypnotic-pattern",
@@ -580,7 +588,11 @@
     "Druid"
    ],
    "conc": true,
-   "desc": "Raise a 60-foot curtain of roaring flame — 5d8 to anyone in or beside it. Battlefields have doors now."
+   "range": 120,
+   "shape": "wall",
+   "size": 30,
+   "stays": "cloud",
+   "desc": "Raise a 60-foot curtain of roaring flame that stays — 5d8 fire to anyone in or beside it, DEX save for half. Battlefields have doors now."
   },
   {
    "slug": "greater-invisibility",
@@ -727,7 +739,8 @@
    "conc": true,
    "shape": "ball",
    "size": 20,
-   "desc": "A 20-foot sphere of biting locusts — 4d10 piercing damage, CON save for half."
+   "stays": "cloud",
+   "desc": "A 20-foot sphere of biting locusts that stays where you put it — 4d10 piercing damage, CON save for half."
   },
   {
    "slug": "scrying",

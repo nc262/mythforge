@@ -2266,7 +2266,29 @@ func _walk_pc(path: Array) -> bool:
 			_render_combat()
 			return false
 	_sweeping = false
+	var i := Combat.walks_into("pc", path.filter(func(p): return p != Combat.OFF))
+	if i > 0:
+		if not Combat.move_pc(path[i]):
+			return false
+		var b := Combat.burn("pc", path[i])
+		_tell_burn(b)
+		if bool(b["down"]):
+			_flush_round_gm()
+			return false
+		if i == path.size() - 1:
+			return true
 	return path.back() == Combat.OFF or Combat.move_pc(path.back())
+
+
+## A spell that stays has burned somebody.
+func _tell_burn(b: Dictionary) -> void:
+	if str(b["msg"]) == "":
+		return
+	Sfx.play("hit")
+	_say_me(_md(str(b["msg"])))
+	_round_gm.append(str(b["msg"]))
+	_render_sheet()
+	_render_combat()
 
 
 ## Run for the way out, as far as your legs carry you this turn; from the rim, with a
@@ -2335,6 +2357,11 @@ func _sweep() -> void:
 	if mine != "":
 		_say_me(_md(mine))
 		_round_gm.append(mine)
+	if not due:
+		_tell_burn(Combat.burn("pc"))
+		if not Combat.standing():
+			_nobody_left()
+			return
 	var guard := 0
 	while guard < 400:      # with you out of it, your friends may need many rounds
 		guard += 1
@@ -2373,6 +2400,13 @@ func _sweep() -> void:
 			_say_me(_md(tore))
 			_round_gm.append(tore)
 			_render_combat()
+		var b := Combat.burn(str(cur["id"]))
+		if bool(b["won"]):
+			_say_me(_md(str(b["msg"])))
+			_render_combat()
+			_how_do_you_want_to_do_this(str(b["msg"]), true)
+			return
+		_tell_burn(b)
 		await _beat()
 
 
@@ -2613,8 +2647,8 @@ func _on_grid_token(id: String) -> void:
 		_strike(id)
 		return
 	var r: Dictionary = Combat.player_spell(id, _armed_spell)
-	if bool(r["spent"]):
-		_arm("")   # a spell you could not aim stays in your hand
+	if bool(r["spent"]) and Combat.rays_left(_armed_spell) == 0:
+		_arm("")   # a spell you could not aim stays in your hand, and so do the rays you have left
 	_deliver_player_hit(r)
 
 
@@ -2827,7 +2861,7 @@ func _castable() -> Array[String]:
 		var desc := str(Rules.spell_named(nm).get("desc", ""))
 		if Combat.does(nm) == "" and (offensive.search(desc) == null or soothing.search(desc) != null):
 			continue
-		if int(sp.get("level", 0)) > 0:
+		if int(sp.get("level", 0)) > 0 and not Combat.called(nm) and Combat.rays_left(nm) == 0:
 			if int(s["mana"]) < Rules.mana_cost(int(sp["level"])):
 				continue
 		out.append(nm)
@@ -2851,7 +2885,7 @@ func _combat_spell_row(c: Dictionary) -> String:
 	var dim := Ui.c("ink_dim").to_html(false)
 	var parts: Array = _castable().map(func(nm):
 		var lv := int(Rules.spell_named(nm).get("level", 0))
-		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, Rules.mana_cost(lv)] if lv > 0 else ""))
+		return "[url=spl:%s]✦\u00a0%s[/url]" % [nm.uri_encode(), _bb(nm).replace(" ", "\u00a0")] + ("\u00a0[color=%s]%d[/color]" % [dim, 0 if Combat.called(nm) or Combat.rays_left(nm) > 0 else Rules.mana_cost(lv)] if lv > 0 else ""))
 	var bits: Array[String] = []
 	if not parts.is_empty():
 		bits.append("   ".join(parts))
