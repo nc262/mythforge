@@ -20,7 +20,7 @@ The export used to bundle `baked/*.zip` into the pck, producing a single
 **3.02 GB** executable. GitHub caps a release asset at **2 GiB**, so the game
 could not be published at all — and every world added made the one file bigger.
 
-Shipped alongside, the exe is **131 MB** and each world is its own ~500 MB
+Shipped alongside, the exe is **512 MB** (200 of it music) and each world is its own ~500 MB
 download. Same bytes, nothing near a ceiling, and world seven is a seventh
 asset rather than a fatter binary. `Compiler.baked_dirs()` searches
 `res://baked` (editor and harnesses) and `<exe dir>/baked` (a player), so a

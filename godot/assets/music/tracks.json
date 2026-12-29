@@ -1,0 +1,1270 @@
+{
+	"fantasy-orchestral-theme": {
+		"title": "Fantasy Orchestral Theme",
+		"author": "Joth",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/fantasy-orchestral-theme",
+		"moods": {
+			"title": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"magistar": {
+		"title": "Magistar",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Magistar.mp3",
+		"moods": {
+			"title": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"heroic-age": {
+		"title": "Heroic Age",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Heroic%20Age.mp3",
+		"moods": {
+			"title": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"americana": {
+		"title": "Americana",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Americana.mp3",
+		"moods": {
+			"title": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"cyber",
+				"space",
+				"everyday"
+			],
+			"travel": [
+				"pirate",
+				"steam",
+				"everyday"
+			]
+		}
+	},
+	"medieval-the-old-tower-inn": {
+		"title": "Medieval: The Old Tower Inn",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-the-old-tower-inn",
+		"moods": {
+			"tavern": [
+				"fantasy"
+			]
+		}
+	},
+	"medieval-the-bard-s-tale": {
+		"title": "Medieval: The Bard's Tale",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-the-bards-tale",
+		"moods": {
+			"tavern": [
+				"fantasy"
+			]
+		}
+	},
+	"medieval-minstrel-dance": {
+		"title": "Medieval: Minstrel Dance",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-minstrel-dance",
+		"moods": {
+			"tavern": [
+				"fantasy"
+			]
+		}
+	},
+	"medieval-king-s-feast": {
+		"title": "Medieval: King's Feast",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-kings-feast",
+		"moods": {
+			"tavern": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"master-of-the-feast": {
+		"title": "Master of the Feast",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Master%20of%20the%20Feast.mp3",
+		"moods": {
+			"tavern": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"the-britons": {
+		"title": "The Britons",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Britons.mp3",
+		"moods": {
+			"tavern": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"viking-tales-ditty-at-the-camp": {
+		"title": "Viking Tales: ditty at the camp",
+		"author": "Eldritch Grim",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/viking-tales",
+		"moods": {
+			"tavern": [
+				"norse"
+			]
+		}
+	},
+	"galway": {
+		"title": "Galway",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Galway.mp3",
+		"moods": {
+			"tavern": [
+				"pirate"
+			]
+		}
+	},
+	"fiddles-mcginty": {
+		"title": "Fiddles McGinty",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fiddles%20McGinty.mp3",
+		"moods": {
+			"tavern": [
+				"pirate"
+			]
+		}
+	},
+	"kings-of-tara": {
+		"title": "Kings of Tara",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Kings%20of%20Tara.mp3",
+		"moods": {
+			"tavern": [
+				"pirate"
+			]
+		}
+	},
+	"olde-timey": {
+		"title": "Olde Timey",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Olde%20Timey.mp3",
+		"moods": {
+			"tavern": [
+				"steam"
+			]
+		}
+	},
+	"mister-exposition": {
+		"title": "Mister Exposition",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mister%20Exposition.mp3",
+		"moods": {
+			"tavern": [
+				"steam"
+			]
+		}
+	},
+	"fig-leaf-rag": {
+		"title": "Fig Leaf Rag",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fig%20Leaf%20Rag.mp3",
+		"moods": {
+			"tavern": [
+				"steam"
+			]
+		}
+	},
+	"teller-of-the-tales": {
+		"title": "Teller of the Tales",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Teller%20of%20the%20Tales.mp3",
+		"moods": {
+			"tavern": [
+				"horror"
+			]
+		}
+	},
+	"suonatore-di-liuto": {
+		"title": "Suonatore di Liuto",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Suonatore%20di%20Liuto.mp3",
+		"moods": {
+			"tavern": [
+				"horror"
+			]
+		}
+	},
+	"heavy-heart": {
+		"title": "Heavy Heart",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Heavy%20Heart.mp3",
+		"moods": {
+			"tavern": [
+				"horror"
+			]
+		}
+	},
+	"dub-feral": {
+		"title": "Dub Feral",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dub%20Feral.mp3",
+		"moods": {
+			"tavern": [
+				"cyber",
+				"space"
+			],
+			"calm": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"backed-vibes": {
+		"title": "Backed Vibes",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Backed%20Vibes.mp3",
+		"moods": {
+			"tavern": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"late-night-radio": {
+		"title": "Late Night Radio",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Late%20Night%20Radio.mp3",
+		"moods": {
+			"tavern": [
+				"cyber",
+				"everyday"
+			]
+		}
+	},
+	"jerry-five": {
+		"title": "Jerry Five",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Jerry%20Five.mp3",
+		"moods": {
+			"tavern": [
+				"space"
+			]
+		}
+	},
+	"local-forecast-slower": {
+		"title": "Local Forecast - Slower",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Local%20Forecast%20-%20Slower.mp3",
+		"moods": {
+			"tavern": [
+				"everyday"
+			]
+		}
+	},
+	"chill-lofi-inspired": {
+		"title": "Chill lofi inspired",
+		"author": "omfgdude",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/chill-lofi-inspired",
+		"moods": {
+			"tavern": [
+				"everyday"
+			]
+		}
+	},
+	"medieval-market-day": {
+		"title": "Medieval: Market Day",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-market-day",
+		"moods": {
+			"town": [
+				"fantasy"
+			]
+		}
+	},
+	"medieval-harvest-season": {
+		"title": "Medieval: Harvest Season",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-harvest-season",
+		"moods": {
+			"town": [
+				"fantasy"
+			]
+		}
+	},
+	"town-theme-rpg": {
+		"title": "Town Theme RPG",
+		"author": "cynicmusic",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/town-theme-rpg",
+		"moods": {
+			"town": [
+				"fantasy"
+			]
+		}
+	},
+	"village-consort": {
+		"title": "Village Consort",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Village%20Consort.mp3",
+		"moods": {
+			"town": [
+				"fantasy"
+			]
+		}
+	},
+	"thatched-villagers": {
+		"title": "Thatched Villagers",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Thatched%20Villagers.mp3",
+		"moods": {
+			"town": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"pippin-the-hunchback": {
+		"title": "Pippin the Hunchback",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Pippin%20the%20Hunchback.mp3",
+		"moods": {
+			"town": [
+				"norse"
+			]
+		}
+	},
+	"celtic-impulse": {
+		"title": "Celtic Impulse",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Celtic%20Impulse.mp3",
+		"moods": {
+			"town": [
+				"norse",
+				"pirate"
+			]
+		}
+	},
+	"achaidh-cheide": {
+		"title": "Achaidh Cheide",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Achaidh%20Cheide.mp3",
+		"moods": {
+			"town": [
+				"pirate"
+			]
+		}
+	},
+	"merchants-and-sea-salt": {
+		"title": "Merchants and Sea Salt",
+		"author": "NBJDLukasAbsolute",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/merchants-and-sea-salt",
+		"moods": {
+			"town": [
+				"pirate"
+			]
+		}
+	},
+	"court-of-the-queen": {
+		"title": "Court of the Queen",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Court%20of%20the%20Queen.mp3",
+		"moods": {
+			"town": [
+				"steam"
+			]
+		}
+	},
+	"industrious-ferret": {
+		"title": "Industrious Ferret",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Industrious%20Ferret.mp3",
+		"moods": {
+			"town": [
+				"steam"
+			]
+		}
+	},
+	"march-of-the-spoons": {
+		"title": "March of the Spoons",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/March%20of%20the%20Spoons.mp3",
+		"moods": {
+			"town": [
+				"steam"
+			]
+		}
+	},
+	"myst-on-the-moor": {
+		"title": "Myst on the Moor",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Myst%20on%20the%20Moor.mp3",
+		"moods": {
+			"town": [
+				"horror"
+			]
+		}
+	},
+	"lord-of-the-land": {
+		"title": "Lord of the Land",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lord%20of%20the%20Land.mp3",
+		"moods": {
+			"town": [
+				"horror"
+			]
+		}
+	},
+	"crowd-hammer": {
+		"title": "Crowd Hammer",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Crowd%20Hammer.mp3",
+		"moods": {
+			"town": [
+				"horror"
+			]
+		}
+	},
+	"cyberpunk-moonlight-sonata": {
+		"title": "Cyberpunk Moonlight Sonata",
+		"author": "Joth",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/cyberpunk-moonlight-sonata",
+		"moods": {
+			"town": [
+				"cyber"
+			]
+		}
+	},
+	"electric-city-electric-city-part-1": {
+		"title": "Electric City: electric city part 1",
+		"author": "Tsorthan Grove",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/electric-city",
+		"moods": {
+			"town": [
+				"cyber"
+			]
+		}
+	},
+	"thinking-out-loud": {
+		"title": "Thinking Out Loud",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Thinking%20Out%20Loud.mp3",
+		"moods": {
+			"town": [
+				"cyber"
+			]
+		}
+	},
+	"destiny-day": {
+		"title": "Destiny Day",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Destiny%20Day.mp3",
+		"moods": {
+			"town": [
+				"space"
+			]
+		}
+	},
+	"mesmerizing-galaxy": {
+		"title": "Mesmerizing Galaxy",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mesmerizing%20Galaxy%20Loop.mp3",
+		"moods": {
+			"town": [
+				"space"
+			]
+		}
+	},
+	"space-1990-b": {
+		"title": "Space 1990-B",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Space%201990-B.mp3",
+		"moods": {
+			"town": [
+				"space"
+			]
+		}
+	},
+	"carpe-diem": {
+		"title": "Carpe Diem",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carpe%20Diem.mp3",
+		"moods": {
+			"town": [
+				"everyday"
+			]
+		}
+	},
+	"local-forecast": {
+		"title": "Local Forecast",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Local%20Forecast.mp3",
+		"moods": {
+			"town": [
+				"everyday"
+			]
+		}
+	},
+	"on-my-way": {
+		"title": "On My Way",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/On%20My%20Way.mp3",
+		"moods": {
+			"town": [
+				"everyday"
+			],
+			"travel": [
+				"everyday"
+			]
+		}
+	},
+	"medieval-exploration": {
+		"title": "Medieval: Exploration",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-exploration",
+		"moods": {
+			"travel": [
+				"fantasy"
+			]
+		}
+	},
+	"grasslands-theme": {
+		"title": "GrassLands Theme",
+		"author": "DST",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/grasslands-theme",
+		"moods": {
+			"travel": [
+				"fantasy"
+			]
+		}
+	},
+	"ascending-the-vale": {
+		"title": "Ascending the Vale",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ascending%20the%20Vale.mp3",
+		"moods": {
+			"travel": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"skye-cuillin": {
+		"title": "Skye Cuillin",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Skye%20Cuillin.mp3",
+		"moods": {
+			"travel": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"viking-tales-vikings-at-shore": {
+		"title": "Viking Tales: vikings at shore",
+		"author": "Eldritch Grim",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/viking-tales",
+		"moods": {
+			"travel": [
+				"norse"
+			]
+		}
+	},
+	"treasure-hunter": {
+		"title": "Treasure Hunter",
+		"author": "TAD",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/treasure-hunter",
+		"moods": {
+			"travel": [
+				"pirate"
+			]
+		}
+	},
+	"pirate-s-orchestra": {
+		"title": "Pirate's Orchestra",
+		"author": "Dizzy Crow",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/pirates-orchestra-208",
+		"moods": {
+			"travel": [
+				"pirate"
+			]
+		}
+	},
+	"airship-serenity": {
+		"title": "Airship Serenity",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Airship%20Serenity.mp3",
+		"moods": {
+			"travel": [
+				"steam"
+			]
+		}
+	},
+	"living-voyage": {
+		"title": "Living Voyage",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Living%20Voyage.mp3",
+		"moods": {
+			"travel": [
+				"steam"
+			]
+		}
+	},
+	"willow-and-the-light": {
+		"title": "Willow and the Light",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Willow%20and%20the%20Light.mp3",
+		"moods": {
+			"travel": [
+				"horror"
+			]
+		}
+	},
+	"lost-frontier": {
+		"title": "Lost Frontier",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lost%20Frontier.mp3",
+		"moods": {
+			"travel": [
+				"horror"
+			]
+		}
+	},
+	"night-of-the-owl": {
+		"title": "Night of the Owl",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Night%20of%20the%20Owl.mp3",
+		"moods": {
+			"travel": [
+				"horror"
+			]
+		}
+	},
+	"space-1990": {
+		"title": "Space 1990",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Space%201990.mp3",
+		"moods": {
+			"travel": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"endochde": {
+		"title": "endochde",
+		"author": "cinameng",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/endochde",
+		"moods": {
+			"travel": [
+				"cyber"
+			]
+		}
+	},
+	"odyssey": {
+		"title": "Odyssey",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Odyssey.mp3",
+		"moods": {
+			"travel": [
+				"space"
+			]
+		}
+	},
+	"laser-groove": {
+		"title": "Laser Groove",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Laser%20Groove.mp3",
+		"moods": {
+			"travel": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"cattails": {
+		"title": "Cattails",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cattails.mp3",
+		"moods": {
+			"travel": [
+				"everyday"
+			]
+		}
+	},
+	"vanishing": {
+		"title": "Vanishing",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Vanishing.mp3",
+		"moods": {
+			"dungeon": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"everyday"
+			]
+		}
+	},
+	"invariance": {
+		"title": "Invariance",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Invariance.mp3",
+		"moods": {
+			"dungeon": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"serpentine-trek": {
+		"title": "Serpentine Trek",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Serpentine%20Trek.mp3",
+		"moods": {
+			"dungeon": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"the-path-of-the-goblin-king": {
+		"title": "The Path of the Goblin King",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Path%20of%20the%20Goblin%20King.mp3",
+		"moods": {
+			"dungeon": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"the-house-of-leaves": {
+		"title": "The House of Leaves",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20House%20of%20Leaves.mp3",
+		"moods": {
+			"dungeon": [
+				"horror",
+				"everyday"
+			]
+		}
+	},
+	"phantom-from-space": {
+		"title": "Phantom from Space",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Phantom%20from%20Space.mp3",
+		"moods": {
+			"dungeon": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"basement-floor": {
+		"title": "Basement Floor",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Basement%20Floor.mp3",
+		"moods": {
+			"dungeon": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"medieval-battle": {
+		"title": "Medieval: Battle",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-battle",
+		"moods": {
+			"battle": [
+				"fantasy",
+				"norse"
+			]
+		}
+	},
+	"battle-theme-a": {
+		"title": "Battle Theme A",
+		"author": "cynicmusic",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/battle-theme-a",
+		"moods": {
+			"battle": [
+				"fantasy",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"five-armies": {
+		"title": "Five Armies",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3",
+		"moods": {
+			"battle": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"death-and-axes": {
+		"title": "Death and Axes",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Death%20and%20Axes.mp3",
+		"moods": {
+			"battle": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"darkling": {
+		"title": "Darkling",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Darkling.mp3",
+		"moods": {
+			"battle": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"electric-city-electric-city-part-2": {
+		"title": "Electric City: electric city part 2",
+		"author": "Tsorthan Grove",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/electric-city",
+		"moods": {
+			"battle": [
+				"cyber"
+			]
+		}
+	},
+	"harmful-or-fatal": {
+		"title": "Harmful or Fatal",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Harmful%20or%20Fatal.mp3",
+		"moods": {
+			"battle": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"in-a-heartbeat": {
+		"title": "In a Heartbeat",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/In%20a%20Heartbeat.mp3",
+		"moods": {
+			"battle": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"shiny-tech-ii": {
+		"title": "Shiny Tech II",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Shiny%20Tech2.mp3",
+		"moods": {
+			"battle": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"mistake-the-getaway": {
+		"title": "Mistake the Getaway",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mistake%20the%20Getaway.mp3",
+		"moods": {
+			"battle": [
+				"everyday"
+			]
+		}
+	},
+	"the-way-out": {
+		"title": "The Way Out",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Way%20Out.mp3",
+		"moods": {
+			"battle": [
+				"everyday"
+			]
+		}
+	},
+	"boss-battle-music": {
+		"title": "Boss Battle Music",
+		"author": "SubspaceAudio",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/boss-battle-music",
+		"moods": {
+			"boss": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror",
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"black-vortex": {
+		"title": "Black Vortex",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Black%20Vortex.mp3",
+		"moods": {
+			"boss": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"colossus": {
+		"title": "Colossus",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Colossus.mp3",
+		"moods": {
+			"boss": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"future-gladiator": {
+		"title": "Future Gladiator",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Future%20Gladiator.mp3",
+		"moods": {
+			"boss": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"hiding-your-reality": {
+		"title": "Hiding Your Reality",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hiding%20Your%20Reality.mp3",
+		"moods": {
+			"boss": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"fantasy-lament-for-a-warrior-s-soul": {
+		"title": "Fantasy: Lament for a Warrior's Soul",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/fantasy-lament-for-a-warriors-soul",
+		"moods": {
+			"calm": [
+				"fantasy",
+				"norse",
+				"horror"
+			]
+		}
+	},
+	"the-parting": {
+		"title": "The Parting",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Parting.mp3",
+		"moods": {
+			"calm": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam"
+			]
+		}
+	},
+	"midnight-tale": {
+		"title": "Midnight Tale",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Midnight%20Tale.mp3",
+		"moods": {
+			"calm": [
+				"fantasy",
+				"pirate"
+			]
+		}
+	},
+	"frozen-star": {
+		"title": "Frozen Star",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Frozen%20Star.mp3",
+		"moods": {
+			"calm": [
+				"norse"
+			]
+		}
+	},
+	"with-the-sea": {
+		"title": "With the Sea",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/With%20the%20Sea.mp3",
+		"moods": {
+			"calm": [
+				"pirate",
+				"steam"
+			]
+		}
+	},
+	"gymnopedie-no-3": {
+		"title": "Gymnopedie No. 3",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Gymnopedie%20No%203.mp3",
+		"moods": {
+			"calm": [
+				"steam",
+				"horror",
+				"everyday"
+			]
+		}
+	},
+	"ether-vox": {
+		"title": "Ether Vox",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ether%20Vox.mp3",
+		"moods": {
+			"calm": [
+				"cyber",
+				"space"
+			]
+		}
+	},
+	"rains-will-fall": {
+		"title": "Rains Will Fall",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rains%20Will%20Fall.mp3",
+		"moods": {
+			"calm": [
+				"everyday"
+			]
+		}
+	},
+	"morning": {
+		"title": "Morning",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Morning.mp3",
+		"moods": {
+			"calm": [
+				"everyday"
+			],
+			"travel": [
+				"everyday"
+			]
+		}
+	},
+	"medieval-victory-theme": {
+		"title": "Medieval: Victory Theme",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-victory-theme",
+		"moods": {
+			"victory": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"medieval-rejoicing": {
+		"title": "Medieval: Rejoicing",
+		"author": "RandomMind",
+		"licence": "CC0",
+		"source": "https://opengameart.org/content/medieval-rejoicing",
+		"moods": {
+			"victory": [
+				"fantasy",
+				"norse",
+				"pirate",
+				"steam",
+				"horror"
+			]
+		}
+	},
+	"newer-wave": {
+		"title": "Newer Wave",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Newer%20Wave.mp3",
+		"moods": {
+			"victory": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	},
+	"nowhere-land": {
+		"title": "Nowhere Land",
+		"author": "Kevin MacLeod",
+		"licence": "CC BY 4.0",
+		"source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Nowhere%20Land.mp3",
+		"moods": {
+			"victory": [
+				"cyber",
+				"space",
+				"everyday"
+			]
+		}
+	}
+}

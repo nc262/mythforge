@@ -6,6 +6,7 @@ class_name MythChoiceCard extends Button
 
 var payload: Dictionary = {}
 var selected := false
+var _box: VBoxContainer
 
 ## UI-3 — THE CARD GROWS TO HOLD ITS TEXT.
 ##
@@ -44,8 +45,10 @@ func _init(p: Dictionary = {}) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", Ui.SPACE["xs"])
+	_box = box
 	if p.get("art") is Texture2D:
-		box.add_child(_art_rect(p["art"]))
+		box.add_child(_window())
+		Ui.set_picture(self, p["art"], true)
 	else:
 		# Hand-drawn icon, never a font glyph or emoji (MDL law). Legacy emoji
 		# payloads resolve to the matching drawn icon; unknowns get a sigil.
@@ -65,6 +68,7 @@ func _init(p: Dictionary = {}) -> void:
 	if str(p.get("body", "")) != "":
 		var body := Label.new()
 		body.theme_type_variation = "HintLabel"
+		body.add_theme_color_override("font_color", Ui.c("ink_soft"))
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.custom_minimum_size = Vector2(170, 0)
 		body.text = str(p.get("body", ""))
@@ -85,38 +89,32 @@ func _init(p: Dictionary = {}) -> void:
 ## the painting lands AFTER the card does. Swap the placeholder icon for it in
 ## place — rebuilding the grid would move the cards under the player's cursor.
 func set_art(tex: Texture2D) -> void:
-	if tex == null or get_child_count() == 0:
+	if tex == null or _box == null or _box.get_child_count() == 0:
 		return
-	var box := get_child(0)
-	if box.get_child_count() == 0:
-		return
-	var first := box.get_child(0)
-	if first is TextureRect:
-		(first as TextureRect).texture = tex
-	else:
-		var art := _art_rect(tex)
-		box.add_child(art)
-		box.move_child(art, 0)
+	if not (payload.get("art") is Texture2D):
+		var first := _box.get_child(0)
+		var gap := _window()
+		_box.add_child(gap)
+		_box.move_child(gap, 0)
 		first.queue_free()
+	Ui.set_picture(self, tex, true)
 	payload["art"] = tex
 
 
-static func _art_rect(tex: Texture2D) -> TextureRect:
-	var art := TextureRect.new()
-	art.texture = tex
-	art.custom_minimum_size = Vector2(0, 56)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	return art
+## The part of the card left clear, so the painting behind it can be seen.
+static func _window() -> Control:
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 56)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return gap
 
 
 func set_selected(on: bool) -> void:
 	selected = on
-	var sb := Ui.sb_card("legendary" if on else "common")
-	if not on:
-		sb.border_color = Ui.c("border")
-	add_theme_stylebox_override("normal", sb)
-	add_theme_stylebox_override("hover", Ui.sb_card("legendary" if on else "uncommon"))
-	add_theme_stylebox_override("pressed", sb)
-	if on and is_inside_tree():
-		Ui.pulse(self)
+	Ui.plate_button(self, "steel")
+	if on:
+		var chosen := Ui.sb_chosen()
+		for state in ["normal", "hover", "pressed"]:
+			add_theme_stylebox_override(state, chosen)
+		if is_inside_tree():
+			Ui.pulse(self)

@@ -13,7 +13,6 @@ var _cworlds: Array = []
 ## no member of `self` belongs to neither, so it outlived this scene and kept
 ## firing at freed nodes — "Lambda capture at index N was freed", one pair per
 ## screen ever opened. A method Callable is owned by this node and goes with it.
-var _banner: TextureRect = null
 var _templates: Array = []
 
 @onready var _title: CenterContainer = $Title
@@ -24,9 +23,22 @@ var _templates: Array = []
 @onready var _sub_status: Label = $Sub/Margin/Box/SubStatus
 
 
+## How much night lies over the painting. The title's words stand on plates of their own;
+## a page has loose lines of text on it and needs more.
+const TITLE_SCRIM := 0.30
+const SUB_SCRIM := 0.74
+
+var _room: TextureRect
+
+
 func _ready() -> void:
 	theme = Ui.theme
 	Ui.apply("")
+	_room = $KeyArt.duplicate()
+	_room.visible = false
+	add_child(_room)
+	move_child(_room, $KeyArt.get_index() + 1)
+	$Scrim.color = Color(Ui.c("night"), TITLE_SCRIM)
 	Mode.enter("MainMenu")
 	# The Hall is the first screen and it opens immediately: the shelf comes off
 	# disk and the narrator lives in this process. The image engine is warmed in
@@ -45,31 +57,19 @@ func _ready() -> void:
 			var r: float = k[1]
 			d.draw_colored_polygon(PackedVector2Array([Vector2(cx, y - r), Vector2(cx + r, y), Vector2(cx, y + r), Vector2(cx - r, y)]), gold))
 	_load_settings()
+	Sfx.music("title", "fantasy")
 	_build_primary_controls()
 	$Sub/Margin/Box/Bar/Back.pressed.connect(_show_title)
 	Art.art_ready.connect(func(_w): if _sub.visible and _heading.text == "Choose a world": _show_worlds())
 	# EAS: the Hall ITSELF is a painting — the title never sits on a void.
 	# (Continue's world key-art still takes over once a tale exists.)
 	Art.ensure("env-hall", "the grand hall of an adventurers' guild at night: a long candlelit stone hall, banners hanging from oak rafters, a great hearth glowing at the far end, trophies, maps and mounted arms on the walls, volumetric warm light against deep shadow, ultra detailed fantasy interior illustration, no people, no text", "1344x768")
-	if $KeyArt.texture == null and Art.has_art("env-hall"):
-		$KeyArt.texture = Art.texture_for("env-hall")
+	# A new install has painted nothing yet: the quiet table ships with the game.
+	if $KeyArt.texture == null:
+		$KeyArt.texture = Art.texture_for("env-hall") if Art.has_art("env-hall") else Ui.menu_art("table")
 	Art.art_ready.connect(func(k):
-		if str(k) == "env-hall" and $KeyArt.texture == null:
+		if str(k) == "env-hall" and $KeyArt.texture == Ui.menu_art("table"):
 			$KeyArt.texture = Art.texture_for("env-hall"))
-	# A woven banner crowns the title — a generated prop, framed, never raw.
-	Art.ensure("prop-banner", "a single ornate medieval heraldic banner hanging flat, rich crimson and gold embroidery, a sword-and-star crest, tasseled lower edge, painted fantasy prop on a plain black background, no text", "1024x1024")
-	var banner := TextureRect.new()
-	banner.custom_minimum_size = Vector2(0, 84)
-	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	banner.modulate = Color(1, 1, 1, 0.9)
-	banner.texture = Art.texture_for("prop-banner")
-	banner.visible = banner.texture != null
-	$Title/Box.add_child(banner)
-	$Title/Box.move_child(banner, 0)
-	_banner = banner
-	if not Art.art_ready.is_connected(_on_banner_art):
-		Art.art_ready.connect(_on_banner_art)
 	_boot_cinematic()
 	_refresh()
 
@@ -103,16 +103,17 @@ func _build_primary_controls() -> void:
 	# near-identical options. Material now means RANK (oak = play, steel = make,
 	# leather = browse), not decoration — R6 AAA-01.
 	var specs := [
-		["BEGIN  A  NEW  ADVENTURE", "compass", "oak", _open_adventure_forge, "the table is set"],
-		["THE  FORGE", "anvil", "steel", _show_forges, "hero · world · campaign · GM · companion"],
-		["CAMPAIGNS", "scroll", "leather", _show_campaigns, "premises across every world"],
-		["CHRONICLES", "book", "leather", _open_chronicles, "the saved tales"],
-		["A  QUIET  TABLE", "cups", "leather", _show_companions, "chat with a companion"],
-		["SETTINGS", "runewheel", "steel", _show_settings, "sound, motion, contrast"],
-		["EXIT  THE  HALL", "door", "leather", _quit_game, ""],
+		["BEGIN  A  NEW  ADVENTURE", "compass", "oak", _open_adventure_forge, "the table is set", "begin"],
+		["THE  FORGE", "anvil", "steel", _show_forges, "hero · world · campaign · GM · companion", "forge"],
+		["CAMPAIGNS", "scroll", "leather", _show_campaigns, "premises across every world", "campaigns"],
+		["CHRONICLES", "book", "leather", _open_chronicles, "the saved tales", "chronicles"],
+		["A  QUIET  TABLE", "cups", "leather", _show_companions, "chat with a companion", "table"],
+		["SETTINGS", "runewheel", "steel", _show_settings, "sound, motion, contrast", "settings"],
+		["EXIT  THE  HALL", "door", "leather", _quit_game, "", "exit"],
 	]
 	for sp in specs:
 		var b := MythButton.new(str(sp[0]), str(sp[1]), str(sp[2]), str(sp[4]))
+		b.set_picture(Ui.menu_art(str(sp[5])))
 		b.pressed.connect(sp[3])
 		box.add_child(b)
 		if str(sp[1]) == "anvil":
@@ -152,18 +153,18 @@ func _quit_game() -> void:
 ## of the window entirely. Grouped here they read as one workshop with five
 ## benches, and each card says what it MAKES rather than repeating the verb.
 func _show_forges() -> void:
-	_show_sub("The Forge", "make something of your own")
+	_show_sub("The Forge", "make something of your own", Ui.menu_art("forge"))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	for f in [
-			["A Hero", "Race, class, background, face and voice — someone to be.", _open_character_forge_pillar],
-			["A World", "The smith writes lore, places, people and beasts from your idea.", _open_world_forge_pillar],
-			["A Campaign", "A story to play through, shaped to the world it lives in.", _open_campaign_forge_pillar],
-			["A Game Master", "The voice at the table — its humour, grit and pace.", _open_gm_forge_pillar],
-			["A Companion", "A friend for the road, with a face and a history.", _open_persona_forge_pillar]]:
-		var card := _big_card(str(f[0]), str(f[1]), Ui.pal["gold"])
+			["A Hero", "Race, class, background, face and voice — someone to be.", _open_character_forge_pillar, "hero"],
+			["A World", "The smith writes lore, places, people and beasts from your idea.", _open_world_forge_pillar, "world"],
+			["A Campaign", "A story to play through, shaped to the world it lives in.", _open_campaign_forge_pillar, "campaign"],
+			["A Game Master", "The voice at the table — its humour, grit and pace.", _open_gm_forge_pillar, "gm"],
+			["A Companion", "A friend for the road, with a face and a history.", _open_persona_forge_pillar, "companion"]]:
+		var card := _big_card(str(f[0]), str(f[1]), Ui.pal["gold"], Ui.menu_art(str(f[3])))
 		card.pressed.connect(f[2])
 		grid.add_child(card)
 	var gc := CenterContainer.new()
@@ -269,26 +270,31 @@ func _paint_continue() -> void:
 		var tex: Texture2D = Art.world_tex(str(last.get("world_id", "")))
 		if tex != null:
 			$KeyArt.texture = tex
+			_btn_continue.set_picture(tex)
 
 
 # ── View plumbing ────────────────────────────────────────────────────────────
 func _show_title() -> void:
 	Mode.enter("MainMenu")
-	$Scrim.color = Color(0.047, 0.039, 0.11, 0.45)   # let the art breathe again
+	$Scrim.color = Color(Ui.c("night"), TITLE_SCRIM)   # let the art breathe again
+	_room.visible = false
 	_sub.visible = false
 	_title.visible = true
 	Ui.apply("")
 
 
-func _show_sub(heading: String, step := "") -> void:
+## `room`: the painting this page stands in, the same one its button wears.
+func _show_sub(heading: String, step := "", room: Texture2D = null) -> void:
 	_title.visible = false
 	_sub.visible = true
+	_room.texture = room
+	_room.visible = room != null
 	# R6 BUG-15 / AAA-22 / AES-03/06 — the title screen is mostly wordmark over
 	# art and reads fine at the shipped scrim, but a SUB view lays paragraphs of
 	# body copy over the same photograph, where it measured at roughly a tenth of
 	# usable contrast. Deepen the scrim while text is the subject, restore it when
 	# the art is.
-	$Scrim.color = Color(Ui.c("night"), 0.78)
+	$Scrim.color = Color(Ui.c("night"), 0.86 if Ui.high_contrast else SUB_SCRIM)
 	_heading.text = heading
 	_step.text = step
 	_sub_status.text = ""
@@ -340,7 +346,7 @@ func _world_by_id(wid: String) -> Dictionary:
 
 # ── Worlds gallery (New Adventure · step 1) ──────────────────────────────────
 func _show_worlds() -> void:
-	_show_sub("Choose a world", "New adventure · Step 1 of 3 — world › campaign › hero")
+	_show_sub("Choose a world", "New adventure · Step 1 of 3 — world › campaign › hero", Ui.menu_art("world"))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
@@ -348,10 +354,10 @@ func _show_worlds() -> void:
 	for w in _all_worlds():
 		grid.add_child(_world_card(w))
 		Art.ensure(str(w.get("id", "")), str(w.get("backdrop", "")))
-	var forge := _big_card("Forge a new world", "The smith writes lore, places, people, beasts, and campaigns from your idea.", Ui.pal["gold"])
+	var forge := _big_card("Forge a new world", "The smith writes lore, places, people, beasts, and campaigns from your idea.", Ui.pal["gold"], Ui.menu_art("world"))
 	forge.pressed.connect(_open_world_forge_pillar)
 	grid.add_child(forge)
-	var imp := _big_card("⬆  Import a world file", "A .world.json forged on any table.", Ui.pal["ink_soft"])
+	var imp := _big_card("Import a world file", "A .world.json forged on any table.", Ui.pal["gold"], Ui.menu_art("import"))
 	imp.pressed.connect(_import_world)
 	grid.add_child(imp)
 	_content.add_child(grid)
@@ -369,7 +375,7 @@ func _show_worlds() -> void:
 ## Now it is the same card as everywhere else, bound to its tale, and the whole
 ## card is the target — not a 254 px button in the corner.
 func _show_campaigns() -> void:
-	_show_sub("The Campaign Shelf", "every authored premise, across every world")
+	_show_sub("The Campaign Shelf", "every authored premise, across every world", Ui.menu_art("campaigns"))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 10)
 	for w in _all_worlds():
@@ -379,7 +385,7 @@ func _show_campaigns() -> void:
 			if not (st is Dictionary) or str(st.get("title", "")) == "":
 				continue
 			var card := _big_card("%s   ·   %s" % [str(st["title"]), str(w.get("name", ""))],
-				str(st.get("premise", "")).left(240), Ui.pal["amethyst"])
+				str(st.get("premise", "")).left(240), Ui.pal["gold"], Art.world_tex(wid))
 			card.custom_minimum_size = Vector2(720, 104)
 			card.tooltip_text = "Set the table with this tale"
 			card.pressed.connect(func(): _start_adventure(w, st))
@@ -419,100 +425,72 @@ func _import_world() -> void:
 	dlg.canceled.connect(func(): dlg.queue_free())
 
 
-func _on_banner_art(k: String) -> void:
-	if str(k) != "prop-banner" or not is_instance_valid(_banner):
-		return
-	_banner.texture = Art.texture_for("prop-banner")
-	_banner.visible = true
-
-
 func _world_card(w: Dictionary) -> Button:
 	var wid := str(w.get("id", ""))
 	# The card wears the world's own skin palette (M-B), not a fantasy default.
 	var pal: Dictionary = Ui.PALETTES.get(str(WorldSkin.skin_for_id(wid).get("palette", "arcane")), Ui.PALETTES["arcane"])
-	var btn := _big_card("%s\n" % str(w.get("name", "?")), "", pal["gold"])
-	btn.clip_contents = true
-	var tex := Art.world_tex(wid)
-	if tex != null:
-		var art := TextureRect.new()
-		art.texture = tex
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.set_anchors_preset(Control.PRESET_FULL_RECT)
-		art.modulate = Color(0.6, 0.58, 0.68, 0.5)
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(art)
-		btn.move_child(art, 0)
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var kind := Label.new()
-	kind.theme_type_variation = "HintLabel"
-	kind.text = str(w.get("kind", "")).to_upper()
-	var name_l := Label.new()
-	name_l.text = str(w.get("name", "?"))
-	name_l.add_theme_font_override("font", Ui.serif)
-	name_l.add_theme_font_size_override("font_size", 22)
-	name_l.add_theme_color_override("font_color", Color(pal["gold"]).lightened(0.2))
-	var tag := Label.new()
-	tag.theme_type_variation = "HintLabel"
-	tag.text = str(w.get("tagline", "")).left(64)
-	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tag.custom_minimum_size = Vector2(320, 0)
-	for n in [kind, name_l, tag]:
-		box.add_child(n)
-	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(18, 8)
-	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	btn.add_child(box)
-	btn.text = ""
+	var btn := _big_card(str(w.get("name", "?")), str(w.get("tagline", "")), pal["gold"], Art.world_tex(wid), str(w.get("kind", "")).to_upper())
 	btn.pressed.connect(func(): _show_detail(w))
 	return btn
 
 
-func _big_card(title: String, sub: String, accent: Color) -> Button:
+## The card every start page deals in: a plate, a painting set into it, a name and a line.
+## `over` is a small line above the name.
+func _big_card(title: String, sub: String, accent: Color, art: Texture2D = null, over := "") -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(360, 118)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(Ui.c("surface"), 0.9)
-	sb.border_color = Color(accent, 0.35)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 4
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
-	var hov: StyleBoxFlat = sb.duplicate()
-	hov.border_color = accent
-	hov.bg_color = Color(Ui.c("surface2"), 0.95)
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", hov)
-	btn.add_theme_stylebox_override("pressed", hov)
+	Ui.plate_button(btn, "steel")
+	Ui.set_picture(btn, art)
 	if title != "" and sub != "":
 		btn.text = ""
 		var box := VBoxContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.anchor_right = 0.70 if art != null else 1.0      # the rest is the painting's
+		box.offset_left = Ui.SPACE["l"]
+		box.offset_right = -Ui.SPACE["m"]
 		var t := Label.new()
 		t.text = title
-		t.add_theme_color_override("font_color", Color(accent).lightened(0.2))
+		t.add_theme_font_override("font", Ui.serif)
+		t.add_theme_font_size_override("font_size", 20)
+		t.add_theme_color_override("font_color", Color(accent).lightened(0.25))
+		if title.length() > 34:      # a name runs on over the painting; only what would leave the card is cut
+			t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var s := Label.new()
-		s.theme_type_variation = "HintLabel"
 		s.text = sub
+		s.add_theme_font_size_override("font_size", 13)
+		s.add_theme_color_override("font_color", Ui.c("ink_soft"))
 		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		s.custom_minimum_size = Vector2(300, 0)
-		box.add_child(t)
-		box.add_child(s)
-		box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-		box.position = Vector2(18, 8)
-		box.grow_vertical = Control.GROW_DIRECTION_BOTH
+		s.max_lines_visible = 3 if over == "" else 2
+		s.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+		var o := Label.new()
+		o.text = over
+		o.visible = over != ""
+		o.add_theme_font_size_override("font_size", 11)
+		o.add_theme_color_override("font_color", Ui.c("ink_soft"))
+		o.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		for l in [o, t, s]:      # words over a painting: a thin night outline holds the edge
+			l.add_theme_color_override("font_outline_color", Color(Ui.c("night"), 0.9))
+			l.add_theme_constant_override("outline_size", 4)
+			box.add_child(l)
 		btn.add_child(box)
 	else:
 		btn.text = title
 	return btn
 
 
+## A companion's own portrait if it has been painted, or the world they live in.
+func _face_or_world(who: String, wid: String) -> Texture2D:
+	var slug := Art.npc_key(who)
+	return Art.texture_for(slug) if Art.has_art(slug) else Art.world_tex(wid)
+
+
 # ── World detail (step 2: pick a campaign, or meet the cast) ─────────────────
 func _show_detail(w: Dictionary) -> void:
 	var wid := str(w.get("id", ""))
 	WorldSkin.remember(w)  # this world may be freshly forged — resolve its skin now
-	_show_sub(str(w.get("name", "?")), "New adventure · Step 2 of 3 — world › campaign › hero")
+	_show_sub(str(w.get("name", "?")), "New adventure · Step 2 of 3 — world › campaign › hero", Art.world_tex(wid))
 	Ui.apply(wid)
 	# A vivid reveal: tagline, lore, and the world's places and beasts named
 	# with their own descriptions — a world you can read (#6).
@@ -528,16 +506,16 @@ func _show_detail(w: Dictionary) -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
-	var free := _big_card("Free Roam", "No script — the GM improvises around whatever you chase.", Ui.pal["gold"])
+	var free := _big_card("Free Roam", "No script — the GM improvises around whatever you chase.", Ui.pal["gold"], Ui.menu_art("road"))
 	free.pressed.connect(func(): _start_adventure(w, {}))
 	grid.add_child(free)
 	var stories: Array = w.get("stories") if w.get("stories") is Array else Rules.world_stories(wid)
 	for st in stories:
 		if st is Dictionary and str(st.get("title", "")) != "":
-			var card := _big_card(str(st["title"]), str(st.get("premise", "")).left(110), Ui.pal["amethyst"])
+			var card := _big_card(str(st["title"]), str(st.get("premise", "")).left(110), Ui.pal["gold"], Art.world_tex(wid))
 			card.pressed.connect(func(): _start_adventure(w, st))
 			grid.add_child(card)
-	var craft := _big_card("Craft a campaign", "Tell the smith the story you want in this world.", Ui.pal["gold"])
+	var craft := _big_card("Craft a campaign", "Tell the smith the story you want in this world.", Ui.pal["gold"], Ui.menu_art("campaign"))
 	craft.pressed.connect(func(): _open_campaign_forge(w))
 	grid.add_child(craft)
 	_content.add_child(grid)
@@ -572,7 +550,7 @@ func _show_detail(w: Dictionary) -> void:
 		cgrid.add_theme_constant_override("v_separation", 14)
 		for c in cast:
 			if c is Dictionary and str(c.get("name", "")) != "":
-				var cc := _big_card(str(c["name"]), str(c.get("role", "")), Ui.pal["ink_soft"])
+				var cc := _big_card(str(c["name"]), str(c.get("role", "")), Ui.pal["gold"], _face_or_world(str(c["name"]), wid))
 				cc.custom_minimum_size = Vector2(360, 84)
 				cc.pressed.connect(func(): _chat_companion(w, c))
 				cgrid.add_child(cc)
@@ -611,7 +589,7 @@ func _section(text: String) -> Label:
 
 # ── Companions (title-screen entry: every non-DM persona) ────────────────────
 func _show_companions() -> void:
-	_show_sub("Companions", "A quiet table for two — no dice, just talk")
+	_show_sub("Companions", "A quiet table for two — no dice, just talk", Ui.menu_art("table"))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
@@ -622,7 +600,7 @@ func _show_companions() -> void:
 		if id.begins_with("dm-"):
 			continue
 		any = true
-		var card := _big_card(str(c.get("name", "Unnamed")), str(c.get("relationship", c.get("world", ""))).left(60), Ui.pal["amethyst"])
+		var card := _big_card(str(c.get("name", "Unnamed")), str(c.get("relationship", c.get("world", ""))).left(60), Ui.pal["gold"], _face_or_world(str(c.get("name", "")), str(c.get("world_id", ""))))
 		card.custom_minimum_size = Vector2(360, 84)
 		card.pressed.connect(func(): _play({"id": id, "name": c.get("name", ""), "world_id": c.get("world_id", "")}))
 		grid.add_child(card)
@@ -645,7 +623,7 @@ func _chat_companion(w: Dictionary, c: Dictionary) -> void:
 # ── Settings ─────────────────────────────────────────────────────────────────
 func _show_settings() -> void:
 	Mode.enter("Settings")
-	_show_sub("Settings", "")
+	_show_sub("Settings", "", Ui.menu_art("settings"))
 	var cfg := ConfigFile.new()
 	cfg.load(Api.SETTINGS_FILE)
 	# THE NARRATOR IS A FILE ON THIS MACHINE, so this lists the .gguf files that
@@ -686,7 +664,7 @@ func _show_settings() -> void:
 	sfx.toggled.connect(func(on): _set_setting("sfx", on); Sfx.enabled = on)
 	_content.add_child(sfx)
 	var amb := CheckButton.new()
-	amb.text = "Ambient score — hearth drones, neon rain, war drums"
+	amb.text = "Music — taverns, cities, the open road, war drums"
 	amb.button_pressed = bool(cfg.get_value("settings", "ambient", true))
 	var vol := HSlider.new()
 	vol.min_value = 0.05
@@ -698,6 +676,11 @@ func _show_settings() -> void:
 	vol.value_changed.connect(func(v): _set_setting("ambient_vol", v); Sfx.set_ambient(amb.button_pressed, v))
 	_content.add_child(amb)
 	_content.add_child(vol)
+	var credits := Button.new()
+	credits.text = "Music credits — hear any track"
+	credits.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	credits.pressed.connect(_show_music)
+	_content.add_child(credits)
 	var motion := CheckButton.new()
 	motion.text = "Reduce motion — calmer, fewer animations"
 	motion.button_pressed = bool(cfg.get_value("settings", "reduce_motion", false))
@@ -717,13 +700,37 @@ func _show_settings() -> void:
 	_content.add_child(_section("TEACHING"))
 	var coach := _big_card("Show the first-time hints again",
 		"The handful of lines that explain who rolls, what the board owns, and what the chart remembers.",
-		Ui.pal["ink_soft"])
+		Ui.pal["gold"], Ui.menu_art("chronicles"))
 	coach.pressed.connect(func():
 		GameState.coach_reset()
 		_sub_status.text = "The first-time hints will show again on your next turn.")
 	_content.add_child(coach)
 	# The game's own version — the only one a player can act on, compiled in.
 	_content.add_child(_section("Mythforge · %s" % ProjectSettings.get_setting("application/config/version", "desktop")))
+
+
+## Who made the music. CC BY asks for the title, the maker, the licence and what was
+## changed; CC0 asks for nothing and is thanked anyway. Click a line to hear it.
+func _show_music() -> void:
+	_show_sub("The music", "click a track to hear it" if Sfx.ambient_enabled else "music is switched off in Settings — turn it on to hear these", Ui.menu_art("settings"))
+	var note := Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.text = "Every track is free to share. CC0 is public domain. CC BY 4.0 is creativecommons.org/licenses/by/4.0. " \
+		+ "Changed from the originals: silence trimmed at the ends, loudness evened out, converted to Ogg Vorbis."
+	_content.add_child(note)
+	for mood in Sfx.MOODS:
+		_content.add_child(_section(mood.to_upper()))
+		for id in Sfx.tracks:
+			var t: Dictionary = Sfx.tracks[id]
+			if str(t["moods"].keys()[0]) != mood:      # each once, under the first thing it is for
+				continue
+			var b := Button.new()
+			b.theme_type_variation = "GhostButton"
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.text = "%s  ·  %s  ·  %s  ·  %s" % [t["title"], t["author"], t["licence"], str(t["source"]).trim_prefix("https://").get_slice("/", 0)]
+			b.tooltip_text = str(t["source"])
+			b.pressed.connect(func(): Sfx.play_track(id))
+			_content.add_child(b)
 
 
 func _set_setting(key: String, val) -> void:
@@ -970,7 +977,7 @@ func _continue_last() -> void:
 ## Chronicles: every begun tale as an illustrated cover card — take up the
 ## thread (Continue, folded in here) or open its Lore Book from the Hall.
 func _show_saves(saved: Array) -> void:
-	_show_sub("Chronicles", "Every tale you've begun — take up the thread, or open its book")
+	_show_sub("Chronicles", "Every tale you've begun — take up the thread, or open its book", Ui.menu_art("chronicles"))
 	var cfg := ConfigFile.new()
 	cfg.load(Api.SETTINGS_FILE)
 	var last = JSON.parse_string(str(cfg.get_value("last", "adventure", "")))
@@ -1005,12 +1012,12 @@ func _chronicle_card(t: Dictionary, last_id: String) -> Control:
 		art.set_anchors_preset(Control.PRESET_FULL_RECT)
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.modulate = Color(0.62, 0.6, 0.68, 0.6)
+		art.modulate = Color(0.8, 0.8, 0.8)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(art)
-		var scrim := ColorRect.new()
-		scrim.color = Color(Ui.c("night"), 0.45)
-		scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var scrim := TextureRect.new()
+		scrim.texture = Ui._shade_tex()
+		scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(scrim)
 	var mar := MarginContainer.new()
@@ -1094,7 +1101,6 @@ func _play(c: Dictionary) -> void:
 	# a half-built play screen.
 	var curtain := MythLoading.begin(get_tree(), str(c.get("world_id", "")),
 		str(c.get("name", "")).split(":")[0])
-	Sfx.music(WorldSkin.music_for_id(str(c.get("world_id", ""))))  # sound arrives before picture
 	curtain.step(0.15, "Opening the way…")
 	# The one thing a tale genuinely cannot open without is a narrator.
 	if not LocalGM.available():

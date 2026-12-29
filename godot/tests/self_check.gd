@@ -875,6 +875,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_brought_low()
 	_class_features()
 	_running_away()
+	_check_music()
 	_high_ground()
 	_dying_and_back()
 	_aid_and_control()
@@ -5139,3 +5140,76 @@ func _skin_override(doll: ModularDoll) -> Material:
 			if src is StandardMaterial3D and src.resource_name.contains(want):
 				return n.get_surface_override_material(i)
 	return null
+
+
+## The score. Before this, five kinds of world out of eight shared one synthesized drone
+## on a loop, and nothing would have said so.
+func _check_music() -> void:
+	var on_disk: Array = Array(DirAccess.get_files_at("res://assets/music")).filter(func(f): return f.ends_with(".ogg")).map(func(f): return f.trim_suffix(".ogg"))
+	var credited := FileAccess.get_file_as_string("res://assets/music/SOURCE.md")
+	for id in Sfx.tracks:
+		var t: Dictionary = Sfx.tracks[id]
+		assert(on_disk.has(id), "music: %s is listed and its file is missing" % id)
+		assert(str(t.get("licence", "")) in ["CC0", "CC BY 4.0"], "music: %s has no licence we may ship" % id)
+		for k in ["title", "author", "source"]:
+			assert(str(t.get(k, "")) != "", "music: %s has no %s recorded" % [id, k])
+		assert(credited.contains("`%s.ogg`" % id) and credited.contains(str(t["source"])), "music: %s is not in SOURCE.md" % id)
+		for mood in t["moods"]:
+			assert(Sfx.MOODS.has(mood), "music: %s is for '%s', a mood nothing asks for" % [id, mood])
+	for f in on_disk:
+		assert(Sfx.tracks.has(f), "music: %s.ogg ships with no source or licence" % f)
+	for family in WorldSkin.FAMILIES:
+		for mood in Sfx.MOODS:
+			var want := 3 if mood in ["title", "tavern", "town", "travel", "dungeon", "battle"] else 2
+			assert(Sfx.pool(mood, family).size() >= want, "music: %s in a %s world has %d of %d tracks" % [mood, family, Sfx.pool(mood, family).size(), want])
+	for word in Sfx.CUES:
+		assert(Sfx.CUES[word] in Sfx.MOODS, "music: the cue '%s' asks for nothing" % word)
+	assert(ResourceLoader.list_directory("res://assets/sfx").has("dice.wav") and not Array(ResourceLoader.list_directory("res://assets/sfx")).any(func(f): return f.begins_with("amb_")), "a drone is back")
+	# What the story says, what plays.
+	var was: Dictionary = GameState.state.duplicate(true)
+	var who: Dictionary = GameState.character.duplicate(true)
+	GameState.state["combat"] = {"active": false}
+	for row in [["embervale", "Hearthwood Market", "market stall", false, "town"], ["embervale", "Hearthwood Market", "tavern common room", false, "tavern"],
+			["embervale", "The Mournwood", "", false, "travel"], ["embervale", "Hearthwood Market", "muddy road", true, "travel"],
+			["embervale", "Hearthwood Market", "wet cave", true, "dungeon"], ["fimbulreach", "The Barrow-Field", "", false, "dungeon"],
+			["neonspire", "Corp Plaza", "", false, "town"], ["neonspire", "The Undercity", "", false, "dungeon"], ["neonspire", "Corp Plaza", "noodle bar", false, "tavern"]]:
+		GameState.character = {"id": "dm-check", "world_id": row[0]}
+		GameState.state["world"] = {"here": row[1], "spot": row[2], "away": row[3]}
+		assert(Sfx.mood_here() == row[4], "music: %s should be %s, not %s" % [row, row[4], Sfx.mood_here()])
+	for foe in [["Goblin", "battle"], ["Grim Ogre 2", "boss"]]:
+		GameState.state["combat"] = {"active": true, "combatants": [{"id": foe[0], "name": foe[0], "side": "enemy", "hp": 9}]}
+		assert(Sfx.mood_here() == foe[1], "music: a fight with a %s should be %s" % foe)
+	GameState.state["combat"] = {"active": false}
+	GameState.state["world"] = {"here": "Hearthwood Market"}
+	GameState.character = {"id": "dm-check", "world_id": "embervale"}
+	# Forty in a row: never the same twice running, and more than two of them.
+	var heard := {}
+	var last := ""
+	for i in 40:
+		var id := Sfx.pick("town", "fantasy")
+		assert(id != last, "music: %s twice running" % id)
+		last = id
+		heard[id] = true
+		Sfx.play_track(id)
+	assert(heard.size() == Sfx.pool("town", "fantasy").size(), "music: only %s were ever heard" % [heard.keys()])
+	# A cue lasts one track; the scene it coloured is still there after it.
+	Sfx.music("town", "fantasy")
+	Sfx.cue("victory")
+	assert(Sfx.now in Sfx.pool("victory", "fantasy"), "music: the cue did not play")
+	Sfx._on_track_end(Sfx._music_a if Sfx._front_is_a else Sfx._music_b)
+	assert(Sfx.now in Sfx.pool("town", "fantasy"), "music: the scene did not come back after the cue")
+	# Winning a fight ends it in the same breath: the victory must outlive the battle.
+	Sfx.music("battle", "fantasy")
+	Sfx.cue("victory")
+	Sfx.music("town", "fantasy")
+	assert(Sfx.now in Sfx.pool("victory", "fantasy"), "music: the fight ended and took the victory with it")
+	Sfx.music("travel", "fantasy")
+	assert(Sfx.now in Sfx.pool("travel", "fantasy"), "music: a victory followed you out of town")
+	# Off is off, and on again is not silence.
+	Sfx.set_ambient(false, 0.6)
+	assert(Sfx.now == "", "music: switched off and still playing %s" % Sfx.now)
+	Sfx.set_ambient(true, 0.6)
+	assert(Sfx.now != "", "music: switched on again to silence")
+	Sfx.music("", "")
+	GameState.state = was
+	GameState.character = who

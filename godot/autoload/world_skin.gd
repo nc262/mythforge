@@ -303,10 +303,6 @@ const STYLE := {
 		"item": "cold iron, bone, and carved wood", "dialogue": "stark, oath-bound, saga-like speech", "lore_tone": "cold, fated, and heroic"},
 }
 
-## family → an existing ambient track (Sfx has embervale/neonspire/everyday/arcane).
-const MUSIC := {"fantasy": "embervale", "cyber": "neonspire", "everyday": "everyday",
-	"space": "neonspire", "steam": "embervale", "pirate": "embervale", "horror": "arcane", "norse": "embervale"}
-
 ## First keyword hit wins — order from most-specific to least.
 const KEYWORDS := [
 	["cyber", ["cyber", "neon", "chrome", "hacker", "augment", "corpo", "megacity", "synth", "cyberpunk"]],
@@ -386,10 +382,6 @@ func skin(family: String) -> Dictionary:
 
 func skin_for_id(world_id: String) -> Dictionary:
 	return skin(family_for_id(world_id))
-
-
-func music_for_id(world_id: String) -> String:
-	return MUSIC.get(family_for_id(world_id), "arcane")
 
 
 ## The style guide for the active adventure's world (by id, uses the cache).

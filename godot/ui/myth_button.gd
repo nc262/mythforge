@@ -9,15 +9,13 @@ const Icon := preload("res://ui/myth_icon.gd")
 
 var plate := "oak"
 var _light: TextureRect
+var _row: HBoxContainer
 
 
 func _init(label := "", icon_name := "", mat := "oak", subtitle := "") -> void:
 	plate = mat
 	custom_minimum_size = Vector2(430, 62)
-	add_theme_stylebox_override("normal", Ui.material_sb(mat, 0.0))
-	add_theme_stylebox_override("hover", Ui.material_sb(mat, 0.07))
-	add_theme_stylebox_override("pressed", Ui.material_sb(mat, -0.08))
-	add_theme_stylebox_override("focus", Ui._flat(Color(0, 0, 0, 0), Ui.c("amethyst"), Ui.RADIUS["s"], 1, 0))
+	Ui.plate_button(self, mat)
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -52,10 +50,14 @@ func _init(label := "", icon_name := "", mat := "oak", subtitle := "") -> void:
 		sub.add_theme_color_override("font_color", Color(0.88, 0.84, 0.74, 0.9))
 		sub.add_theme_color_override("font_outline_color", Color(Ui.c("night"), 0.85))
 		sub.add_theme_constant_override("outline_size", 3)
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(sub)
 	row.add_child(col)
 	add_child(row)
+	_row = row
+	draw.connect(func(): _row.modulate.a = 0.45 if disabled else 1.0)      # the words go out with the plate
+	# A Button never asks its children how wide they are, so a long name ran off the
+	# plate ("LEAVE THE TABLE"). The plate grows to hold its words.
+	ready.connect(_hold_the_words)
 	# The hover light: a warm sheen that wakes across the plate.
 	_light = TextureRect.new()
 	_light.texture = Ui.glow_tex()
@@ -70,10 +72,22 @@ func _init(label := "", icon_name := "", mat := "oak", subtitle := "") -> void:
 	button_up.connect(func(): _sheen(0.22))
 
 
+## A painting beside the words. They move to the left to make room.
+func set_picture(tex: Texture2D) -> void:
+	Ui.set_picture(self, tex)
+	_row.alignment = BoxContainer.ALIGNMENT_BEGIN if tex != null else BoxContainer.ALIGNMENT_CENTER
+	_row.offset_left = Ui.SPACE["l"] if tex != null else 0
+
+
+func _hold_the_words() -> void:
+	custom_minimum_size.x = maxf(custom_minimum_size.x, _row.get_combined_minimum_size().x + 2.0 * Ui.SPACE["m"])
+
+
 func set_engraving(text2: String) -> void:
 	var lab := find_child("Engraving", true, false)
 	if lab != null:
 		lab.text = text2
+		_hold_the_words()
 
 
 func set_subtitle(text2: String) -> void:

@@ -115,6 +115,7 @@ func _wire_signals() -> void:
 	# it. `_render_chips` is cheap and the signal only fires on a real delta.
 	GameState.purse_changed.connect(_on_purse_changed)
 	Chronicle.chronicle_updated.connect(func():
+		Sfx.follow()      # the story may have walked somewhere
 		if _panel_mode == "codex" and _sheet_panel.visible:
 			_render_codex()
 		_render_chips()
@@ -166,14 +167,13 @@ func _build_chrome() -> void:
 	move_child(_mood_layer, $ArtScrim.get_index() + 1)
 
 
-## The room the player sits in: the campaign name, the hero in her seat, the
-## world's music and its key art.
+## The room the player sits in: the campaign name, the hero in her seat and the
+## world's key art. The title music plays on until hydrate says where we are.
 func _open_the_room() -> void:
 	Chronicle.reset()
 	# The campaign name already carries the world — never show the raw world_id.
 	$Margin/Split/ChatBox/Header.text = "✦ %s" % str(GameState.character.get("name", "?"))
 	_seat_the_hero()
-	Sfx.music(WorldSkin.music_for_id(GameState.world_id()))
 	# The world's key art is the room you sit in from the first breath.
 	#
 	# R6 BLANK-01 — and this is root cause #1 of the whole audit in one line.
@@ -197,6 +197,7 @@ func _open_the_room() -> void:
 ## face at the table, and a way to sweep it clean.
 func _open_companion_table() -> void:
 	Mode.enter("Dialogue")
+	Sfx.music("calm", WorldSkin.family_for_id(GameState.world_id()))
 	for btn in ["SheetBtn", "CodexBtn", "Dice", "Shop", "Bag", "ShortRest", "LongRest", "Scene"]:
 		$Margin/Split/ChatBox/Input.get_node(btn).visible = false
 	# EAS: the fireside room behind the talk, and the companion's painted
@@ -250,6 +251,7 @@ func _open_companion_table() -> void:
 func _open_the_adventure() -> void:
 	MythLoading.mark(0.6, "Recalling the tale…")
 	await GameState.hydrate()
+	Sfx.follow()
 	_seed_forged_party()  # companions chosen at the adventure table ride in on day one
 	# The minimap: a corner whisper of the chart; click (or Ctrl+M) → Atlas.
 	# Playtest #1: it was pinned at the top-left over the layout and covered the
@@ -1561,10 +1563,7 @@ func _apply_presentation_tags(tags: Array) -> void:
 			"mood":
 				_mood_tint(str(a.get("tone", a.get("value", ""))))
 			"music":
-				if not Combat.active():  # combat owns its own score
-					var track := _music_for_cue(str(a.get("cue", a.get("track", ""))))
-					if track != "":
-						Sfx.music(track)
+				Sfx.cue(str(Sfx.CUES.get(str(a.get("cue", a.get("track", ""))).to_lower(), "")))
 			"sfx", "sound":
 				var s := _sfx_for_cue(str(a.get("cue", a.get("name", ""))))
 				if s != "":
@@ -1580,16 +1579,6 @@ func _mood_tint(tone: String) -> void:
 		_mood_layer.color = c
 	else:
 		create_tween().tween_property(_mood_layer, "color", c, 1.5)
-
-
-func _music_for_cue(cue: String) -> String:
-	var c := cue.to_lower()
-	if c in ["battle", "combat", "fight", "danger"]:
-		return "combat"
-	if c in ["tense", "eerie", "dread", "fear", "ominous", "suspense", "sorrow", "somber", "grief"]:
-		return "arcane"
-	# calm / warm / triumph / unknown → the world's own score (never guess silence)
-	return WorldSkin.music_for_id(GameState.world_id())
 
 
 func _sfx_for_cue(cue: String) -> String:
@@ -1693,6 +1682,8 @@ func _end_combat(tended := true) -> void:
 	_arm("")   # after it is over: putting a spell away redraws a fight that is still on
 	if str(r["note"]) != "":
 		_say_system(str(r["note"]).replace("*", ""))
+	if beaten:
+		Sfx.cue("victory")
 	var won: Dictionary = r["spoils"]
 	_left_behind = ""
 	if str(won.get("line", "")) != "":
@@ -2933,6 +2924,7 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 
 
 func _render_combat() -> void:
+	Sfx.follow()
 	var c: Dictionary = Combat.data()
 	var fighting := bool(c.get("active", false))
 	_battle_grid.get_parent().visible = fighting
@@ -2973,10 +2965,6 @@ func _render_combat() -> void:
 		_was_fighting = fighting
 		var tween := create_tween()
 		tween.tween_property(_battle_tint, "color:a", 0.05 if fighting else 0.0, 0.8)
-		if fighting:
-			Sfx.music("combat")
-		else:
-			Sfx.music(WorldSkin.music_for_id(GameState.world_id()))
 	var saving: bool = not Combat.pc_down().is_empty() and (str(Combat.current(c).get("id", "")) == "pc" or not Combat.standing())
 	if not saving and _pending_check.get("type", "") == "death":
 		_pending_check = {}
@@ -4017,6 +4005,7 @@ func _travel_to(place: String) -> void:
 	# the only thing that made distance mean anything at all.
 	GameState.advance_time(GameState.travel_cost(place))
 	Sfx.ui("travel")   # MIL — departure has a sound; the road opens
+	Sfx.follow()
 	_say_system("You set off for %s." % place, "compass")
 	GameState.notice_troubles()
 	# Distance is the one cost that is invisible in the prose — the clock moved,

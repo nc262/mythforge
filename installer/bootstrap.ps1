@@ -48,7 +48,7 @@ if ($SkipEngine) {
     if ($LASTEXITCODE -ne 0) { throw "engine setup failed (exit $LASTEXITCODE) — see output above." }
 }
 
-# 2. The game itself — now a ~130 MB executable, because the worlds ship BESIDE
+# 2. The game itself — now a ~510 MB executable, because the worlds ship BESIDE
 #    it rather than inside it (a bundled build was 3.02 GB, over GitHub's 2 GiB
 #    asset cap). Which means step 3 is no longer optional: an exe on its own is
 #    a game with nothing to play, and it looks completely normal until you click

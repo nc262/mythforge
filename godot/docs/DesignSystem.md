@@ -40,17 +40,19 @@ Code homes:
 Type scale (theme-owned): Title 30 display-serif tracked · Header 16 tracked
 caps gold · body 15 sans · hint 13 dim · hero numbers 19+.
 
-## 2. Surfaces (procedural — nothing is a flat rect)
+## 2. Surfaces (nothing is a flat rect)
 
 | Builder | Feel | Used by |
 |---|---|---|
-| `forged_tex` | anvil-struck slab: gradient, edge, trim, bevel | all buttons |
+| `plate_tex(surface, base, trim)` | a painted surface (`ui/plates/`: steel, oak, leather, brass, copper, carbon, glass, stone, parchment) in the world's own colour, with a struck edge | everything below |
+| `plate_button(b, role)` | the five faces of a plate: normal, lit and gold-edged under the mouse, seated when pressed, a focus ring, dull iron when disabled | every MythButton, every start-page card |
+| `set_picture(b, tex, words_below)` | a painting set into a button: melting in from the right of words that stand on the bare plate, or whole with a shadow at its foot for words below. It brightens, dims and fades with the button | title menu, choice cards, start-page cards |
+| `menu_art(name)` | a start-page painting from `ui/menu/`. A button's painting is also the backdrop of the page it opens | start pages |
 | `ornate_frame_tex` | double trim + corner diamonds | windows, panels, tooltips |
 | `grain_tex` | parchment whisper-noise | reading surfaces, GM bubbles |
 | `sb_socket(lit)` | carved dark well; gold-lit when filled | equipment slots |
 | `sb_card(rarity)` | night steel + rarity halo shadow | item/entity cards |
 | `glow_tex()` | radial halo (modulate to tint) | rarity glows, milestones, portrait rims |
-| `leather_tex` / `sb_leather()` | worn leather with gold-thread stitching | pack surface, merchant counter |
 
 ## 3. Motion vocabulary (Ui functions — all honor `reduce_motion`)
 

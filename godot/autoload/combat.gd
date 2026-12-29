@@ -4285,6 +4285,12 @@ func one_of(kind: String, i: int) -> String:
 	return "%s %s" % [MARKS[(hash(kind + str(GameState.state.get("clock", {}).get("day", 1))) + i) % MARKS.size()], kind]
 
 
+## Is anything in this fight of the worst sort? The dead still count, so the music
+## does not lose its nerve when the ogre falls.
+func has_dire() -> bool:
+	return data().get("combatants", []).any(func(m): return m.get("side") == "enemy" and str(_beast(_kind_of(m)).get("tier", "")) == "dire")
+
+
 func _kind_of(m: Dictionary) -> String:
 	return RegEx.create_from_string("^(?:%s)\\s+(?=\\S)|\\s+\\d+$" % "|".join(MARKS)).sub(str(m.get("name", "")), "")
 

@@ -317,6 +317,7 @@ func _down_and_out(asked: Array) -> void:
 				m["hp"] = 0
 		_game._end_combat()
 		_ck(not GameState.fallen().has(nm), "death: the rite was won and %s is still dead" % nm)
+		_ck(not Sfx.ambient_enabled or Sfx.now in Sfx.pool("victory", WorldSkin.family_for_id(GameState.world_id())), "music: a fight was won to %s" % Sfx.now)
 	_ck(GameState.sheet()["companions"].size() == 1 and not GameState.on_loan(), "death: not everybody came back")
 	# Dead for good while a friend wins the fight: the tale still ends.
 	for last in [false, true]:

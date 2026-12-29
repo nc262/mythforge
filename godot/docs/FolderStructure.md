@@ -9,9 +9,10 @@ mythforge/
 │   ├── scenes/                # .tscn: main_menu, game, forge/, combat/, ui/
 │   ├── scripts/               # scene scripts, same basename as their scene
 │   ├── ui/                    # MythButton, MythPlate, MythIcon… the design system
+│   │   └── menu/ · plates/    # painted start-page art and button surfaces (SOURCE.md)
 │   ├── data/                  # shipped game data (JSON is the truth)
 │   │   └── tables.json · spells.json · bestiary.json · worlds.json · class_lore.json
-│   ├── assets/                # sfx, music, fonts, icon library
+│   ├── assets/                # sfx, music (SOURCE.md), fonts, icon library
 │   ├── addons/nobodywho/      # the GDExtension (binary fetched, not committed)
 │   ├── baked/                 # pre-baked world zips (release assets, gitignored)
 │   ├── tools/                 # in-editor bake tools (icons, preview bar)

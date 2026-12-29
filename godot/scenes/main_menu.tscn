@@ -19,7 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 expand_mode = 1
 stretch_mode = 6
-modulate = Color(1, 1, 1, 0.22)
+modulate = Color(1, 1, 1, 0.9)
 mouse_filter = 2
 
 [node name="Scrim" type="ColorRect" parent="."]
@@ -58,7 +58,9 @@ layout_mode = 2
 
 [node name="Tag" type="Label" parent="Title/Box"]
 layout_mode = 2
-theme_type_variation = &"HintLabel"
+theme_override_colors/font_color = Color(0.93, 0.89, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 0.9)
+theme_override_constants/outline_size = 5
 text = "A local Game Master. Your table, your tale."
 horizontal_alignment = 1
 

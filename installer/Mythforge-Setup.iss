@@ -8,7 +8,7 @@
 ; It lays down the launcher and the setup scripts; a first-run step then fetches
 ; the game, its models and the image engine for their machine.
 ;
-; Everything heavy — the ~131 MB game, its six ~500 MB world packages, the
+; Everything heavy — the ~510 MB game, its six ~500 MB world packages, the
 ; ~4.6 GB narrator model and the ~6.5 GB art checkpoint — is fetched at first
 ; run from official sources, so this installer itself stays in the tens of MB.
 ;

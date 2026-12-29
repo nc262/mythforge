@@ -31,6 +31,23 @@ issue — it will be corrected promptly.
 - **[Kenney](https://kenney.nl)** — cars, cannons, gravestones, furniture and street
   objects. **CC0.**
 
+## Music
+
+Every track, its author, licence and source page:
+[godot/assets/music/SOURCE.md](godot/assets/music/SOURCE.md). In the game: Settings,
+"Music credits".
+
+- **[Kevin MacLeod](https://incompetech.com)** — most of the score. Licensed under
+  Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+  Changed: silence trimmed, loudness evened out, converted to Ogg Vorbis.
+- **[OpenGameArt](https://opengameart.org)** composers, credited by name in the list
+  above. **CC0.**
+
+## Start-page art
+
+Painted for the game on a local PC with **FLUX.2 klein 4B** by Black Forest Labs
+(Apache-2.0). See [godot/ui/SOURCE.md](godot/ui/SOURCE.md).
+
 ## Language, speech and image models
 
 Downloaded at install time, not redistributed with the game. Each carries its own

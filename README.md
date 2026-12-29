@@ -88,5 +88,6 @@ any model call.
 ## Credits
 
 See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) — Godot, NobodyWho, llama.cpp,
-stable-diffusion.cpp, the models, and sound effects from
+stable-diffusion.cpp, the models, the composers of the music (most of it by
+[Kevin MacLeod](https://incompetech.com), CC BY 4.0), and sound effects from
 [Kenney.nl](https://kenney.nl) (CC0).

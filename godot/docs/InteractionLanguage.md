@@ -209,7 +209,7 @@ The `Loading` FSM state renders a composed frame, never a bare colour:
 - the world's name in display type
 - **one line of that world's own lore** — never the word "Loading"
 - a slim gold rule reflecting *real* work (hydrate → sheet → first paint), never a fake timer
-- ambient bed crossfaded in first, so sound arrives before picture
+- music crossfaded in first, so sound arrives before picture
 
 Held a minimum of `DELAY.load_min` even if work finishes sooner — a flash is worse than a beat.
 
@@ -374,8 +374,8 @@ instead, so reduce-motion and token tuning stay single switches.
 
 ## 15. Audio vocabulary
 
-All synthesized through `scripts/make_sfx.py` — pure math, no licences, no
-downloads. Every sound below is mandatory for VS-1.
+The effects are synthesized through `scripts/make_sfx.py` — pure math, no licences,
+no downloads. The music is not: see below. Every sound below is mandatory for VS-1.
 
 | Name | Character | Synthesis sketch |
 |---|---|---|
@@ -396,7 +396,21 @@ downloads. Every sound below is mandatory for VS-1.
 | `crit` | it *lands* | impact + bright overtone |
 | `turn` | your move | soft double tap |
 
-Plus existing `dice`, `hit`, `sting`, `chime` and five ambient beds.
+Plus existing `dice`, `hit`, `sting` and `chime`.
+
+**Music** is recorded and openly licensed (CC0 or CC BY 4.0). `scripts/fetch_music.py`
+holds the one list: which track, for which mood, in which kinds of world. To add or
+drop a track, change that list and run it. It checks the licence on the track's own
+page, evens the loudness, and writes the files, `tracks.json` and `SOURCE.md`.
+
+- Nine moods: title, tavern, town, travel, dungeon, battle, boss, calm, victory.
+- `Sfx.follow()` reads the mood off the engine's own state. The narrator can ask for a
+  mood by a word in `Sfx.CUES` and can never name a track.
+- A mood is a shelf, not a loop: when a track ends, another from the least recently
+  heard half begins. Never ship one bed per world again. The synthesized drones that
+  did that were the most hated sound in the game.
+- CC BY needs its credit on screen: Settings, "Music credits", where every track can
+  also be played.
 
 **Mix law**
 - UI feedback at `MIX.ui` — felt, never announced.

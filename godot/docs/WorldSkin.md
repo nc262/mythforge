@@ -24,8 +24,7 @@ family → {
 ```
 
 Families today: `fantasy · cyber · everyday · space · steam · pirate · horror ·
-norse`. Plus `WorldSkin.MUSIC` (family → ambient track) and `BUILTIN` (world_id →
-family for the three shipped worlds).
+norse`. Plus `BUILTIN` (world_id → family for the shipped worlds).
 
 ## Resolution (deterministic — the LLM never gates a valid skin)
 
@@ -39,7 +38,7 @@ A process-global cache (`_by_id`) keeps play cheap. It is **warmed at the main
 menu** (`_refresh` remembers every world) and **frozen at World Forge seal**
 (`world.skin_family = family_of(world)`), so an id-only lookup in play resolves
 correctly. `WorldSkin.remember(world)` populates it; `family_for_id`,
-`skin_for_id`, `music_for_id` read it.
+`skin_for_id` read it.
 
 ## How each surface consumes it
 
@@ -47,10 +46,10 @@ correctly. `WorldSkin.remember(world)` populates it; `family_for_id`,
 |---|---|
 | Whole theme (buttons, panels, borders, text) | `Ui.apply(world_id)` → skin palette → `_build()` |
 | Menu world cards | `WorldSkin.skin_for_id(wid).palette` |
-| MythButton plates | `Ui.material_sb(role)` → `skin.materials[role]` |
+| Button and card plates | `Ui.material_sb(role)` → `skin.materials[role]` → a painted surface in `ui/plates/`, tinted by the palette |
 | Generated art (portraits, scenes, maps, world) | `Art.world_flavor()` → `skin.flavor.world` |
 | Currency label everywhere | `GameState.currency()` → `skin.currency` |
-| Ambient music | `WorldSkin.music_for_id()` |
+| Music | `Sfx.pool(mood, family)`, from [tracks.json](../assets/music/tracks.json). The place and the fight pick the mood, the family picks the shelf |
 | Scene-repaint prompt | `Art.world_flavor()` |
 
 ## Shipped vs. deferred

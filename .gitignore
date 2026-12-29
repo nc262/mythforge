@@ -69,6 +69,9 @@ output.txt.txt
 # trap SOURCE.md records from the other direction, where deleting a normal map
 # to save space broke the import.
 !godot/assets3d/**/*.png
+# ...and the start pages' own art, painted by scripts/paint_menu.py.
+!godot/ui/menu/*.webp
+!godot/ui/plates/*.png
 
 # Temp files
 _scratch/

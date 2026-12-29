@@ -123,6 +123,7 @@ var serif := SystemFont.new()
 var sans := SystemFont.new()
 var display: FontVariation  # tracked serif — titles and headers
 var _glow: ImageTexture     # cached radial halo
+var _plates := {}           # what was struck → the plate
 
 
 func rarity_color(r: String) -> Color:
@@ -145,33 +146,47 @@ func _ready() -> void:
 
 
 # ── Procedural surfaces: forged slabs, ornate frames, parchment grain ───────
-## A nine-patch slab: vertical steel gradient, black outer line, trim inner
-## line, a highlight kiss on top and a shadow bite below — buttons struck on
-## an anvil instead of drawn in a spreadsheet.
-func forged_tex(base: Color, trim: Color, trim_alpha := 0.8) -> ImageTexture:
-	var s := 26
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		var t := float(y) / float(s - 1)
-		var row := base.lightened(0.10).lerp(base.darkened(0.30), t)
-		for x in s:
-			img.set_pixel(x, y, row)
-	var outer := base.darkened(0.75)
-	for i in s:
-		img.set_pixel(i, 0, outer)
-		img.set_pixel(i, s - 1, outer)
-		img.set_pixel(0, i, outer)
-		img.set_pixel(s - 1, i, outer)
-	var tr := Color(trim, trim_alpha)
-	for i in range(1, s - 1):
-		img.set_pixel(i, 1, tr)
-		img.set_pixel(i, s - 2, Color(trim, trim_alpha * 0.55))
-		img.set_pixel(1, i, tr)
-		img.set_pixel(s - 2, i, Color(trim, trim_alpha * 0.55))
-	for i in range(2, s - 2):
-		img.set_pixel(i, 2, Color(1, 1, 1, 0.10))       # anvil highlight
-		img.set_pixel(i, s - 3, Color(0, 0, 0, 0.30))   # under-shadow
-	return ImageTexture.create_from_image(img)
+## A PLATE: a world's own colour, the light and dark of a painted surface laid over it,
+## and an edge struck around that. The surfaces are res://ui/plates/, painted by
+## scripts/paint_menu.py with the colour taken out, so every world can tint them.
+## Every button in the game is one of these; change it here and they all change.
+func plate_tex(surface: String, base: Color, trim: Color, trim_alpha := 0.8) -> ImageTexture:
+	var key := "%s|%s|%s|%.2f" % [surface, base.to_html(), trim.to_html(), trim_alpha]
+	if _plates.has(key):
+		return _plates[key]
+	var skin_of: Image = (load("res://ui/plates/%s.png" % surface) as Texture2D).get_image()
+	if skin_of.is_compressed():
+		skin_of.decompress()
+	skin_of.convert(Image.FORMAT_RGBA8)
+	var w := skin_of.get_width()
+	var h := skin_of.get_height()
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(base)
+	img.blend_rect(skin_of, Rect2i(0, 0, w, h), Vector2i.ZERO)
+	# The edge: black outline, trim, then lit from above and shadowed below.
+	for ring in [[0, base.darkened(0.75), base.darkened(0.75)], [1, Color(trim, 1.0), Color(trim, 1.0)],
+			[2, Color(1, 1, 1), Color(0, 0, 0)], [3, Color(1, 1, 1), Color(0, 0, 0)]]:
+		var i: int = ring[0]
+		var top: Color = ring[1]
+		var low: Color = ring[2]
+		var strong: float = [1.0, trim_alpha, 0.16, 0.06][i]
+		var weak: float = [1.0, trim_alpha * 0.55, 0.42, 0.22][i]
+		_wash(img, Rect2i(i, i, w - 2 * i, 1), Color(top, strong))
+		_wash(img, Rect2i(i, i, 1, h - 2 * i), Color(top, strong))
+		_wash(img, Rect2i(i, h - 1 - i, w - 2 * i, 1), Color(low, weak))
+		_wash(img, Rect2i(w - 1 - i, i, 1, h - 2 * i), Color(low, weak))
+	var tex := ImageTexture.create_from_image(img)
+	if _plates.size() > 200:      # a forge that tries on palettes would keep every one
+		_plates.clear()
+	_plates[key] = tex
+	return tex
+
+
+## Lay a see-through colour over part of an image.
+func _wash(img: Image, where: Rect2i, col: Color) -> void:
+	var over := Image.create(where.size.x, where.size.y, false, Image.FORMAT_RGBA8)
+	over.fill(col)
+	img.blend_rect(over, Rect2i(Vector2i.ZERO, where.size), where.position)
 
 
 ## An ornate frame: double trim lines with corner diamonds over a deep panel —
@@ -430,253 +445,136 @@ func scrim(host: Control, strength := 0.72) -> ColorRect:
 	return s
 
 
-## Worn leather with stitching at the border — the pack/merchant material.
-## Palette-tinted: Neonspire reads as coated canvas, Everyday as satchel cloth.
-func leather_tex() -> ImageTexture:
-	var s := 48
-	var base: Color = c("night2").lerp(Color(0.30, 0.20, 0.11), 0.30)
-	var noise := FastNoiseLite.new()
-	noise.seed = 7
-	noise.frequency = 0.4
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var n := noise.get_noise_2d(x * 1.7, y) * 0.05
-			img.set_pixel(x, y, Color(base.r + n, base.g + n * 0.8, base.b + n * 0.6, 0.97))
-	var edge := base.darkened(0.55)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	# Stitches: short gold-thread dashes inset from the edge.
-	var thread := Color(c("gold"), 0.35)
-	for i in range(4, s - 4):
-		if (i / 3) % 2 == 0:
-			img.set_pixel(i, 4, thread)
-			img.set_pixel(i, s - 5, thread)
-			img.set_pixel(4, i, thread)
-			img.set_pixel(s - 5, i, thread)
-	return ImageTexture.create_from_image(img)
-
-
-func sb_leather() -> StyleBoxTexture:
-	return _nine(leather_tex(), 12, 14)
-
-
-## Carved oak: directional grain, a carved edge (dark above, lit below).
-func wood_tex(lit := 0.0) -> ImageTexture:
-	var s := 48
-	var base: Color = Color(0.30, 0.19, 0.10).lerp(c("surface2"), 0.25).lightened(lit)
-	var noise := FastNoiseLite.new()
-	noise.seed = 23
-	noise.frequency = 1.0
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var n := noise.get_noise_2d(x * 0.12, y * 2.2) * 0.07
-			img.set_pixel(x, y, Color(base.r + n, base.g + n * 0.75, base.b + n * 0.5, 1.0))
-	var edge := base.darkened(0.65)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	for i in range(1, s - 1):
-		img.set_pixel(i, 1, Color(0, 0, 0, 0.35))              # carve shadow
-		img.set_pixel(i, s - 2, Color(1, 0.9, 0.7, 0.14))      # carve light
-	return ImageTexture.create_from_image(img)
-
-
-## Polished brass: warm metal gradient, speckle, bright top kiss.
-func brass_tex(lit := 0.0) -> ImageTexture:
-	var s := 48
-	var base: Color = Color(0.55, 0.42, 0.18).lightened(lit)
-	var noise := FastNoiseLite.new()
-	noise.seed = 31
-	noise.frequency = 0.9
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		var row := base.lightened(0.16).lerp(base.darkened(0.35), float(y) / (s - 1))
-		for x in s:
-			var n := noise.get_noise_2d(x, y) * 0.05
-			img.set_pixel(x, y, Color(row.r + n, row.g + n, row.b + n * 0.6, 1.0))
-	var edge := base.darkened(0.7)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	for i in range(2, s - 2):
-		img.set_pixel(i, 2, Color(1, 1, 0.85, 0.20))
-	return ImageTexture.create_from_image(img)
-
-
-## Glass / holo panel (cyber "steel"): a cool translucent slab, bright rim,
-## a diagonal reflection streak. The rim uses the palette accent (cyan in the
-## Neonspire skin), so it reads as lit glass, not metal.
-func glass_tex(lit := 0.0) -> ImageTexture:
-	var s := 26
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	var base: Color = c("surface2").lightened(lit)
-	for y in s:
-		var t := float(y) / float(s - 1)
-		var row := base.lightened(0.16).lerp(base.darkened(0.12), t)
-		var a := 0.58 + 0.18 * (1.0 - t)
-		for x in s:
-			img.set_pixel(x, y, Color(row.r, row.g, row.b, a))
-	var rim := Color(c("gold"), 0.9)
-	for i in s:
-		img.set_pixel(i, 0, rim)
-		img.set_pixel(0, i, rim)
-		img.set_pixel(i, s - 1, Color(c("gold"), 0.4))
-		img.set_pixel(s - 1, i, Color(c("gold"), 0.4))
-	for i in range(2, s - 2):
-		img.set_pixel(i, 2, Color(1, 1, 1, 0.16))  # glass streak
-	return ImageTexture.create_from_image(img)
-
-
-## Neon panel (cyber "brass"): a near-black slab ringed by a glowing tube —
-## magenta outer, cyan inner (the palette's amethyst + gold accents).
-func neon_tex(lit := 0.0) -> ImageTexture:
-	var s := 26
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	img.fill(Color(c("night2").lightened(lit), 0.96))
-	var edge := Color(0, 0, 0, 0.6)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	for i in range(1, s - 1):
-		img.set_pixel(i, 1, Color(c("amethyst"), 0.95))
-		img.set_pixel(1, i, Color(c("amethyst"), 0.95))
-		img.set_pixel(i, s - 2, Color(c("gold"), 0.85))
-		img.set_pixel(s - 2, i, Color(c("gold"), 0.85))
-	return ImageTexture.create_from_image(img)
-
-
-## Riveted copper (steam "steel"/"brass"): a warm metal gradient with four
-## corner rivets. Palette gold reads as copper in the Steam skin.
-func copper_tex(lit := 0.0) -> ImageTexture:
-	var s := 26
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	var base: Color = c("surface2").lerp(c("gold"), 0.35).lightened(lit)
-	for y in s:
-		var t := float(y) / float(s - 1)
-		var row := base.lightened(0.12).lerp(base.darkened(0.28), t)
-		for x in s:
-			img.set_pixel(x, y, row)
-	var outer := base.darkened(0.7)
-	for i in s:
-		img.set_pixel(i, 0, outer)
-		img.set_pixel(i, s - 1, outer)
-		img.set_pixel(0, i, outer)
-		img.set_pixel(s - 1, i, outer)
-	for rv in [[3, 3], [s - 4, 3], [3, s - 4], [s - 4, s - 4]]:  # corner rivets
-		img.set_pixel(rv[0], rv[1], Color(c("gold_soft"), 0.95))
-		img.set_pixel(rv[0], rv[1] + 1, Color(0, 0, 0, 0.4))
-	return ImageTexture.create_from_image(img)
-
-
-## Carbon fibre (cyber/space "leather"): a fine dark cross-weave.
-func carbon_tex(lit := 0.0) -> ImageTexture:
-	var s := 32
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	var base: Color = c("night2").lightened(lit)
-	for y in s:
-		for x in s:
-			var block := (int(x / 3.0) + int(y / 3.0)) % 2 == 0
-			var shade := base.lightened(0.06) if block else base.darkened(0.06)
-			img.set_pixel(x, y, Color(shade.r, shade.g, shade.b, 0.98))
-	var edge := base.darkened(0.6)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	return ImageTexture.create_from_image(img)
-
-
-## Carved stone (fantasy/norse/horror "panel"): cool mottled rock, a chiseled
-## edge — dark seam above, dusty light below. Kept DARK so ink stays readable.
-func stone_tex(lit := 0.0) -> ImageTexture:
-	var s := 48
-	var base: Color = c("night2").lerp(Color(0.32, 0.32, 0.36), 0.35).lightened(lit)
-	var noise := FastNoiseLite.new()
-	noise.seed = 41
-	noise.frequency = 0.22
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var n := noise.get_noise_2d(x, y) * 0.06
-			var crack := noise.get_noise_2d(x * 3.0 + 100, y * 3.0) > 0.42
-			var px := Color(base.r + n, base.g + n, base.b + n * 1.1, 0.97)
-			img.set_pixel(x, y, px.darkened(0.25) if crack else px)
-	var edge := base.darkened(0.6)
-	for i in s:
-		img.set_pixel(i, 0, edge)
-		img.set_pixel(i, s - 1, edge)
-		img.set_pixel(0, i, edge)
-		img.set_pixel(s - 1, i, edge)
-	for i in range(1, s - 1):
-		img.set_pixel(i, 1, Color(0, 0, 0, 0.3))               # chisel shadow
-		img.set_pixel(i, s - 2, Color(0.9, 0.9, 1.0, 0.08))    # dusty light
-	return ImageTexture.create_from_image(img)
-
-
-## Aged page (the book's "page"): deep umber paper — mottled fibre, a deckled
-## darker rim. DARK parchment, not tan: the ink ramp must keep its contrast.
-func parchment_tex(lit := 0.0) -> ImageTexture:
-	var s := 48
-	var base: Color = c("night2").lerp(Color(0.34, 0.27, 0.16), 0.3).lightened(lit)
-	var noise := FastNoiseLite.new()
-	noise.seed = 53
-	noise.frequency = 0.5
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var n := noise.get_noise_2d(x * 1.4, y * 1.4) * 0.05
-			var fleck := noise.get_noise_2d(x * 5.0 + 40, y * 5.0) > 0.55
-			var px := Color(base.r + n, base.g + n * 0.9, base.b + n * 0.6, 0.97)
-			img.set_pixel(x, y, px.darkened(0.18) if fleck else px)
-	var rim := base.darkened(0.45)
-	for i in s:
-		for off in [0, 1]:  # deckled double rim
-			img.set_pixel(i, off, rim)
-			img.set_pixel(i, s - 1 - off, rim)
-			img.set_pixel(off, i, rim)
-			img.set_pixel(s - 1 - off, i, rim)
-	return ImageTexture.create_from_image(img)
-
-
 ## A material plate for MythButton. The four callers name SEMANTIC roles
 ## (steel/leather/brass/oak); the active World Skin remaps each role to its own
 ## material vocabulary, each with its own bespoke procedural texture. Every
 ## generator pulls palette colours, so the plate is also tinted to the world.
 func material_sb(role: String, lit := 0.0) -> StyleBoxTexture:
 	var mat := str(skin.get("materials", {}).get(role, role))
+	var base: Color = c("surface2")
+	var trim: Color = c("border")
+	var surface := mat
 	match mat:
 		"glass":
-			return _nine(glass_tex(lit), 6, 12)
+			trim = c("gold")
 		"neon":
-			return _nine(neon_tex(lit), 6, 12)
+			surface = "glass"
+			base = c("night2")
+			trim = c("amethyst")
 		"copper":
-			return _nine(copper_tex(lit), 6, 12)
+			base = c("surface2").lerp(c("gold"), 0.30)
+			trim = c("gold")
 		"carbon":
-			return _nine(carbon_tex(lit), 8, 12)
+			base = c("night2").lightened(0.04)
 		"leather":
-			return _nine(leather_tex(), 12, 12)
+			base = c("night2").lerp(Color(0.34, 0.20, 0.11), 0.55)
+			trim = c("gold").darkened(0.35)
 		"stone":
-			return _nine(stone_tex(lit), 6, 12)
+			base = c("night2").lerp(Color(0.32, 0.32, 0.36), 0.35)
 		"parchment":
-			return _nine(parchment_tex(lit), 6, 12)
+			base = c("night2").lerp(Color(0.34, 0.27, 0.16), 0.3)
+			trim = Color(0.34, 0.27, 0.16)
 		"brass":
-			return _nine(brass_tex(lit), 6, 12)
+			base = Color(0.42, 0.31, 0.12)
+			trim = c("gold")
 		"oak":
-			return _nine(wood_tex(lit), 6, 12)
-		_:  # steel and anything unmapped: the forged plate
-			return _nine(forged_tex(c("surface2").lightened(lit), c("border")), 6, 12)
+			base = Color(0.31, 0.19, 0.10).lerp(c("surface2"), 0.15)
+			trim = c("gold").darkened(0.25)
+		_:  # steel, and anything unmapped
+			surface = "steel"
+	base = base.lightened(lit) if lit >= 0.0 else base.darkened(-lit)
+	return _nine(plate_tex(surface, base, c("gold") if lit > 0.0 else trim), 6, 12)
+
+
+## The five faces of a plate button, in one place. Hover is lit and gold-edged, pressed is
+## seated and dark, disabled is dull iron, and focus is a ring you can see from the couch.
+func plate_button(b: Button, role: String) -> void:
+	b.add_theme_stylebox_override("normal", material_sb(role))
+	b.add_theme_stylebox_override("hover", material_sb(role, 0.10))
+	b.add_theme_stylebox_override("pressed", material_sb(role, -0.35))
+	b.add_theme_stylebox_override("focus", _flat(Color.TRANSPARENT, c("amethyst").lightened(0.25), RADIUS["s"], 3, 0))
+	b.add_theme_stylebox_override("disabled", _nine(plate_tex("steel", c("night2"), c("border_soft"), 0.4), 6, 12))
+
+
+## Set a painting into a button, inside the plate's own edge. Words beside it stand on the
+## bare plate and the painting melts in from the right; words below it stand on a shadow at
+## the painting's foot. It answers the mouse with the plate: brighter under it, dim when pressed,
+## nearly gone when the button cannot be used.
+const PICTURE_TONE := {BaseButton.DRAW_NORMAL: 0.80, BaseButton.DRAW_HOVER: 1.12, BaseButton.DRAW_PRESSED: 0.50,
+	BaseButton.DRAW_HOVER_PRESSED: 0.50, BaseButton.DRAW_DISABLED: 0.22}
+const PICTURE_INSET := 5
+const PICTURE_LEFT := 0.40
+var _melt_mat: ShaderMaterial
+
+func set_picture(b: Button, tex: Texture2D, words_below := false) -> void:
+	var old := b.get_node_or_null("Picture")
+	if old != null:
+		b.remove_child(old)
+		old.queue_free()
+	if tex == null:
+		return
+	var pic := TextureRect.new()
+	pic.name = "Picture"
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, PICTURE_INSET)
+	if words_below:
+		var shade := TextureRect.new()
+		shade.texture = _shade_tex(true)
+		shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pic.add_child(shade)
+	else:
+		pic.anchor_left = 0.6 if high_contrast else PICTURE_LEFT
+		pic.material = _melt()
+	b.add_child(pic)
+	b.move_child(pic, 0)
+	var tone := func():
+		var v: float = PICTURE_TONE.get(b.get_draw_mode(), 0.8)
+		pic.self_modulate = Color(v, v, v)      # the picture only: the shade behind the words stays put
+	tone.call()
+	b.draw.connect(tone)
+
+
+## A picture that is not there at its left edge and is all there by its middle.
+func _melt() -> ShaderMaterial:
+	if _melt_mat == null:
+		_melt_mat = ShaderMaterial.new()
+		_melt_mat.shader = Shader.new()
+		_melt_mat.shader.code = "shader_type canvas_item; void fragment() { COLOR.a *= smoothstep(0.0, 0.55, UV.x); }"
+	return _melt_mat
+
+
+## A plate that has been chosen: gold-lit, with a gold halo round it.
+func sb_chosen() -> StyleBoxTexture:
+	return _nine(plate_tex("steel", c("surface2").lerp(c("gold"), 0.28), c("gold_soft"), 1.0), 6, 12)
+
+
+## Night where the words are, thinning to nothing over the painting: from the left, or
+## from the bottom up.
+func _shade_tex(from_below := false) -> GradientTexture2D:
+	var g := Gradient.new()
+	var deep := 0.94 if high_contrast else 0.86
+	g.offsets = PackedFloat32Array([0.0, 0.45, 0.8, 1.0])
+	g.colors = PackedColorArray([Color(c("night"), deep), Color(c("night"), deep - 0.12), Color(c("night"), 0.22), Color(c("night"), 0.05)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 4 if from_below else 256
+	t.height = 256 if from_below else 4
+	if from_below:
+		t.fill_from = Vector2(0, 1)
+		t.fill_to = Vector2(0, 0)
+	return t
+
+
+## A painting for the start pages, by name: res://ui/menu/, from scripts/paint_menu.py.
+func menu_art(nm: String) -> Texture2D:
+	var path := "res://ui/menu/%s.webp" % nm
+	return load(path) if ResourceLoader.exists(path) else null
 
 
 # ── Motion vocabulary (docs/InteractionLanguage.md §14) — reduce_motion aware ─
@@ -998,6 +896,9 @@ func _nine(tex: ImageTexture, margin: int, content: int) -> StyleBoxTexture:
 	sb.texture = tex
 	sb.set_texture_margin_all(margin)
 	sb.set_content_margin_all(content)
+	if tex.get_width() > 100:      # a painted plate repeats at its own size; stretched, its grain smears
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	return sb
 
 
@@ -1206,11 +1107,11 @@ func _build() -> void:
 	theme.default_font_size = 15
 
 	# Buttons — forged slabs: steel gradient, black edge, trim line, bevel.
-	theme.set_stylebox("normal", "Button", _nine(forged_tex(c("surface2"), c("border")), 6, 12))
-	theme.set_stylebox("hover", "Button", _nine(forged_tex(c("surface2").lightened(0.07), c("gold"), 0.95), 6, 12))
-	theme.set_stylebox("pressed", "Button", _nine(forged_tex(c("night2"), c("gold")), 6, 12))
+	theme.set_stylebox("normal", "Button", _nine(plate_tex("steel", c("surface2"), c("border")), 6, 12))
+	theme.set_stylebox("hover", "Button", _nine(plate_tex("steel", c("surface2").lightened(0.07), c("gold"), 0.95), 6, 12))
+	theme.set_stylebox("pressed", "Button", _nine(plate_tex("steel", c("night2"), c("gold")), 6, 12))
 	theme.set_stylebox("focus", "Button", _flat(Color.TRANSPARENT, c("amethyst"), 6, 2, 12))  # 2px: readable from the couch (pad focus)
-	theme.set_stylebox("disabled", "Button", _nine(forged_tex(c("surface"), c("border_soft"), 0.4), 6, 12))
+	theme.set_stylebox("disabled", "Button", _nine(plate_tex("steel", c("surface"), c("border_soft"), 0.4), 6, 12))
 	theme.set_color("font_color", "Button", c("ink_soft"))
 	theme.set_color("font_hover_color", "Button", c("gold_soft"))
 	theme.set_color("font_pressed_color", "Button", c("gold"))
@@ -1220,9 +1121,10 @@ func _build() -> void:
 
 	# Accent button — gold-trimmed dark iron; the primary action sings.
 	theme.set_type_variation("AccentButton", "Button")
-	theme.set_stylebox("normal", "AccentButton", _nine(forged_tex(c("night2").lerp(c("gold"), 0.10), c("gold"), 1.0), 6, 14))
-	theme.set_stylebox("hover", "AccentButton", _nine(forged_tex(c("night2").lerp(c("gold"), 0.20), c("gold_soft"), 1.0), 6, 14))
-	theme.set_stylebox("pressed", "AccentButton", _nine(forged_tex(c("night2"), c("gold_soft"), 1.0), 6, 14))
+	theme.set_stylebox("normal", "AccentButton", _nine(plate_tex("steel", c("night2").lerp(c("gold"), 0.10), c("gold"), 1.0), 6, 14))
+	theme.set_stylebox("hover", "AccentButton", _nine(plate_tex("steel", c("night2").lerp(c("gold"), 0.20), c("gold_soft"), 1.0), 6, 14))
+	theme.set_stylebox("disabled", "AccentButton", _nine(plate_tex("steel", c("surface"), c("border_soft"), 0.4), 6, 14))
+	theme.set_stylebox("pressed", "AccentButton", _nine(plate_tex("steel", c("night2"), c("gold_soft"), 1.0), 6, 14))
 	theme.set_color("font_color", "AccentButton", c("gold_soft"))
 	theme.set_color("font_hover_color", "AccentButton", Color(c("gold_soft")).lightened(0.15))
 	theme.set_font("font", "AccentButton", display)
@@ -1279,7 +1181,7 @@ func _build() -> void:
 	# whole time; nothing said so, and a player who cannot find the way out of
 	# the Lore Book twice concludes the game has trapped them (Round 5 B1's
 	# actual root cause). Quiet is a faint edge, not no edge.
-	theme.set_stylebox("normal", "GhostButton", _flat(Color(c("night2"), 0.35), Color(c("border"), 0.75), RADIUS["s"], 1, 8))
+	theme.set_stylebox("normal", "GhostButton", _flat(Color(c("night2"), 0.66), Color(c("border"), 0.75), RADIUS["s"], 1, 8))
 	theme.set_stylebox("hover", "GhostButton", _flat(Color(c("gold"), 0.07), Color(c("gold"), 0.35), RADIUS["s"], 1, 8))
 	theme.set_stylebox("pressed", "GhostButton", _flat(Color(c("gold"), 0.12), c("gold"), RADIUS["s"], 1, 8))
 
