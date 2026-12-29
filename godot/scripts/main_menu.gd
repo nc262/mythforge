@@ -144,7 +144,7 @@ func _fit_title_column() -> void:
 
 
 func _quit_game() -> void:
-	get_tree().quit()
+	LocalGM.quit()      # never the tree's own: it does not wait for the model
 
 
 ## R6 CUT-10 — the five forges, behind one door. They were five of the twelve

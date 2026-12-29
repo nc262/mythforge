@@ -20,7 +20,6 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 | # | What the player gets | Kind | E |
 |---|---|---|---|
 | BT-19 | **Alone against two, past the first level.** A level 1 fighter beats one bandit in 85 % of 200 simulated fights, and two in 34 %; with a friend, two in 87 %. At level 3, alone against two, it is 18 %. Talking helps (BT-16, one threat or offer a turn whenever the odds are 25 % or more): 57 %, 96 % and 67 %. A bandit's critical hit can drop a level 1 hero from full health in one blow | feel | S |
-| BT-20 | **A crash on the way out.** One test game in six ended with a segfault (exit 139) when it was closed while the narrator was still writing. Nothing was lost; not reproduced on purpose yet | bug | S |
 | AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
 | AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 

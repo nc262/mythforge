@@ -3321,6 +3321,15 @@ func _hero_turn(fresh := false) -> void:
 
 
 ## Two foes and the hero on bare open ground, exactly where the rule needs them.
+## BT-20: the game has one way out, and it waits for the model.
+func _check_way_out() -> void:
+	for dir in ["autoload", "scripts", "scenes/ui", "scenes/forge", "scenes/combat"]:
+		for f in DirAccess.get_files_at("res://" + dir):
+			if f.ends_with(".gd") and not f in ["local_gm.gd", "world_compiler.gd"]:      # that one is --mf-worlds, with no model
+				for line in FileAccess.get_file_as_string("res://%s/%s" % [dir, f]).split("\n"):
+					assert(not line.get_slice("#", 0).contains("get_tree().quit("), "%s/%s closes the game under the model's feet: use LocalGM.quit()" % [dir, f])
+
+
 ## BT-18: three of a kind are told apart by a mark, and stay what they are.
 func _check_marks() -> void:
 	var names := {}
@@ -4675,6 +4684,7 @@ func _running_away() -> void:
 	_check_spoils()
 	_check_words()
 	_check_marks()
+	_check_way_out()
 	# It runs without a blow, for the nearest rim that is not past you, twice its walk a turn.
 	_stage([4, 5], {"Goblin": [5, 5]})
 	Combat._lay_on("Goblin", {"name": "routed"})

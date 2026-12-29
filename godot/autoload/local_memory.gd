@@ -110,11 +110,14 @@ func _encode(text: String) -> PackedFloat32Array:
 	# `start_worker()` ahead of time to avoid waiting", which the game was already
 	# doing. The load moved into the first beat regardless. This is PL-9's third
 	# site; the other two are in `local_gm.gd`.
+	LocalGM.at_work["beat"] = true
 	if not _enc_ready:
 		_enc_ready = true
 		if _enc.has_signal("worker_started"):
 			await _enc.worker_started
-	return await _enc.encode(text)
+	var out: PackedFloat32Array = await _enc.encode(text)
+	LocalGM.at_work.erase("beat")
+	return out
 
 
 func _cos(a: PackedFloat32Array, b: PackedFloat32Array) -> float:

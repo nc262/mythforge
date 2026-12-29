@@ -65,10 +65,44 @@ var _json_gen := 0
 var _json_prose := false
 ## What the JSON worker has written so far, so a deadline can say WHAT hung.
 var _json_partial := ""
+## BT-20. What a worker thread is doing on the graphics card right now: "load", "turn",
+## "json", "beat" (LocalMemory), "ears". Not `_busy`: that is let go the moment a turn is
+## cancelled, and the thread is still reading.
+var at_work := {}
+var _leaving := false
 signal _json_free
 ## Emitted with the answer on success and with "" on failure — see the note where
 ## it is wired up.
 signal _json_done(text: String)
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = Api.test_mode
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not Api.test_mode:
+		quit()
+
+
+## BT-20: THE WAY OUT OF THE GAME. Closing it while a worker read a prompt or loaded the
+## model tore the graphics card down under it: a segfault every time (5 of 5), and none
+## once it had begun to write. A worker told to stop ends within two seconds, so wait for
+## that with the window out of the way. Never `get_tree().quit()` in the game itself.
+func quit() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	if not at_work.is_empty():
+		AudioServer.set_bus_mute(0, true)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+	var until := Time.get_ticks_msec() + 10000      # a worker that hangs may not hold the door
+	while not at_work.is_empty() and Time.get_ticks_msec() < until:
+		for c in [_chat, _json_chat]:      # again and again: told before it had begun, it did not hear
+			if c != null and is_instance_valid(c) and c.has_method("stop_generation"):
+				c.call("stop_generation")
+		await get_tree().create_timer(0.1).timeout
+	get_tree().quit()
 
 
 ## Every narrator on this machine — filenames, not paths.
@@ -172,6 +206,9 @@ func _ensure_nodes(system_prompt: String) -> bool:
 	# inside the player's first sentence — the one turn where the game most
 	# needs to look alive.
 	if _chat.has_method("start_worker"):
+		if _chat.has_signal("worker_started"):
+			at_work["load"] = true
+			_chat.connect("worker_started", func(): at_work.erase("load"))
 		_chat.call("start_worker")
 	return true
 
@@ -244,11 +281,14 @@ func _ensure_json_chat() -> bool:
 	_json_chat.set("context_length", JSON_CTX)
 	_json_prose = false
 	add_child(_json_chat)
-	_json_chat.connect("response_finished", func(t: String): _deliver(t))
+	_json_chat.connect("response_finished", func(t: String):
+		at_work.erase("json")
+		_deliver("" if _leaving else t))      # cut short, it is half an answer
 	_json_chat.connect("response_updated", _on_json_token)
 	if _json_chat.has_signal("worker_failed"):
 		_json_chat.connect("worker_failed", func(why: String):
 			push_warning("LocalGM: JSON generation failed: %s" % why)
+			at_work.erase("json")
 			_deliver(""))
 	if _json_chat.has_method("start_worker"):
 		_json_chat.call("start_worker")
@@ -320,7 +360,9 @@ func complete_json(prompt: String, schema := "", wait := 0.0) -> String:
 	_json_busy = true
 	_json_gen += 1
 	var gen := _json_gen
-	if not await _ensure_json_chat():
+	at_work["json"] = true
+	if _leaving or not await _ensure_json_chat() or _leaving:
+		at_work.erase("json")
 		_deliver("")
 		return ""
 	# The sampler is set EVERY call, not once, because `prose()` and this share the
@@ -437,8 +479,11 @@ func transcribe(wav_path: String) -> String:
 		add_child(_stt)
 		if _stt.has_method("start_worker"):
 			_stt.call("start_worker")
+	at_work["ears"] = true
 	_stt.call("transcribe_file", ProjectSettings.globalize_path(wav_path))
-	return str(await _stt.transcription_finished)
+	var heard := str(await _stt.transcription_finished)
+	at_work.erase("ears")
+	return heard
 
 
 ## Free prose from the local model, with a sampler that has actually been tuned.
@@ -464,7 +509,9 @@ func prose(prompt: String) -> String:
 	_json_busy = true
 	_json_gen += 1
 	var gen := _json_gen
-	if not await _ensure_json_chat():
+	at_work["json"] = true
+	if _leaving or not await _ensure_json_chat() or _leaving:
+		at_work.erase("json")
 		_deliver("")
 		return ""
 	if not _json_prose:
@@ -530,6 +577,9 @@ func _on_token(tok: String) -> void:
 
 
 func _on_finished(_full: String) -> void:
+	at_work.erase("turn")
+	if _leaving:
+		return      # half a page: nothing in it has happened
 	_busy = false
 	Api.sse_done.emit(true)
 
@@ -538,7 +588,7 @@ func _on_finished(_full: String) -> void:
 ## listener is unchanged. Returns false if no model is loadable — the caller
 ## surfaces that, it does not paper over it.
 func stream(message: String, system_prompt := "") -> bool:
-	if _busy or not _ensure_nodes(system_prompt):
+	if _busy or _leaving or not _ensure_nodes(system_prompt):
 		return false
 	_busy = true
 	# Each turn is STATELESS, and deliberately so.
@@ -558,5 +608,6 @@ func stream(message: String, system_prompt := "") -> bool:
 	_tune_narrator()
 	# `ask` is the current name; `say` is deprecated upstream and warns on every
 	# turn. Fall back for older builds of the extension rather than requiring one.
+	at_work["turn"] = true
 	_chat.call("ask" if _chat.has_method("ask") else "say", message)
 	return true

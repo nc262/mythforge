@@ -326,6 +326,20 @@ so a log that captures only stdout shows a run that simply stopped mid-way.
 reports it red. Anything else that drives a harness unattended must do the same
 or it waits forever.
 
+## The game crashes as it closes
+
+**Symptom:** exit code 139 (a segfault) when the game is closed, now and then.
+
+**Root cause:** the model works on its own thread, on the graphics card. Closed
+while that thread read a prompt (the second or two before the first word) or
+loaded the model, the game tore the card's driver down under it. Measured: 5 of 5
+closes in that window crashed; 0 of 4 when it was already writing, or idle.
+
+**Fix:** `LocalGM.quit()` stops every worker and waits for it, two seconds or so,
+ten at the most. `LocalGM.at_work` says who is still busy: anything new that runs
+on the model has to sign in and out there. The game never calls
+`get_tree().quit()` itself; `self_check` refuses it.
+
 ## The exe won't copy to the Desktop
 
 > `Device or resource busy`
