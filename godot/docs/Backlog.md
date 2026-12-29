@@ -19,7 +19,6 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| BT-21 | **A wizard or cleric alone gets no better with levels.** Against two bandits at arm's length a wizard wins 40, 51, 38, 38 and 36 % at levels 3, 4, 5, 6 and 8, a cleric 45, 52, 28, 28 and 40 % (41 to 124 simulated fights each); meeting them at a distance with Fireball, 62, 54 and 51 % at 5, 6 and 8. The simulated caster throws one spell over and over and never uses Shield, Sleep or a step back, so measure one that plays properly first | feel | S |
 | AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
 | AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 

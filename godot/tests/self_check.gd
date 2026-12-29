@@ -3470,7 +3470,7 @@ func _stage(pc: Array, foes: Dictionary, weapon := "Longsword") -> void:
 func _lasting_spells() -> void:
 	var was: Dictionary = GameState.sheet().duplicate(true)
 	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "features": [], "feats": [], "subclass": "", "conditions": [], "hpMax": 200, "mana": 99999,
-		"spells": ["Wall of Fire", "Spirit Guardians", "Call Lightning", "Insect Plague", "Scorching Ray", "Bless"].map(func(n): return {"name": n, "level": Rules.spell_named(n)["level"]})}, true)
+		"spells": ["Wall of Fire", "Spirit Guardians", "Call Lightning", "Insect Plague", "Scorching Ray", "Bless", "Spiritual Weapon", "Guiding Bolt"].map(func(n): return {"name": n, "level": Rules.spell_named(n)["level"]})}, true)
 	var again := func(): Combat._budget(Combat.data())["attacksLeft"] = 1
 	var to_turn := func(id: String):
 		while str(Combat.current(Combat.data())["id"]) != id:
@@ -3542,6 +3542,35 @@ func _lasting_spells() -> void:
 	again.call()
 	Combat.player_aid("Bless", "pc")
 	assert(Combat.zones().is_empty() and not Combat.called("Call Lightning"), "another spell to keep up, and the storm is over")
+	# BT-21: a spectral weapon keeps its card's word. A bonus action, your modifier, no
+	# mana after the first blow, no trouble with a foe on top of you, and it outlasts Bless.
+	_stage([4, 5], {"Ogre": [5, 5]})
+	var ghost := Combat.forecast("pc", "Ogre", "Spiritual Weapon")
+	var knack := Rules.spell_attack(GameState.sheet()) - Rules.prof_bonus(GameState.sheet())
+	assert(int(ghost["lo"]) == 1 + knack and int(ghost["hi"]) == 8 + knack and str(ghost["mode"]) != "dis" and str(ghost["atk"]["type"]) == "force", "1d8+%d force: %s" % [knack, ghost])
+	assert(bool(Combat.player_spell("Ogre", "Spiritual Weapon")["spent"]) and not Combat.spent(""), "it is a bonus action")
+	had = int(GameState.sheet()["mana"])
+	assert(not bool(Combat.player_spell("Ogre", "Spiritual Weapon")["spent"]), "one blow a turn")
+	Combat.player_aid("Bless", "pc")
+	had = int(GameState.sheet()["mana"])
+	Combat._budget(Combat.data())["bonusUsed"] = false
+	assert(Combat.called("Spiritual Weapon") and bool(Combat.player_spell("Ogre", "Spiritual Weapon")["spent"]) and int(GameState.sheet()["mana"]) == had and Combat.zones().size() == 1, "still there beside you, and free")
+	# Guiding Bolt lights them up for the next attack, whoever makes it, and no longer.
+	_stage([4, 5], {"Ogre": [9, 5]})
+	for i in 40:
+		again.call()
+		Combat.player_spell("Ogre", "Guiding Bolt")
+		if Combat.has_cond("Ogre", "outlined"):
+			break
+	Combat.shake_off("Ogre")
+	assert(Combat.has_cond("Ogre", "outlined") and Combat.forecast("pc", "Ogre", "Guiding Bolt")["mode"] == "adv", "it burns through the foe's own turn")
+	again.call()
+	Combat.player_spell("Ogre", "Spiritual Weapon")
+	assert(not Combat.has_cond("Ogre", "outlined"), "one attack, and it is dark again")
+	Combat._inflict("Ogre", "mocked", "Vicious Mockery")
+	assert(Combat.forecast("Ogre", "pc", "", [5, 5])["mode"] == "dis", "words hurt")
+	Combat.shake_off("Ogre")
+	assert(not Combat.has_cond("Ogre", "mocked"), "for one turn")
 	# Three rays, each with its own target, paid for once and gone with the turn.
 	_stage([4, 5], {"Goblin": [8, 5], "Ogre": [10, 8]})
 	had = int(GameState.sheet()["mana"])

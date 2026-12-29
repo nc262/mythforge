@@ -477,7 +477,7 @@ func _cost_rows(nm: String) -> Array:
 	var lv := int(Rules.spell_named(nm).get("level", 0))
 	if Combat.stays(nm) != "" and not Combat.called(nm):
 		rows.append([{"cloud": "It stays: whoever steps in or ends a turn there burns again", "around": "It goes where you go, and spares your friends",
-			"calls": "Another bolt every turn, for an action and nothing more"}[Combat.stays(nm)], "gold"])
+			"calls": "It strikes again every turn, for a bonus action and nothing more" if Combat._bonus(nm) else "Another bolt every turn, for an action and nothing more"}[Combat.stays(nm)], "gold"])
 	if Rules.spell_named(nm).has("rays"):
 		var n := Combat.rays_left(nm) if Combat.rays_left(nm) > 0 else Combat.rays(nm)
 		rows.append(["%d %s, one for each click" % [n, "rays"] if n > 1 else "The last ray", "gold"])

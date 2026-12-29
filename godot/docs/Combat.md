@@ -61,6 +61,8 @@ zone on the fight (`Combat.zones`) for as long as its caster keeps it up; `rays`
 | Insect Plague (`cloud`) | a 20 ft ball that stays where you put it: 4d10, CON for half. In both, you and your friends burn too |
 | Spirit Guardians (`around`, shape `aura`) | 15 ft round you, wherever you go; spares your side: 2d8, WIS for half, or slowed |
 | Call Lightning (`calls`) | 3d10 on a 5 ft burst, and another each turn for your action and no mana. 4d10 outdoors in a storm |
+| Spiritual Weapon (`calls`, `bonus`) | a spell attack within 60 ft for 1d8 + your modifier, and another each turn for your bonus action and no mana. Not a spell you have to keep up, and a foe on top of you does not spoil its aim |
+| Guiding Bolt, Vicious Mockery (`leaves`) | `outlined`: the next attack on it has advantage, whoever makes it, until your next turn ends. `mocked`: its next attack has disadvantage |
 | Scorching Ray (`rays`: 3) | a roll and a target for each click, paid for once, one ray more for each stronger circle. What you have not thrown is lost with the turn |
 
 - **It burns** (`Combat.burn`) whoever it is cast on, whoever steps or is shoved into it, and
@@ -446,7 +448,19 @@ Won, alone against two bandits at arm's length, 200 simulated fights each (* = n
 
 The fighter and the later rogue use hard blows; the earlier rogue did not, and with them
 it won 44% at level 3 and 26% at 5. An ogre alone: a fighter wins 51-58% at levels 2 to 4
-(27-38% before). Wizards and clerics are still weak alone: BT-21.
+(27-38% before).
+
+A simulated caster that throws one spell over and over wins 0-50% of these and says nothing
+about casters. One that weighs every spell it can pay for each turn, with one new spell a
+level, Shield, Sleep, healing, a cleric's mace, and a step back when it is free:
+
+| Level | 1 | 2 | 3 | 4 | 5 | 8 |
+|---|---|---|---|---|---|---|
+| Wizard (12 to 64 fights) | 62% | 68% | 88% | 100% | 100% | 100% |
+| Cleric (18 to 94 fights) | 42% | 48% | 71% | 92% | 100% | 100% |
+| Cleric without Spiritual Weapon | | | | 77% | 88% | |
+
+With a friend at level 5 against an ogre and a bandit: cleric 97% (83% without), wizard 97%.
 
 `combat` and `bmap` kinds persist mid-round. A save from the old 16×10 field is
 laid again at the new size when it opens.

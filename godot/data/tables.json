@@ -809,6 +809,14 @@
   "norse": {"keeper": "a seeress", "rite": "the ride back from Hel", "guards": ["Wight", "Deathless Scholar"]}
  },
  "condition_fx": {
+  "outlined": {
+   "shown": "lit up",
+   "against": "adv"
+  },
+  "mocked": {
+   "shown": "stung",
+   "attack": "dis"
+  },
   "hexed": {
    "shown": "cursed"
   },

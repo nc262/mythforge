@@ -53,6 +53,7 @@
    "classes": [
     "Bard"
    ],
+   "leaves": "mocked",
    "desc": "An insult laced with enchantment — 1d4 psychic damage and disadvantage on their next attack. Words hurt."
   },
   {
@@ -214,6 +215,7 @@
    "classes": [
     "Cleric"
    ],
+   "leaves": "outlined",
    "desc": "A lance of light — 4d6 radiant damage, and the next attack against the target has advantage."
   },
   {
@@ -391,7 +393,10 @@
    "classes": [
     "Cleric"
    ],
-   "desc": "A floating spectral weapon fights beside you — 1d8+modifier as a bonus action, every round, no concentration."
+   "range": 60,
+   "bonus": true,
+   "stays": "calls",
+   "desc": "A floating spectral weapon fights beside you — 1d8+modifier force damage as a bonus action, every round, no concentration."
   },
   {
    "slug": "fireball",

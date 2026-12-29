@@ -258,7 +258,7 @@ func _inflict(id: String, word: String, nm: String, turns := 1) -> void:
 	if word == "" or has_cond(id, word):
 		return
 	var once: bool = word in ["banished", "turned", "beast"]      # one save at most, and then only you letting go
-	var cd := {"name": word, "by": nm, "from": "pc", "save": "WIS" if word == "frightened" else ("" if once else str(attack_of(combatant("pc"), nm)["save"])), "left": turns if word == "slowed" else (100 if is_mark(nm) else 10)}
+	var cd := {"name": word, "by": nm, "from": "pc", "save": "WIS" if word == "frightened" else ("" if once else str(attack_of(combatant("pc"), nm)["save"])), "left": {"slowed": turns, "outlined": 2, "mocked": 1}.get(word, 100 if is_mark(nm) else 10)}
 	if word == "beast":
 		cd["soak"] = beast_soak()
 	if word == "bardic":
@@ -848,9 +848,12 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 		return player_blast(nm, cell_of(target_id))
 	var f := forecast("pc", target_id, nm)
 	var ended := would_end(nm)
+	var again := called(nm)
 	var no := _pay_for(nm, str(f["why"]))
 	if no != "":
 		return {"msg": no, "fell": false, "won": false, "spent": false}
+	if stays(nm) == "calls" and not again:      # it hangs in the air, and strikes again for nothing
+		_lay_zone(nm, {"hit": [], "cells": {}})
 	save(data().merged({"mark": target_id}, true))
 	_twinned(target_id)
 	ended += _surged(nm)
@@ -1719,7 +1722,9 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 			if int(sp.get("level", 1)) == 0:   # a cantrip grows with you, or foes outgrow it
 				var lv := int(s.get("level", 1))
 				a["n"] = int(a["n"]) * (1 + int(lv >= 5) + int(lv >= 11) + int(lv >= 17))
-			if stays(spell) == "calls" and _stormy():
+			if desc.contains("+modifier"):
+				a["plus"] = int(a["plus"]) + maxi(0, Rules.spell_attack(s) - Rules.prof_bonus(s))
+			if stays(spell) == "calls" and shape_of(spell) != "" and _stormy():
 				a["n"] = int(a["n"]) + 1
 			if not sp.has("rays"):   # each circle above its own: half its dice again, or one more ray
 				a["n"] = int(a["n"]) + ceili(int(a["n"]) / 2.0) * int(_zone_of(spell).get("power", 0) if called(spell) else m.get("power", 0))
@@ -1876,7 +1881,7 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 			if d > int(a["range"]):
 				hindered = true
 				f["notes"].append(["Long range — disadvantage", "danger"])
-			if _threatened(att_id, from):
+			if stays(spell) != "calls" and _threatened(att_id, from):      # a weapon that fights beside you has its own arm
 				hindered = true
 				f["notes"].append(["A foe is on top of you — disadvantage" if att_id == "pc" else "Crowded — disadvantage", "danger"])
 		if bool(a["heavy"]) and att_id == "pc" and Rules.is_small(str(GameState.sheet().get("race", ""))):
@@ -2068,10 +2073,12 @@ func _use_extras(a: Dictionary) -> void:
 		set_way("")
 
 
-## A die somebody gave you is for one roll.
+## A die somebody gave you is for one roll, and so is the light on whoever you struck at.
 func _spend_inspiration(id := "pc", at := "") -> void:
 	var c := data()
 	combatant(id)["conditions"] = combatant(id).get("conditions", []).filter(func(cd): return _cond_name(cd) != "bardic")
+	if not combatant(at).is_empty():
+		combatant(at)["conditions"] = combatant(at).get("conditions", []).filter(func(cd): return _cond_name(cd) != "outlined")
 	if id != "pc":
 		save(c)
 		return
@@ -2281,7 +2288,7 @@ func best_stance(id: String, tgt_id: String, budget: int, spell := "", fl := {})
 # ── Spells that stay ────────────────────────────────────────────────────────
 ## A spell's `stays`: "cloud" keeps its squares, "around" goes where the caster goes and
 ## knows their friends, "calls" is a storm that sends another bolt each turn for the
-## asking. It is a zone on the fight for as long as its caster keeps it up:
+## asking, or a weapon that strikes again. It is a zone on the fight for as long as its caster keeps it up:
 ## {spell, power, cells, burnt: {id: the turn it last burned them}}
 func stays(nm: String) -> String:
 	return str(Rules.spell_named(nm).get("stays", "")) if nm != "" else ""
@@ -3040,7 +3047,7 @@ func npc_blow(att: Dictionary, tgt_id: String, free := false) -> Dictionary:
 	if not bool(f["ok"]) or _incapable(att):
 		return {"msg": "", "fell": false, "won": false}
 	var r := _roll(f)
-	_spend_inspiration(str(att["id"]))
+	_spend_inspiration(str(att["id"]), tgt_id)
 	var me := _named(att)
 	var them := _named(combatant(tgt_id))
 	var verb: String = "shoots at" if bool(f["atk"]["ranged"]) else "strikes at"
