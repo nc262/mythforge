@@ -138,15 +138,49 @@ A fighter, 80 to 174 simulated fights a row, an hour's rest before each. Share w
 
 | Fighter | Old use counters | All on hard blows | Surge first |
 |---|---|---|---|
-| Level 2 alone, orc and bandit | 35% | 46% | 31% |
-| Level 5 alone, ogre and bandit | 43% | 47% | 42% |
-| Level 5 and a friend, 2 ogres and a bandit | 88% | 95% | 90% |
-| Level 9 and a friend, troll and 2 ogres | 66% | 73% | 64% |
+| Level 2 alone, orc and bandit | 36% | 46% | 43% |
+| Level 5 alone, ogre and bandit | 43% | 48% | 49% |
+| Level 5 and a friend, 2 ogres and a bandit | 88% | 95% | 91% |
+| Level 9 and a friend, troll and 2 ogres | 69% | 69% | 78% |
+
+A surge gives a whole action, and casting, Dash or Lay on Hands uses one of the two. Until
+BT-6 it gave nothing when it was the first thing done in a round.
 
 A shove cost an attack at first, and no way of using it came near a hard blow (level 5
 alone, ogre and bandit: 7% and 40% against 46%). For a bonus action it is level with one:
 48% there, and 93% against 95% with a friend against 2 ogres and a bandit, no ledges
 counted. Which side of a ledge is the low one is not known yet, so either way is a fall.
+
+## Class features
+Rough: the numbers below have been simulated, not played.
+
+| | What it does in a fight |
+|---|---|
+| Sneak Attack | its dice once a round, with a light or ranged weapon, if you have advantage or a friend stands beside the target; never at disadvantage |
+| Rage | foes' blows do half (the Bear totem: everything does), you cannot be knocked down, and it ends with the fight |
+| Reckless | a way to swing, free: advantage on your melee blows this turn, and on every blow at you until your next |
+| Smite | a way to swing: +2d8, 3d8 on undead and fiends, for a first level spell's mana, paid only if it lands |
+| All-out | a way to swing, for Great Weapon Master and Sharpshooter: -5 to hit, +10 damage |
+| Arcane Ward | takes damage before you do (`soak` on the condition, spent in `GameState.apply_hp`) |
+| Wild Shape | a wolf: jaws on WIS that knock down, +10 ft, `soak` of 2 x level + 5, no spells. It falls away when the soak is gone, or shed it for free. Circle of the Moon: twice the soak, one more die, a bonus action |
+| Cutting Words | asked for when a blow comes in, like a parry: a die off its roll, or off the damage if it still lands |
+| Bardic Inspiration | a die on your own next attack |
+| Channel Divinity | undead within 30 ft save (WIS) or are frightened of you |
+| Colossus Slayer, Brutal Critical, Savage Attacks, Relentless Endurance, Assassin, Sculpt Spells, Disciple of Life, War Caster, Alert, Feral Instinct | as their names promise, with nothing to press |
+
+- Dice on top of a weapon's are `extras` on the attack (`_add_extras`), so the card's range,
+  the roll and a critical all count them. `ways()` lists the swings this hero has right now.
+- A gift of blood is not in `features`: ask `GameState.has_trait`, which looks at both.
+
+Alone at level 5 against 2 ogres and a bandit, 30 to 137 simulated fights a row, no spells cast:
+
+| | Without its features | With them |
+|---|---|---|
+| Rogue | 28% | 54% |
+| Barbarian | 73% | 100% |
+| Druid | 0% | 24%, Circle of the Moon 91% |
+| Paladin | 97% | 100% |
+| Hunter | 76% | 94% |
 
 ## Cantrips and whole fights
 A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.
@@ -186,6 +220,7 @@ Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
 laid again at the new size when it opens.
 
 ## Checks
-`self_check` → `_battle_rules` (each rule, and 84 seated fields) and `_area_spells`.
+`self_check` → `_battle_rules` (each rule, and 84 seated fields), `_area_spells`
+and `_class_features`.
 `ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first).
 Neither says how it looks or whether it is fun.

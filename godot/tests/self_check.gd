@@ -810,6 +810,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_mana()
 	_stamina()
 	_brought_low()
+	_class_features()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -3606,6 +3607,172 @@ func _brought_low() -> void:
 	assert(str(kind.get("wake", "")) == "Wolf", "left asleep: %s" % [kind])
 	Combat.rouse("Goblin", "Wolf")
 	assert(not Combat._incapable(Combat.combatant("Wolf")) and not Combat.plan("Goblin").has("wake"), "shaken and still asleep")
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
+	GameState.state["sheet"] = was
+
+
+## What a class says it does in a fight, it does: on the card, in the dice, and once.
+func _class_features() -> void:
+	var was := GameState.sheet().duplicate(true)
+	var be := func(cls: String, sub: String, feats: Array, more := {}):
+		var s := GameState.sheet()
+		s.merge({"cls": cls, "subclass": sub, "classes": [], "level": 5, "race": "Human", "conditions": [], "feats": [], "featUses": {}, "spells": [], "stamina": 99, "mana": 99,
+			"features": feats, "hp": 40, "hpMax": 40, "abilities": {"STR": 16, "DEX": 16, "CON": 12, "INT": 14, "WIS": 16, "CHA": 14}}, true)
+		s.merge(more, true)
+		GameState.set_sheet(s)
+	var stage := func(foes: Dictionary, weapon := "Longsword"):
+		_stage([4, 5], foes, weapon)
+		var s := GameState.sheet()
+		s["hp"] = 40
+		GameState.set_sheet(s)
+		Combat.combatant("pc").merge({"hp": 40, "hpMax": 40}, true)
+	var why := func(f: Dictionary) -> Array: return f["atk"]["extras"].map(func(e): return e["why"])
+
+	# Sneak Attack: the biggest one you have, with a friend beside it or advantage, a light
+	# weapon, once a round, and the dice keep the card's word.
+	be.call("Rogue", "", ["Sneak Attack 1d6 (…)", "Sneak Attack 3d6"])
+	stage.call({"Goblin": [5, 5]}, "Shortsword")
+	var alone := Combat.forecast("pc", "Goblin")
+	assert(why.call(alone).is_empty(), "a sneak attack on a foe looking right at you")
+	Combat._lay_on("Goblin", {"name": "prone"})
+	var f := Combat.forecast("pc", "Goblin")
+	assert(why.call(f) == ["Sneak Attack"] and int(f["hi"]) == int(alone["hi"]) + 18 and int(f["lo"]) == int(alone["lo"]) + 3, "sneak attack adds 3d6: %s to %s" % [alone["hi"], f["hi"]])
+	for i in 300:
+		var n := Combat._damage(f["atk"])
+		assert(n >= int(f["lo"]) and n <= int(f["hi"]), "%d damage, and the card says %d to %d" % [n, f["lo"], f["hi"]])
+	Combat._use_extras(f["atk"])
+	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "two sneak attacks in a round")
+	stage.call({"Goblin": [5, 5]}, "Shortsword")
+	var c := Combat.data()
+	c["combatants"].append({"id": "cmp0", "name": "Pal", "hp": 9, "hpMax": 9, "ac": 12, "init": 1, "side": "ally", "conditions": []})
+	Combat.save(c)
+	Combat.save_positions(Combat.positions().merged({"cmp0": [6, 5]}))
+	assert(why.call(Combat.forecast("pc", "Goblin")) == ["Sneak Attack"], "a friend beside it is not enough")
+	Combat._lay_on("pc", {"name": "prone"})
+	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "a sneak attack at disadvantage")
+	stage.call({"Goblin": [5, 5]}, "Greatsword")
+	Combat._lay_on("Goblin", {"name": "prone"})
+	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "a sneak attack with a greatsword")
+	# Hunter and Assassin.
+	be.call("Ranger", "Hunter", [])
+	stage.call({"Goblin": [5, 5]})
+	assert(why.call(Combat.forecast("pc", "Goblin")).is_empty(), "Colossus Slayer on an unhurt foe")
+	Combat._hurt("Goblin", 5)
+	assert(why.call(Combat.forecast("pc", "Goblin")) == ["Colossus Slayer"], "Colossus Slayer")
+	be.call("Rogue", "Assassin", [])
+	stage.call({"Goblin": [5, 5]})
+	assert(str(Combat.forecast("pc", "Goblin")["mode"]) == "adv", "an assassin with no eye for who has not moved")
+	Combat.next_turn()
+	assert(str(Combat.forecast("pc", "Goblin")["mode"]) == "", "...it is moving now")
+
+	# Rage: half from a foe's blow, not from fire unless you are the bear; over with the fight.
+	be.call("Barbarian", "", ["Rage (…)", "Reckless Attack (…)", "Brutal Critical (…)"], {"spells": [{"name": "Fireball", "level": 3}]})
+	stage.call({"Ogre": [5, 5]}, "Greataxe")
+	var hit := int(Combat.forecast("Ogre", "pc")["hi"])
+	var burn := int(Combat.forecast("pc", "pc", "Fireball", [4, 5])["hi"])
+	assert(GameState.use_feature("Rage") != "" and Combat.shown(Combat.combatant("pc")).contains("raging"), "rage")
+	assert(absi(int(Combat.forecast("Ogre", "pc")["hi"]) * 2 - hit) <= 1, "raging, an ogre still does %d of %d" % [int(Combat.forecast("Ogre", "pc")["hi"]), hit])
+	assert(int(Combat.forecast("pc", "pc", "Fireball", [4, 5])["hi"]) == burn, "rage does not put out fires")
+	be.call("Barbarian", "Totem Warrior (Bear)", ["Rage (…)"], {"conditions": [{"name": "raging", "rounds": 9}], "spells": [{"name": "Fireball", "level": 3}]})
+	assert(int(Combat.forecast("pc", "pc", "Fireball", [4, 5])["hi"]) * 2 <= burn + 1, "the bear's does")
+	# Reckless: yours at advantage, theirs too, until your next turn.
+	be.call("Barbarian", "", ["Reckless Attack (…)", "Brutal Critical (…)", "Extra Attack"])
+	stage.call({"Ogre": [5, 5]}, "Greataxe")
+	assert(Combat.ways() == ["hard", "shove", "reckless"] and str(Combat.forecast("Ogre", "pc")["mode"]) == "", "ways: %s" % [Combat.ways()])
+	Combat.set_way("reckless")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "adv", "reckless")
+	Combat.player_attack("Ogre")
+	Combat.set_way("hard")
+	assert(str(Combat.forecast("pc", "Ogre")["mode"]) == "adv" and str(Combat.forecast("Ogre", "pc")["mode"]) == "adv", "the second blow, and the ogre's")
+	while str(Combat.current(Combat.data())["id"]) == "pc":
+		Combat.next_turn()
+	assert(str(Combat.forecast("Ogre", "pc")["mode"]) == "adv", "it forgot how open you are")
+	while str(Combat.current(Combat.data())["id"]) != "pc":
+		Combat.next_turn()
+	assert(str(Combat.forecast("Ogre", "pc")["mode"]) == "" and str(Combat.forecast("pc", "Ogre")["mode"]) == "", "reckless for ever")
+	var top := 0
+	for i in 400:
+		top = maxi(top, Combat._damage(Combat.forecast("pc", "Ogre")["atk"], true))
+	assert(top > 12 * 2 + 3 and top <= 12 * 3 + 3, "a brutal critical is three dice: %d" % top)
+
+	Combat.set_way("reckless")
+	GameState.sheet()["conditions"].append({"name": "wild shape (9 left)", "soak": 9, "rounds": 9})
+	assert(Combat.way() == "" and Combat.ways() == ["hard", "shove"], "a reckless wolf")
+
+	# A smite: mana, only when it lands, more against the undead. All-out: worse odds, +10.
+	be.call("Paladin", "", ["Divine Smite (…)"], {"feats": ["Great Weapon Master"], "mana": 5})
+	stage.call({"Goblin": [5, 5], "Skeleton": [4, 6]}, "Greatsword")
+	alone = Combat.forecast("pc", "Goblin")
+	Combat.set_way("smite")
+	assert(int(Combat.forecast("pc", "Goblin")["hi"]) == int(alone["hi"]) + 16 and int(Combat.forecast("pc", "Skeleton")["atk"]["extras"][0]["n"]) == 3, "a smite is 2d8, 3d8 on the dead")
+	var before := int(Combat.combatant("Goblin")["hp"])
+	Combat.player_attack("Goblin")
+	var landed := int(Combat.combatant("Goblin")["hp"]) < before
+	assert(int(GameState.sheet()["mana"]) == (3 if landed else 5), "a smite that %s left %d mana" % ["landed" if landed else "missed", int(GameState.sheet()["mana"])])
+	Combat.set_way("allout")
+	assert(int(Combat.forecast("pc", "Goblin")["lo"]) == int(alone["lo"]) + 10 and absf(float(alone["chance"]) - float(Combat.forecast("pc", "Goblin")["chance"]) - 0.25) < 0.001, "all-out")
+
+	# A ward, a beast's hide: hurt before you are. The beast bites, runs, cannot cast, can be shed.
+	be.call("Wizard", "Abjurer", ["Arcane Ward"])
+	stage.call({"Goblin": [5, 5]})
+	assert(GameState.use_feature("Arcane Ward") != "" and GameState.soaking() == 12 and GameState.feature_why("Arcane Ward") != "", "a ward of %d" % GameState.soaking())
+	var said := str(Combat._hurt_pc(5)["lost"])
+	assert(int(GameState.sheet()["hp"]) == 40 and GameState.soaking() == 7 and said.contains("5 of it"), "through the ward: %s" % said)
+	Combat._hurt_pc(10)
+	assert(int(GameState.sheet()["hp"]) == 37 and GameState.soaking() == 0 and not Combat.shown(Combat.combatant("pc")).contains("warded"), "a spent ward")
+	be.call("Druid", "", ["Wild Shape (…)"], {"spells": [{"name": "Fire Bolt", "level": 0}]})
+	stage.call({"Goblin": [5, 5]})
+	var legs := Combat.pc_move_cells()
+	assert(GameState.use_feature("Wild Shape") != "" and GameState.in_form() and Combat.spent("") and Combat.pc_move_cells() == legs + 2, "a wolf")
+	f = Combat.forecast("pc", "Goblin")
+	assert(str(f["atk"]["name"]) == "jaws" and int(f["hi"]) == 19 and str(f["atk"]["leaves"]) == "prone" and GameState.cast_spell("Fire Bolt").begins_with("✋"), "its jaws: %s" % [f["atk"]])
+	Combat._hurt_pc(18)
+	assert(not GameState.in_form() and int(GameState.sheet()["hp"]) == 37 and Combat.pc_move_cells() == legs, "the shape takes 15 and falls away")
+	Combat.next_turn()
+	while str(Combat.current(Combat.data())["id"]) != "pc":
+		Combat.next_turn()
+	assert(GameState.use_feature("Wild Shape") != "" and GameState.feature_uses_left("Wild Shape") == 1 and GameState.use_feature("Wild Shape") != "" and not GameState.in_form(), "you cannot stop being a wolf")
+
+	# The bard's die is for one roll; mockery is offered when a blow lands; the dead are turned.
+	be.call("Bard", "College of Lore", ["Bardic Inspiration d6 (…)", "Cutting Words"])
+	stage.call({"Goblin": [5, 5]})
+	assert(GameState.use_feature("Bardic Inspiration") != "" and int(Combat.forecast("pc", "Goblin")["bless"]) == 8, "inspired")
+	Combat.player_attack("Goblin")
+	assert(int(Combat.forecast("pc", "Goblin")["bless"]) == 0 and Combat.available_reactions(15, 12) == ["mock"], "one die, one roll; %s" % [Combat.available_reactions(15, 12)])
+	be.call("Cleric", "Life Domain", ["Channel Divinity (1/rest) — Turn Undead"], {"spells": [{"name": "Cure Wounds", "level": 1}]})
+	stage.call({"Goblin": [5, 5]})
+	assert(GameState.feature_why("Channel Divinity").contains("no undead") and int(Combat.heal_dice("Cure Wounds")[2]) == 6, "nobody to turn; life mends %s" % [Combat.heal_dice("Cure Wounds")])
+	stage.call({"Zombie": [6, 5], "Goblin": [5, 5], "Skeleton": [20, 5]})
+	assert(Combat.turnable().map(func(m): return m["id"]) == ["Zombie"], "the near dead only: %s" % [Combat.turnable()])
+	var turned := 0
+	for i in 40:
+		Combat.combatant("Zombie")["conditions"] = []
+		Combat.turn_undead()
+		turned += int(Combat.dreads("Zombie") == ["pc"])
+	assert(turned > 10 and turned < 40, "40 holy words turned it %d times" % turned)
+	Combat.combatant("Zombie")["conditions"] = []
+	assert(GameState.use_feature("Channel Divinity").contains("Turn Undead") and Combat.spent(""), "a holy word is your action")
+	# A surge is a whole extra action, whatever the first one was.
+	be.call("Paladin", "", ["Action Surge (…)", "Lay on Hands (…)", "Extra Attack"], {"spells": [{"name": "Fire Bolt", "level": 0}]})
+	for first in ["Lay on Hands", "Fire Bolt", "dash"]:
+		stage.call({"Goblin": [5, 5]})
+		GameState.apply_hp(-30)
+		assert(GameState.use_feature("Action Surge") != "" and int(Combat._budget(Combat.data())["attacksLeft"]) == 4, "a surge")
+		match first:
+			"Lay on Hands": GameState.use_feature(first)
+			"Fire Bolt": Combat.player_spell("Goblin", first)
+			"dash": Combat.maneuver(first)
+		assert(int(Combat._budget(Combat.data())["attacksLeft"]) == 2, "%s ate the surge: %d attacks left" % [first, int(Combat._budget(Combat.data())["attacksLeft"])])
+	# What blood gives: a half-orc does not fall the first time, a halfling is brave.
+	be.call("Fighter", "", [], {"race": "Half-Orc"})
+	stage.call({"Demon": [5, 5]})
+	assert(int(Combat._hurt_pc(99)["hp"]) == 1 and int(Combat._hurt_pc(99)["hp"]) == 0, "relentless, once")
+	be.call("Fighter", "", [], {"race": "Halfling"})
+	assert(GameState.has_trait("Brave") and not GameState.has_trait("Relentless"), "gifts of blood")
+	be.call("Barbarian", "", ["Rage (…)"], {"conditions": [{"name": "raging", "rounds": 9}]})
+	stage.call({"Goblin": [5, 5]})
+	Combat.finish()
+	assert(not GameState.raging(), "still raging at breakfast")
 	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
 	GameState.state["sheet"] = was
 

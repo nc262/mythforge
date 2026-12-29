@@ -599,9 +599,47 @@ func set_sheet(s: Dictionary) -> void:
 ## delta < 0 = damage, > 0 = healing. Returns the saved sheet.
 func apply_hp(delta: int) -> Dictionary:
 	var s := sheet()
-	s["hp"] = clampi(int(s["hp"]) + delta, 0, int(s["hpMax"]))
+	if delta < 0:      # a ward, or a beast's hide, is hurt before you are
+		for cd in s.get("conditions", []):
+			if cd is Dictionary and cd.has("soak"):
+				var eaten := mini(int(cd["soak"]), -delta)
+				cd["soak"] = int(cd["soak"]) - eaten
+				cd["name"] = "%s (%d left)" % [str(cd["name"]).get_slice(" (", 0), int(cd["soak"])]
+				delta += eaten
+		s["conditions"] = s.get("conditions", []).filter(func(cd): return not (cd is Dictionary and cd.has("soak") and int(cd["soak"]) <= 0))
+	var was := int(s["hp"])
+	s["hp"] = clampi(was + delta, 0, int(s["hpMax"]))
+	if was > 0 and int(s["hp"]) == 0 and has_trait("Relentless Endurance") and not s.get("featUses", {}).has("Relentless"):
+		s["hp"] = 1
+		s["featUses"] = s.get("featUses", {}).merged({"Relentless": 1})
 	set_sheet(s)
 	return s
+
+
+## A class feature or a gift of blood, by how its line begins.
+func has_trait(prefix: String) -> bool:
+	var s := sheet()
+	return (s.get("features", []) + Rules.heritage(str(s.get("race", ""))).get("traits", [])).any(func(f): return str(f).begins_with(prefix))
+
+
+func _under(what: String) -> bool:
+	return sheet().get("conditions", []).any(func(cd): return Combat._cond_name(cd).begins_with(what))
+
+
+func raging() -> bool:
+	return _under("raging")
+
+
+func in_form() -> bool:
+	return _under("wild shape")
+
+
+## Damage that something else will take before you do.
+func soaking() -> int:
+	var n := 0
+	for cd in sheet().get("conditions", []):
+		n += int(cd.get("soak", 0)) if cd is Dictionary else 0
+	return n
 
 
 func add_gold(delta: int) -> int:
@@ -801,6 +839,8 @@ func cast_spell(nm: String, stronger := 0) -> String:
 			break
 	if known.is_empty():
 		return ""
+	if in_form():
+		return "✋ *A beast has no words to cast with. Shed the shape first.*"
 	var lv := int(known.get("level", 0))
 	var cast_note := ""
 	if lv > 0:
@@ -1066,6 +1106,17 @@ const FEATURE_ACTIONS := {
 }
 
 
+## Asked for when a blow comes in (reaction_prompt.gd), never on your own turn.
+const ANSWERS := ["Combat Maneuver", "Cutting Words"]
+## What the rest take of your turn in a fight.
+const FEATURE_TURN := {"Second Wind": "bonus action", "Rage": "bonus action", "Arcane Ward": "bonus action", "Bardic Inspiration": "bonus action",
+	"Lay on Hands": "action", "Channel Divinity": "action", "Wild Shape": "action"}
+
+
+func feature_turn(key: String) -> String:
+	return "bonus action" if key == "Wild Shape" and (in_form() or str(sheet().get("subclass", "")) == "Circle of the Moon") else str(FEATURE_TURN.get(key, ""))
+
+
 ## The action a sheet feature string maps to ("Rage (bonus damage…)") → "Rage".
 func feature_action_key(feature: String) -> String:
 	for k in FEATURE_ACTIONS:
@@ -1081,7 +1132,8 @@ func feature_uses_left(key: String) -> int:
 	var meta: Dictionary = FEATURE_ACTIONS.get(key, {})
 	if meta.is_empty():
 		return 0
-	return int(meta["uses"]) - int(sheet().get("featUses", {}).get(key, 0))
+	var left := int(meta["uses"]) + int(key == "Channel Divinity" and has_trait("Channel Divinity (2/rest)")) - int(sheet().get("featUses", {}).get(key, 0))
+	return maxi(1, left) if key == "Wild Shape" and in_form() else left   # shedding it is always yours to do
 
 
 ## Why a feature cannot be used now, or "". One pool pays for several of these, so
@@ -1090,21 +1142,25 @@ func feature_why(key: String) -> String:
 	if feature_uses_left(key) <= 0:
 		return "Not enough %s for %s: it costs %d and you have %d. An hour's rest restores it." % [stamina_word(), key, Rules.STAMINA_COST[key], int(sheet()["stamina"])] \
 			if Rules.STAMINA_COST.has(key) else "%s is spent until you rest." % key
-	if not key in ["Second Wind", "Rage", "Action Surge"]:
+	if key in ANSWERS:
 		return ""
 	var s := sheet()
-	if key == "Rage" and s.get("conditions", []).any(func(cd): return Combat._cond_name(cd).begins_with("raging")):
+	if key == "Rage" and raging():
 		return "You are already raging."
+	if key == "Arcane Ward" and _under("arcane ward"):
+		return "Your ward still stands."
 	if not Combat.active():      # or an hour's rest would be worth several of them
-		return "" if key == "Rage" else "%s is for the thick of a fight." % key
+		return "%s is for the thick of a fight." % key if key in ["Second Wind", "Action Surge"] else ""
 	if str(Combat.current(Combat.data()).get("id", "")) != "pc" or int(s["hp"]) <= 0:
 		return "It is not your turn."
 	var b := Combat._budget(Combat.data())
 	if key == "Action Surge":
 		return "You can surge once a turn." if bool(b.get("surged", false)) else ""
-	if bool(b.get("bonusUsed", false)):
-		return "Your bonus action is spent this turn."
-	return "You are not hurt." if key == "Second Wind" and int(s["hp"]) >= int(s["hpMax"]) else ""
+	if bool(b.get("bonusUsed", false)) if feature_turn(key) == "bonus action" else int(b.get("attacksLeft", 0)) < int(b.get("attacksMax", 1)):
+		return "Your %s is spent this turn." % feature_turn(key)
+	if key == "Channel Divinity" and Combat.turnable().is_empty():
+		return "There are no undead within 30 ft to turn."
+	return "You are not hurt." if key in ["Second Wind", "Lay on Hands"] and int(s["hp"]) >= int(s["hpMax"]) else ""
 
 
 ## Pay for it and apply the effect. → in-fiction note for the GM, "" if it cannot be used.
@@ -1112,38 +1168,43 @@ func use_feature(key: String) -> String:
 	if feature_why(key) != "":
 		return ""
 	var s := sheet()
+	var shed := key == "Wild Shape" and in_form()
 	if Rules.STAMINA_COST.has(key):
 		s["stamina"] = int(s["stamina"]) - int(Rules.STAMINA_COST[key])
-	else:
+	elif not shed:
 		var used: Dictionary = s.get("featUses", {})
 		used[key] = int(used.get(key, 0)) + 1
 		s["featUses"] = used
-	if Combat.active() and key in ["Second Wind", "Rage"]:
+	if Combat.active() and FEATURE_TURN.has(key):
 		var fight := Combat.data()
-		Combat._budget(fight)["bonusUsed"] = true
+		if feature_turn(key) == "bonus action":
+			Combat._budget(fight)["bonusUsed"] = true
+		else:
+			var b := Combat._budget(fight)
+			b["attacksLeft"] = maxi(0, int(b["attacksLeft"]) - int(b["attacksMax"]))
 		Combat.save(fight)
 	var note := ""
 	match key:
 		"Second Wind":
 			var heal := randi_range(1, 10) + int(s.get("level", 1))
 			s["hp"] = mini(int(s["hpMax"]), int(s.get("hp", 0)) + heal)
-			Combat.combatant("pc")["hp"] = s["hp"]
 			note = "*Second Wind — you steady yourself and recover **%d HP** (now %d/%d).*" % [heal, int(s["hp"]), int(s["hpMax"])]
 		"Rage":
 			s["conditions"] = s.get("conditions", []) + [{"name": "raging (+2 melee damage, resist physical)", "rounds": 10}]
 			note = "*You RAGE — advantage on Strength, resistance to physical damage, +2 melee damage while it lasts.*"
 		"Action Surge":
 			var c: Dictionary = Combat.data()
-			if bool(c.get("active", false)) and c.get("_pcb") is Dictionary:
-				c["_pcb"]["surged"] = true
-				c["_pcb"]["attacksLeft"] = int(c["_pcb"].get("attacksLeft", 0)) + int(c["_pcb"].get("attacksMax", 1))
+			if bool(c.get("active", false)):
+				var mine := Combat._budget(c)      # makes this round's, if a surge is the first thing you do
+				mine["surged"] = true
+				mine["attacksLeft"] = int(mine["attacksLeft"]) + int(mine["attacksMax"])
 				Combat.save(c)
 			note = "*Action Surge — you push past your limits and act again this turn.*"
 		"Combat Maneuver":
 			note = "*A maneuver — trip, disarm, riposte, or feint for **+%d** to the effect. Tell the GM which maneuver.*" % randi_range(1, 8)
 		"Arcane Ward":
 			var ward := 2 * int(s.get("level", 1)) + maxi(0, Rules.ability_mod(int(s["abilities"].get("INT", 10))))
-			s["conditions"] = s.get("conditions", []) + [{"name": "arcane ward (absorbs %d damage)" % ward, "rounds": 99}]
+			s["conditions"] = s.get("conditions", []) + [{"name": "arcane ward (%d left)" % ward, "soak": ward, "rounds": 99}]
 			note = "*A woven ward of abjuration surrounds you — it absorbs the next **%d** damage before your HP does.*" % ward
 		"Cutting Words":
 			note = "*Cutting Words — your mockery lands where armor doesn't: **−%d** from an enemy's attack, check, or damage roll.*" % randi_range(1, 8)
@@ -1152,16 +1213,27 @@ func use_feature(key: String) -> String:
 			s["hp"] = mini(int(s["hpMax"]), int(s.get("hp", 0)) + lh)
 			note = "*Lay on Hands — divine warmth flows from your palms, restoring **%d HP** (now %d/%d).*" % [lh, int(s["hp"]), int(s["hpMax"])]
 		"Bardic Inspiration":
-			s["conditions"] = s.get("conditions", []) + [{"name": "bardic inspiration (add 1d6 to one roll)", "rounds": 100}]
-			note = "*Bardic Inspiration — a rousing word grants a **1d6** to add to one attack, check, or save. Tell the GM when you spend it.*"
+			s["conditions"] = s.get("conditions", []) + [{"name": "bardic inspiration (+1d%d to your next attack)" % _bard_die(s), "bless": _bard_die(s), "rounds": 100}]
+			note = "*Bardic Inspiration — a rousing word, and a **1d%d** on your next attack.*" % _bard_die(s)
 		"Channel Divinity":
-			note = "*Channel Divinity — you invoke your deity's power: turn undead, a sacred weapon, or your oath's channel. Tell the GM which.*"
+			note = Combat.turn_undead() if Combat.active() else "*Channel Divinity — you invoke your deity's power: turn undead, a sacred weapon, or your oath's channel. Tell the GM which.*"
 		"Wild Shape":
-			var thp := 2 * int(s.get("level", 1)) + 5
-			s["conditions"] = s.get("conditions", []) + [{"name": "wild shape — beast form (+%d temp HP)" % thp, "rounds": 100}]
-			note = "*Wild Shape — your body flows into a beast's: **+%d** temporary vigor and a beast's senses. Describe the form to the GM.*" % thp
+			s["conditions"] = s.get("conditions", []).filter(func(cd): return not Combat._cond_name(cd).begins_with("wild shape"))
+			if shed:
+				note = "*You let the beast go and stand in your own skin again.*"
+			else:
+				var thp := (2 * int(s.get("level", 1)) + 5) * (2 if str(s.get("subclass", "")) == "Circle of the Moon" else 1)
+				s["conditions"].append({"name": "wild shape (%d left)" % thp, "soak": thp, "rounds": 100})
+				note = "*Wild Shape — your body flows into a wolf's: jaws, speed, and a hide that takes the first **%d** damage. No spells until you shed it.*" % thp
 	set_sheet(s)
+	if Combat.active():
+		Combat.combatant("pc")["hp"] = s["hp"]
 	return note
+
+
+func _bard_die(s: Dictionary) -> int:
+	var lv := int(s.get("level", 1))
+	return 10 if lv >= 10 else (8 if lv >= 5 else 6)
 
 
 func _recharge_features(rest_kind: String) -> void:
@@ -1170,6 +1242,8 @@ func _recharge_features(rest_kind: String) -> void:
 	for k in FEATURE_ACTIONS:
 		if rest_kind == "long" or str(FEATURE_ACTIONS[k].get("rest", "")) == "short":
 			used.erase(k)
+	if rest_kind == "long":
+		used.erase("Relentless")
 	s["featUses"] = used
 	set_sheet(s)
 

@@ -1908,7 +1908,7 @@ func _on_sheet_action(meta) -> void:
 			tell_gm = true
 		"feat":
 			var key := parts[1].uri_decode()
-			if Combat.active() and Rules.STAMINA_COST.has(key):
+			if Combat.active():
 				_on_combat_action(str(meta))
 				return
 			var why := GameState.feature_why(key)
@@ -2030,7 +2030,7 @@ func _on_combat_action(meta) -> void:
 		_choose_way(m.substr(4))
 	elif m.begins_with("feat:"):
 		var key := m.substr(5).uri_decode()
-		var why := GameState.feature_why(key)
+		var why := GameState.feature_why(key) if not key in GameState.ANSWERS else "%s answers a blow: you are asked when one comes." % key
 		if why != "":
 			_say_system(why)
 			return
@@ -2296,7 +2296,7 @@ func _choose_way(w: String) -> void:
 func _stronger() -> void:
 	if _armed_spell == "":
 		if _can_fight() and _my_turn():
-			var all: Array = [""] + Combat.WAYS.keys().filter(func(w): return int(GameState.sheet()["stamina"]) >= int(Rules.STAMINA_COST[w]))
+			var all: Array = [""] + Combat.ways().filter(Combat.can_pay)
 			_choose_way(all[(all.find(Combat.way()) + 1) % all.size()])
 		return
 	Combat.set_power(0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1)
@@ -2553,6 +2553,8 @@ func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 func _castable() -> Array[String]:
 	var s := GameState.sheet()
 	var out: Array[String] = []
+	if GameState.in_form():
+		return out
 	var offensive := RegEx.create_from_string("\\d+d\\d+")
 	var soothing := RegEx.create_from_string("(?i)heal|restore|regain|cure|mend")
 	for sp in s.get("spells", []):
@@ -2613,20 +2615,30 @@ func _pool_bar(word: String, have: int, top: int, ink: String) -> String:
 ## Your stamina and everything it buys, with prices. What you cannot afford is dim.
 func _effort_row(s: Dictionary) -> String:
 	var dim := Ui.c("ink_dim").to_html(false)
-	var buys: Array = Combat.WAYS.keys().map(func(w): return ["way:" + w, Combat.WAYS[w], w])
+	var buys: Array = Combat.ways().map(func(w): return ["way:" + w, Combat.WAYS[w], w])
+	var uses: Array[String] = []
 	buys.append(["man:sprint", Combat.MANEUVERS["sprint"][0], "sprint"])
+	var seen := {}
 	for f in s.get("features", []):
 		var key := GameState.feature_action_key(str(f))
+		if seen.has(key):      # a die that grew is listed twice
+			continue
+		seen[key] = true
 		if key != "Combat Maneuver" and Rules.STAMINA_COST.has(key):   # a maneuver is a parry here, and asks when the blow comes
 			buys.append(["feat:" + key.uri_encode(), key, key])
+		elif key != "" and not key in GameState.ANSWERS:
+			var left := GameState.feature_uses_left(key)
+			var word := (key if key != "Wild Shape" or not GameState.in_form() else "Shed the shape").replace(" ", "\u00a0")
+			uses.append("[url=feat:%s]%s[/url]\u00a0[color=%s]×%d[/color]" % [key.uri_encode(), word, dim, left] if left > 0 else "[color=%s]%s\u00a0×0[/color]" % [dim, word])
 	return _pool_bar(GameState.stamina_word(), int(s["stamina"]), Rules.stamina_max(s), "ember") + "   ".join(buys.map(func(b):
-		var cost := int(Rules.STAMINA_COST[b[2]])
+		var price := Combat.way_price(b[2])
+		var cost := int(price["n"])
 		var nm := str(b[1]).replace(" ", "\u00a0")
-		if int(s["stamina"]) < cost:
+		if int(price["have"]) < cost:
 			return "[color=%s]%s\u00a0%d[/color]" % [dim, nm, cost]
 		if Combat.way() == str(b[2]):
 			nm = "[color=%s]▸\u00a0%s[/color]" % [Ui.c("gold").to_html(false), nm]
-		return "[url=%s]%s[/url]\u00a0[color=%s]%d[/color]" % [b[0], nm, dim, cost])) + "\n"
+		return "[url=%s]%s[/url]\u00a0[color=%s]%s[/color]" % [b[0], nm, dim, "free" if cost == 0 else str(cost)])) + ("\n" + "   ".join(uses) if not uses.is_empty() else "") + "\n"
 
 
 ## A BG3-style gilded section header for the sheet panel.

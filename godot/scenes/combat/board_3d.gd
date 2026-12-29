@@ -403,7 +403,7 @@ func stand(who: Array) -> void:
 		var id := str(w["id"])
 		seen[id] = true
 		var mini: Node3D = _minis.get(id)
-		var look := "%s|%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"], w.get("flat", false)]
+		var look := "%s|%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"], w.get("flat", false)] + str(w.get("as", ""))
 		if mini == null or str(mini.get_meta("look")) != look:
 			if mini != null:
 				mini.queue_free()
@@ -480,9 +480,10 @@ static func sculpt_of(nm: String) -> String:
 ## The body itself, in the round: you as you are dressed, a foe as it was sculpted.
 ## null when nobody has sculpted this one yet.
 func _figure(w: Dictionary, n: Node3D) -> Node3D:
-	var path := sculpt_of(str(w["name"]))
-	var you: bool = str(w["id"]) == "pc" and DisplayServer.get_name() != "headless"
-	if not you and (str(w["id"]) == "pc" or not ResourceLoader.exists(path)):
+	var path := sculpt_of(str(w.get("as", w["name"])))      # a druid is the beast they became
+	var pc: bool = str(w["id"]) == "pc" and not w.has("as")
+	var you: bool = pc and DisplayServer.get_name() != "headless"
+	if not you and (pc or not ResourceLoader.exists(path)):
 		return null
 	var figure := Node3D.new()
 	var turn := Node3D.new()

@@ -565,8 +565,10 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 	if armed != "":
 		rows.append_array(_cost_rows(armed))
 	elif Combat.way() != "":
-		rows.append(["%s: costs %d of your %d %s%s" % [Combat.WAYS[Combat.way()], Rules.STAMINA_COST[Combat.way()], int(GameState.sheet()["stamina"]), GameState.stamina_word(),
-			", and your bonus action" if Combat.way() == "shove" else ""], "ink_soft"])
+		var p := Combat.way_price(Combat.way())
+		if int(p["n"]) > 0:
+			rows.append(["%s: costs %d of your %d %s%s" % [Combat.WAYS[Combat.way()], p["n"], p["have"], p["of"],
+				{"shove": ", and your bonus action", "smite": ", if it lands"}.get(Combat.way(), "")], "ink_soft"])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 
@@ -660,6 +662,8 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 			"at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
 			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "flat": Combat.has_cond(id, "prone"), "now": id == str(Combat.current(c).get("id", "")),
 			"face": _facing(m), "art": Art.combatant_tex(m)}
+		if id == "pc" and GameState.in_form():
+			w["as"] = "Wolf"
 		who.append(w)
 		sig += str(w)
 	if sig == _shown:

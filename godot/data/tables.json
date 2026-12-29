@@ -448,7 +448,7 @@
    ],
    "2": [
     "Fighting Style",
-    "Divine Smite (spend a slot for +2d8 radiant)",
+    "Divine Smite (+2d8 radiant on a hit, for mana)",
     "Spellcasting (paladin)"
    ],
    "3": [
@@ -814,6 +814,22 @@
   },
   "slowed": {
    "half": true
+  },
+  "raging": {
+   "badge": true
+  },
+  "wild": {
+   "shown": "beast shape",
+   "badge": true
+  },
+  "arcane": {
+   "shown": "warded",
+   "badge": true
+  },
+  "bardic": {
+   "shown": "inspired",
+   "badge": true,
+   "bless": 6
   },
   "restrained": {
    "shown": "tangled",

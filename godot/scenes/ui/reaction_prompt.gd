@@ -8,7 +8,7 @@ extends AcceptDialog
 signal resolved(dmg: int, note: String)
 
 var pend: Dictionary = {}     # {enemy, total, ac, dmg, crit}
-var reactions: Array = []     # subset of ["shield", "dodge", "parry"]
+var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock"]
 
 
 func _ready() -> void:
@@ -51,6 +51,16 @@ func _ready() -> void:
 			var red := randi_range(1, 8) + maxi(Rules.ability_mod(int(s["abilities"].get("STR", 10))), Rules.ability_mod(int(s["abilities"].get("DEX", 10))))
 			resolve.call(maxi(0, int(pend["dmg"]) - red), "your parry turns %d of it aside" % red))
 		box.add_child(b3)
+	if reactions.has("mock"):
+		var b4 := _ico_button("quill", "Cutting Words — 1d%d off its roll, or off the damage (%d left)" % [GameState._bard_die(GameState.sheet()), GameState.feature_uses_left("Cutting Words")])
+		b4.pressed.connect(func():
+			GameState.use_feature("Cutting Words")
+			var off := randi_range(1, GameState._bard_die(GameState.sheet()))
+			if int(pend["total"]) - off < int(pend["ac"]) and not bool(pend["crit"]):
+				resolve.call(0, "your mockery takes %d off its roll, and it misses" % off)
+			else:
+				resolve.call(maxi(0, int(pend["dmg"]) - off), "your mockery takes %d off the blow" % off))
+		box.add_child(b4)
 	add_child(box)
 	confirmed.connect(func(): resolve.call(int(pend["dmg"]), ""))
 	# Escape or the X used to void the blow and leave the round waiting for ever.

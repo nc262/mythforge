@@ -188,12 +188,16 @@ func _fx(m: Dictionary, sheet_too := false) -> Array:
 	var table: Dictionary = Rules.tables.get("condition_fx", {})
 	return all.map(func(cd):
 		var word := _cond_name(cd).to_lower().get_slice(" ", 0)
-		return table.get(word, {}).merged({"word": word, "shown": table.get(word, {}).get("shown", word)}))
+		var fx: Dictionary = table.get(word, {}).merged({"word": word, "shown": table.get(word, {}).get("shown", word)})
+		return fx.merged({"bless": cd["bless"]}, true) if cd is Dictionary and cd.has("bless") else fx)
 
 
-## "held, tangled", or "".
+## "held, tangled", or "". Of what is on the hero's sheet only a `badge` belongs here.
 func shown(m: Dictionary) -> String:
-	return ", ".join(_fx(m).map(func(e): return str(e["shown"])))
+	var all := _fx(m)
+	if str(m.get("id", "")) == "pc":
+		all += _fx({"id": "pc"}, true).filter(func(e): return e.has("badge"))
+	return ", ".join(all.map(func(e): return str(e["shown"])))
 
 
 func has_cond(id: String, word: String) -> bool:
@@ -226,7 +230,7 @@ func _leave_mark(att: Dictionary, id: String) -> String:
 	if word == "" or int(m.get("hp", 0)) <= 0 or has_cond(id, word) or (word == "frightened" and m.get("braved", []).has(from)):
 		return ""
 	var f := {"mode": "", "save_mod": _save_mod(id, LEAVES[word]), "dc": 8 + int(a["mod"]), "bless": 4 if has_cond(id, "bless") else 0}
-	if id == "pc" and word == "frightened" and GameState.sheet().get("features", []).any(func(t): return str(t).begins_with("Brave ")):
+	if id == "pc" and ((word == "frightened" and GameState.has_trait("Brave")) or (LEAVES[word] == "STR" and GameState.raging())):
 		f["mode"] = "adv"
 	elif LEAVES[word] == "STR" and _fx(m, true).any(func(e): return str(e.get("save", "")) == "dis"):
 		f["mode"] = "dis"
@@ -434,7 +438,8 @@ func enter(enemy: String) -> String:
 	var inv := GameState.inv()
 	var pc := {"id": "pc", "name": str(s.get("name", "You")), "hp": int(s.get("hp", 10)),
 		"hpMax": int(s.get("hpMax", 10)), "ac": Rules.eff_ac(s, inv),
-		"init": randi_range(1, 20) + Rules.ability_mod(int(s["abilities"].get("DEX", 10))),
+		"init": int(Rules.roll_d20("adv" if GameState.has_trait("Feral Instinct") else "")["roll"]) + Rules.ability_mod(int(s["abilities"].get("DEX", 10))) \
+			+ (5 if s.get("feats", []).has("Alert") else 0),
 		"side": "ally", "conditions": []}
 	var combatants: Array = [pc]
 	var i := 0
@@ -497,31 +502,37 @@ func player_attack(target_id: String) -> Dictionary:
 	if spent(""):
 		return {"msg": "*Your %s is spent this turn.*" % ("bonus action" if way() == "shove" else "action"), "fell": false, "won": false, "spent": false}
 	var how := way()
-	if how != "" and not GameState.spend_stamina(how):
+	if Rules.STAMINA_COST.has(how) and not GameState.spend_stamina(how):
 		set_way("")
 		return {"msg": "*You are too spent for that.*", "fell": false, "won": false, "spent": false}
 	if how == "shove":
 		b["bonusUsed"] = true
 	else:
 		b["attacksLeft"] = int(b["attacksLeft"]) - 1
+	if how == "reckless":      # it helps every blow of yours this turn, and every blow at you until the next
+		c["_stance"] = c.get("_stance", {}).merged({"reckless": true}, true)
 	save(c)
 	set_way("" if how == "shove" else how)   # a hard blow stays chosen while you can pay for the next
 	if how == "shove":
 		return _shove(target_id, f)
 	var a: Dictionary = f["atk"]
 	var r := _roll(f)
+	_spend_inspiration()
 	var vs_ac := (" vs AC %d%s" % [int(f["ac"]), _cover_tag(f)]) if foe.get("ac") != null else ""
-	var head := "You %s the %s with your %s — %s %+d = **%d**%s" % ["strike hard at" if how == "hard" else "attack", foe["name"], a["name"], r["text"], int(a["mod"]), int(r["total"]), vs_ac]
+	var head := "You %s the %s with your %s — %s %+d = **%d**%s" % [{"hard": "strike hard at", "reckless": "strike recklessly at", "allout": "put everything into a blow at", "smite": "bring your oath down on"}.get(how, "attack"), foe["name"], a["name"], r["text"], int(a["mod"]), int(r["total"]), vs_ac]
 	var out := {"fell": false, "won": false, "spent": true, "roll": int(r["roll"]), "caption": "Attack — %s" % a["name"]}
 	if not bool(r["hit"]):
 		out["msg"] = "*%s%s → a miss.*" % [head, " — a FUMBLE" if int(r["roll"]) == 1 else ""]
 	else:
+		_use_extras(a)
 		var h := _hurt(target_id, int(r["dmg"]))
 		out["fell"] = h["fell"]
 		out["won"] = h["won"]
-		out["msg"] = "*%s%s → **%d damage**%s%s.*" % [head,
+		out["msg"] = "*%s%s → **%d damage**%s%s%s.*" % [head,
 			" — **CRITICAL HIT%s!**" % (" (Champion)" if int(r["roll"]) == 19 else "") if bool(r["crit"]) else "",
-			int(r["dmg"]), _type_tag(a), h["left"]]
+			int(r["dmg"]), _type_tag(a), "".join(a["extras"].map(func(e): return ", %s" % e["why"])), h["left"]]
+		if not bool(h["fell"]):
+			out["msg"] += _leave_mark(combatant("pc"), target_id)
 	if not bool(out["fell"]) and not bool(a["ranged"]):
 		var off := offhand_followup(target_id, _budget(data()))
 		if str(off.get("msg", "")) != "":
@@ -657,6 +668,7 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 		return {"msg": head + "%s, **%d %s damage**%s%s.*" % ["saves" if saved else "fails", dmg, a["type"], _type_tag(a), hs["left"]] + ended,
 			"fell": hs["fell"], "won": hs["won"], "spent": true}
 	var r := _roll(f)
+	_spend_inspiration()
 	var how := "the darts strike unerringly" if bool(a["auto"]) else "%s %+d = **%d** vs AC %d%s" % [r["text"], int(a["mod"]), int(r["total"]), int(f["ac"]), _cover_tag(f)]
 	if not bool(r["hit"]):
 		return {"msg": "✦ *You cast **%s** at the %s — %s → the spell goes wide.*" % [nm, foe["name"], how] + ended, "fell": false, "won": false, "spent": true}
@@ -685,7 +697,7 @@ func _pay_for(nm: String, why: String) -> String:
 	if _bonus(nm):
 		b["bonusUsed"] = true
 	else:
-		b["attacksLeft"] = 0  # casting is your whole action
+		b["attacksLeft"] = maxi(0, int(b["attacksLeft"]) - int(b["attacksMax"]))  # casting is a whole action; a surge leaves you another
 	save(c)
 	if bool(Rules.spell_named(nm).get("conc", false)):
 		_let_go()
@@ -711,18 +723,49 @@ func set_power(n: int) -> void:
 # ── Effort: what stamina buys ───────────────────────────────────────────────
 ## Ways to swing besides plainly. The one you chose sits on the combatant, as `power`
 ## does, so the card, the dice and the bill agree. It lasts until your turn ends.
-const WAYS := {"hard": "Hard blow", "shove": "Shove"}
+const WAYS := {"hard": "Hard blow", "shove": "Shove", "reckless": "Reckless", "allout": "All-out", "smite": "Smite"}
+
+
+## The ones this hero has, with what is in their hand. A beast has only its weight.
+func ways() -> Array:
+	var out: Array = ["hard", "shove"]
+	if GameState.in_form():
+		return out
+	var s := GameState.sheet()
+	var props := weapon_props(_pc_weapon_name())
+	if not props["ranged"] and GameState.has_trait("Reckless Attack"):
+		out.append("reckless")
+	if s.get("feats", []).has("Sharpshooter" if props["ranged"] else "Great Weapon Master") and (props["ranged"] or props["heavy"]):
+		out.append("allout")
+	if not props["ranged"] and GameState.has_trait("Divine Smite"):
+		out.append("smite")
+	return out
+
+
+## What a way to swing costs, of what, and how much of that you have. A smite is only
+## paid for when it lands.
+func way_price(w: String) -> Dictionary:
+	var s := GameState.sheet()
+	if w == "smite":
+		return {"n": Rules.mana_cost(1), "of": GameState.mana_word(), "have": int(s["mana"])}
+	return {"n": int(Rules.STAMINA_COST.get(w, 0)), "of": GameState.stamina_word(), "have": int(s["stamina"])}
+
+
+func can_pay(w: String) -> bool:
+	var p := way_price(w)
+	return int(p["have"]) >= int(p["n"])
 
 
 func way() -> String:
-	return str(combatant("pc").get("way", ""))
+	var w := str(combatant("pc").get("way", ""))
+	return w if w == "" or w in ways() else ""      # chosen with an axe in hand; you may be a wolf by now
 
 
 ## "" is a plain swing, and so is anything you cannot pay for.
 func set_way(w: String) -> void:
 	var c := data()
 	if not combatant("pc").is_empty():
-		combatant("pc")["way"] = w if w != "" and int(GameState.sheet()["stamina"]) >= int(Rules.STAMINA_COST[w]) else ""
+		combatant("pc")["way"] = w if w in ways() and can_pay(w) else ""
 		save(c)
 
 
@@ -881,7 +924,8 @@ func _missing(id: String) -> int:
 func heal_dice(nm: String) -> Array:
 	var a := attack_of(combatant("pc"), nm)
 	var s := GameState.sheet()
-	return [int(a["n"]), int(a["sides"]), int(a["plus"]) + maxi(0, Rules.ability_mod(int(s["abilities"].get(Rules.cast_ability(s), 10))))]
+	var lv := int(Rules.spell_named(nm).get("level", 0)) + power()
+	return [int(a["n"]), int(a["sides"]), int(a["plus"]) + (2 + lv if str(s.get("subclass", "")) == "Life Domain" and lv > 0 else 0) + maxi(0, Rules.ability_mod(int(s["abilities"].get(Rules.cast_ability(s), 10))))]
 
 
 ## ✦ Mend or bless your own side. → player_spell's answer.
@@ -1026,6 +1070,8 @@ func blast(nm: String, aim: Array) -> Dictionary:
 			out["hit"].append("pc")
 	if does(nm) != "":
 		out["hit"] = out["hit"].filter(func(id): return not has_cond(id, does(nm)))
+	elif str(GameState.sheet().get("subclass", "")) == "Evoker":   # Sculpt Spells: it flows round your friends
+		out["hit"] = out["hit"].filter(func(id): return id == "pc" or combatant(id).get("side") != "ally")
 	out["ok"] = out["hit"].any(func(id): return combatant(str(id)).get("side") == "enemy")
 	if not out["ok"]:
 		out["why"] = "No enemy is in it."
@@ -1110,13 +1156,15 @@ func available_reactions(total: int, ac: int) -> Array:
 	if not can_react("pc"):
 		return out
 	var knows_shield: bool = s.get("spells", []).any(func(sp): return str(sp.get("name", "")).nocasecmp_to("Shield") == 0)
-	if knows_shield and int(s["mana"]) >= Rules.mana_cost(1) and total < ac + 5:
+	if knows_shield and not GameState.in_form() and int(s["mana"]) >= Rules.mana_cost(1) and total < ac + 5:
 		out.append("shield")
 	if s.get("features", []).any(func(f): return str(f).matchn("*uncanny dodge*")):
 		out.append("dodge")
 	var has_maneuver: bool = s.get("features", []).any(func(f): return str(f).begins_with("Combat Maneuver"))
 	if has_maneuver and GameState.feature_uses_left("Combat Maneuver") > 0:
 		out.append("parry")
+	if GameState.has_trait("Cutting Words") and GameState.feature_uses_left("Cutting Words") > 0:
+		out.append("mock")
 	return out
 
 
@@ -1165,16 +1213,25 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 ## spell you are keeping up: a CON save against half the damage, 10 at least.
 ## → {hp, hpMax, lost: what to say about that spell}
 func _hurt_pc(dmg: int) -> Dictionary:
+	var held := GameState.soaking()
+	var beast := GameState.in_form()
+	var up: bool = not GameState.sheet().get("featUses", {}).has("Relentless")
 	var s := GameState.apply_hp(-dmg)
 	var after := {"hp": int(s["hp"]), "hpMax": int(s["hpMax"]), "lost": ""}
+	held -= GameState.soaking()
+	dmg -= held
+	if held > 0:
+		after["lost"] = "\n*%d of it never reaches you%s.*" % [held, ", and the beast falls away" if beast and not GameState.in_form() else ""]
+	if up and s.get("featUses", {}).has("Relentless"):
+		after["lost"] += "\n*You should have fallen. You do not.*"
 	var c := data()
 	combatant("pc")["hp"] = after["hp"]
 	save(c)
 	if holding() != "" and dmg > 0:
 		@warning_ignore("integer_division")
-		var sv := _save({"mode": "", "save_mod": Rules.check_mod(s, {"skill": "saving throw", "ability": "CON"}), "dc": maxi(10, dmg / 2), "bless": 4 if has_cond("pc", "bless") else 0})
+		var sv := _save({"mode": "adv" if s.get("feats", []).has("War Caster") else "", "save_mod": Rules.check_mod(s, {"skill": "saving throw", "ability": "CON"}), "dc": maxi(10, dmg / 2), "bless": 4 if has_cond("pc", "bless") else 0})
 		if after["hp"] <= 0 or not bool(sv["saved"]):
-			after["lost"] = _let_go()
+			after["lost"] += _let_go()
 	return after
 
 
@@ -1193,7 +1250,8 @@ const COVER_RANK := ["none", "half", "three_quarters", "blocked"]
 ## reach, ranged, crit, type, heavy, save, auto, pierce}
 func attack_of(m: Dictionary, spell := "") -> Dictionary:
 	var a := {"name": "blow", "mod": 0, "n": 1, "sides": 6, "plus": 0, "mult": 1.0, "range": 0, "long": 0,
-		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false, "shape": "", "size": 0, "leaves": ""}
+		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false, "shape": "", "size": 0, "leaves": "",
+		"extras": [], "crit_dice": 0}   # extras: {n, sides, why, once}, rolled on top; crit_dice: more of the weapon's on a critical
 	var b := body(m)
 	if str(m.get("id", "")) == "pc":
 		var s := GameState.sheet()
@@ -1233,14 +1291,27 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 		a.merge({"name": wname, "mod": abil + Rules.prof_bonus(s) + int(wpn.get("atk", 0)), "n": wd["n"], "sides": wd["sides"],
 			"plus": int(wd["mod"]) + maxi(0, abil), "range": props["range"], "long": int(props["range"]) * 3,
 			"reach": props["reach"], "ranged": props["ranged"], "type": weapon_dmg_type(wname), "heavy": props["heavy"],
-			"crit": 19 if str(s.get("subclass", "")) == "Champion" else 20}, true)
+			"crit": 19 if str(s.get("subclass", "")) == "Champion" else 20,
+			"crit_dice": 0 if props["ranged"] else int(GameState.has_trait("Brutal Critical")) + int(GameState.has_trait("Savage Attacks"))}, true)
+		if props["ranged"] and s.get("feats", []).has("Sharpshooter"):
+			a["pierce"] = true
+			a["range"] = a["long"]
+		if GameState.in_form():
+			var wis := Rules.ability_mod(int(s["abilities"].get("WIS", 10)))
+			a.merge({"name": "jaws", "mod": wis + Rules.prof_bonus(s), "n": 1 + int(int(s.get("level", 1)) >= 5) + int(str(s.get("subclass", "")) == "Circle of the Moon"),
+				"sides": 8, "plus": maxi(0, wis), "range": 0, "long": 0, "reach": 1, "ranged": false, "type": "piercing", "heavy": false, "leaves": "prone"}, true)
 		if not props["ranged"] and s.get("conditions", []).any(func(cd): return _cond_name(cd).matchn("*raging*")):
 			a["plus"] = int(a["plus"]) + 2
 		match str(m.get("way", "")):
 			"hard":
 				a["n"] = int(a["n"]) + 1
+			"allout":
+				a["mod"] = int(a["mod"]) - 5
+				a["plus"] = int(a["plus"]) + 10
+			"smite":
+				a["extras"].append({"n": 2, "sides": 8, "why": "Divine Smite"})
 			"shove":
-				a.merge({"name": "shove", "n": 0, "plus": 0, "range": 0, "long": 0, "reach": 1, "ranged": false, "type": "", "heavy": false,
+				a.merge({"name": "shove", "n": 0, "plus": 0, "range": 0, "long": 0, "reach": 1, "ranged": false, "type": "", "heavy": false, "leaves": "",
 					"save": "STR", "dc": 8 + Rules.prof_bonus(s) + strn, "dice": false}, true)
 		return a
 	a["range"] = int(b["range"])
@@ -1336,7 +1407,7 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 					f["notes"].append(["%s — advantage" % str(e["shown"]).capitalize(), "gold"])
 			if e.has("bless"):
 				f["bless"] = int(e["bless"])
-				f["notes"].append(["Blessed — +1d%d" % int(e["bless"]), "gold"])
+				f["notes"].append(["%s — +1d%d" % [str(e["shown"]).capitalize(), int(e["bless"])], "gold"])
 		# Only what a spell in this fight did to the target: the narrator can write
 		# "paralyzed" on the hero's sheet, and that must not hand every foe a critical.
 		for e in _fx(tgt):
@@ -1347,8 +1418,20 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 				helped = true
 				f["sure_crit"] = f["sure_crit"] or (e.has("crit") and d <= 1)
 				f["notes"].append(["It is %s — advantage%s" % [e["shown"], ", every hit critical" if e.has("crit") and d <= 1 else ""], "gold" if att.get("side") == "ally" else "danger"])
-		if tgt_id == "pc" and bool(data().get("_stance", {}).get("dodge", false)):
+		var stance: Dictionary = data().get("_stance", {})
+		if tgt_id == "pc" and bool(stance.get("dodge", false)):
 			hindered = true
+		if tgt_id == "pc" and bool(stance.get("reckless", false)):
+			helped = true
+		if att_id == "pc" and spell == "" and not bool(a["ranged"]) and (bool(stance.get("reckless", false)) or way() == "reckless"):
+			helped = true
+			f["notes"].append(["Reckless — advantage, and so have they on you until your next turn" if way() == "reckless" else "Reckless — advantage", "gold"])
+		if att_id == "pc" and str(GameState.sheet().get("subclass", "")) == "Assassin" and int(data()["round"]) == 1 \
+				and order(data()).map(func(m): return str(m["id"])).find(tgt_id) > int(data()["turn"]):
+			helped = true
+			f["notes"].append(["It has not acted yet — advantage", "gold"])
+		if att_id == "pc" and spell == "":
+			_add_extras(f, tgt, to, (helped and not hindered), (hindered and not helped))
 	if helped != hindered:
 		f["mode"] = "adv" if helped else "dis"
 	var cover_ac := 0 if bool(a["pierce"]) else int(COVER_AC[f["cover"]])
@@ -1379,6 +1462,9 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 				if r >= int(a["crit"]) or r + int(a["mod"]) + b >= int(f["ac"]):
 					p += 0.05
 			return p if str(f["mode"]) == "" else (1.0 - (1.0 - p) * (1.0 - p) if str(f["mode"]) == "adv" else p * p))
+	# A foe's blow has no type: it is steel, tooth and club, which is what rage shrugs off.
+	if tgt_id == "pc" and GameState.raging() and (str(a["type"]) == "" or str(GameState.sheet().get("subclass", "")).begins_with("Totem Warrior")):
+		a["mult"] = float(a["mult"]) * 0.5
 	# Typed defences are math, so the preview may say so.
 	if str(att.get("side", "")) == "ally" and str(tgt.get("side", "")) == "enemy" and str(a["type"]) != "":
 		var e := _beast(who)
@@ -1388,10 +1474,95 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 		elif e.get("resist", []).has(a["type"]):
 			a["mult"] = 0.5
 			f["notes"].append(["Resists %s" % a["type"], "danger"])
-	var dice := int(a["n"]) * (2 if bool(f["sure_crit"]) and not bool(a["auto"]) else 1)
-	f["lo"] = maxi(1, roundi((dice + int(a["plus"])) * float(a["mult"])))
-	f["hi"] = maxi(1, roundi((dice * int(a["sides"]) + int(a["plus"])) * float(a["mult"])))
+	var twice := 2 if bool(f["sure_crit"]) and not bool(a["auto"]) else 1
+	var dice := int(a["n"]) * twice + (int(a["crit_dice"]) if twice == 2 else 0)
+	var lo := dice + int(a["plus"])
+	var hi := dice * int(a["sides"]) + int(a["plus"])
+	for e in a["extras"]:
+		lo += int(e["n"]) * twice
+		hi += int(e["n"]) * int(e["sides"]) * twice
+	f["lo"] = maxi(1, roundi(lo * float(a["mult"])))
+	f["hi"] = maxi(1, roundi(hi * float(a["mult"])))
 	return f
+
+
+## What the hero's training adds to this blow at this target. Sneak Attack wants a light
+## or ranged weapon, and either advantage or a friend beside the target; it and Colossus
+## Slayer come once a round.
+func _add_extras(f: Dictionary, tgt: Dictionary, at: Array, helped: bool, hindered: bool) -> void:
+	var a: Dictionary = f["atk"]
+	var used: Dictionary = _budget(data()).get("once", {})
+	var s := GameState.sheet()
+	var props := weapon_props(_pc_weapon_name())
+	var dice := 0
+	for t in s.get("features", []):
+		if str(t).begins_with("Sneak Attack "):
+			dice = maxi(dice, int(str(t).trim_prefix("Sneak Attack ").get_slice("d", 0)))
+	if dice > 0 and not used.has("Sneak Attack") and not hindered and not GameState.in_form() and (props["ranged"] or props["finesse"]):
+		if helped or data()["combatants"].any(func(m): return m.get("side") == "ally" and m["id"] != "pc" and int(m.get("hp", 0)) > 0 \
+				and not _incapable(m) and gap(cells_of(str(m["id"])), at) <= 1):
+			a["extras"].append({"n": dice, "sides": 6, "why": "Sneak Attack", "once": true})
+		else:
+			f["notes"].append(["No sneak attack: you need advantage, or a friend beside it", "ink_soft"])
+	if str(s.get("subclass", "")) == "Hunter" and not used.has("Colossus Slayer") and int(tgt["hp"]) < int(tgt["hpMax"]):
+		a["extras"].append({"n": 1, "sides": 8, "why": "Colossus Slayer", "once": true})
+	for e in a["extras"]:
+		if e["why"] == "Divine Smite" and (undead(tgt) or _fiend_re.search(str(tgt["name"])) != null):
+			e["n"] = 3
+		f["notes"].append(["%s — +%dd%d" % [e["why"], e["n"], e["sides"]], "gold"])
+
+
+## The blow landed: what comes once a round is used, and a smite is paid for.
+func _use_extras(a: Dictionary) -> void:
+	if a["extras"].is_empty():
+		return
+	var c := data()
+	var b := _budget(c)
+	for e in a["extras"]:
+		if e.has("once"):
+			b["once"] = b.get("once", {}).merged({e["why"]: true}, true)
+		else:
+			var s := GameState.sheet()
+			s["mana"] = maxi(0, int(s["mana"]) - Rules.mana_cost(1))
+			GameState.set_sheet(s)
+	save(c)
+	if not can_pay(way()):
+		set_way("")
+
+
+## A die somebody gave you is for one roll.
+func _spend_inspiration() -> void:
+	var s := GameState.sheet()
+	var left: Array = s.get("conditions", []).filter(func(cd): return not _cond_name(cd).begins_with("bardic inspiration"))
+	if left.size() < s.get("conditions", []).size():
+		s["conditions"] = left
+		GameState.set_sheet(s)
+
+
+var _undead_re := RegEx.create_from_string("(?i)undead|skeleton|zombie|ghoul|wight|specter|spectre|ghost|wraith|vampire|mummy|\\blich|walking dead|dead warrior|deathless")
+var _fiend_re := RegEx.create_from_string("(?i)demon|devil|\\bimp\\b|fiend|hellhound")
+
+
+func undead(m: Dictionary) -> bool:
+	var nm := str(m.get("name", ""))
+	return _undead_re.search("%s %s %s" % [nm, str(_beast(nm).get("name", "")), str(_beast(nm).get("desc", ""))]) != null
+
+
+## The undead within 30 ft that a holy word could turn.
+func turnable() -> Array:
+	return hostiles("pc").filter(func(m): return undead(m) and not has_cond(str(m["id"]), "frightened") and gap(cells_of("pc"), cells_of(str(m["id"]))) * FEET_PER_CELL <= 30)
+
+
+## → what to say
+func turn_undead() -> String:
+	var dc := Rules.spell_save_dc(GameState.sheet())
+	var said: Array[String] = []
+	for m in turnable():
+		var sv := _save({"mode": "", "save_mod": _foe_save(m), "dc": dc, "bless": 0})
+		if not bool(sv["saved"]):
+			_lay_on(str(m["id"]), {"name": "frightened", "by": "the holy word", "from": "pc", "save": "WIS", "left": 10})
+		said.append("%s rolls **%d** and %s" % [_named(m), int(sv["total"]), "stands" if bool(sv["saved"]) else "is **turned**"])
+	return "*Turn Undead — you raise your faith like a torch, WIS save against %d. %s.*" % [dc, ", ".join(said)]
 
 
 ## Odds averaged over a blessing's die, or just the odds.
@@ -1437,8 +1608,11 @@ func _save(f: Dictionary) -> Dictionary:
 
 func _damage(a: Dictionary, crit := false) -> int:
 	var dmg := int(a["plus"])
-	for i in int(a["n"]) * (2 if crit else 1):
+	for i in int(a["n"]) * (2 if crit else 1) + (int(a["crit_dice"]) if crit else 0):
 		dmg += randi_range(1, int(a["sides"]))
+	for e in a["extras"]:
+		for i in int(e["n"]) * (2 if crit else 1):
+			dmg += randi_range(1, int(e["sides"]))
 	return maxi(1, roundi(maxi(1, dmg) * float(a["mult"])))
 
 
@@ -1644,6 +1818,7 @@ func _free_strike(att_id: String, tgt_id: String) -> Dictionary:
 	var nm := str(combatant(tgt_id).get("name", "foe"))
 	if not bool(r["hit"]):
 		return {"msg": "*The %s breaks away — your %s catches only air (%d vs AC %d).*" % [nm, f["atk"]["name"], r["total"], f["ac"]], "fell": false, "won": false}
+	_use_extras(f["atk"])
 	var h := _hurt(tgt_id, int(r["dmg"]))
 	return {"msg": "*The %s breaks away and your %s finds it → **%d damage**%s.*" % [nm, f["atk"]["name"], r["dmg"], h["left"]],
 		"fell": h["fell"], "won": h["won"]}
@@ -1697,7 +1872,7 @@ func maneuver(kind: String) -> Dictionary:
 	elif int(b.get("attacksLeft", 0)) < int(b.get("attacksMax", 1)):
 		return {"msg": "Your action is already spent this turn.", "spent": false}
 	else:
-		b["attacksLeft"] = 0
+		b["attacksLeft"] = maxi(0, int(b["attacksLeft"]) - int(b["attacksMax"]))
 	if kind in ["dash", "sprint"]:
 		var mv := move_budget(c)
 		mv["left"] = int(mv["left"]) + pc_move_cells()   # half of it, if you are getting up first
@@ -2483,6 +2658,8 @@ func pc_move_cells() -> int:
 		speed += 10
 	if s.get("feats", []).has("Mobile"):
 		speed += 10
+	if GameState.in_form():
+		speed += 10
 	var plate := GameState.item_by_id(str(GameState.inv().get("equipped", {}).get("armor", "")))
 	if int(plate.get("acBonus", 0)) >= 6 and int(s.get("abilities", {}).get("STR", 10)) < 15:
 		speed -= 10
@@ -2673,6 +2850,8 @@ func finish() -> Dictionary:
 		xp += maxi(25, int(m.get("hpMax", 10)) * 2)
 	# Companion wounds carry between fights (synced back to the sheet).
 	var s := GameState.sheet()
+	s["conditions"] = s.get("conditions", []).filter(func(cd): return not _cond_name(cd).begins_with("raging"))
+	GameState.set_sheet(s)
 	var comps: Array = s.get("companions", [])
 	for m in c.get("combatants", []):
 		if str(m.get("id", "")).begins_with("cmp"):
