@@ -7,7 +7,7 @@ extends Node
 
 signal changed  # combat state mutated — panels re-render
 
-var _incap_re := RegEx.create_from_string("(?i)stunned|paralyz|unconscious|incapacitat|frozen|petrif|banished|turned|weary")
+var _incap_re := RegEx.create_from_string("(?i)stunned|paralyz|unconscious|incapacitat|frozen|petrif|banished|turned|weary|surprised")
 
 
 ## True while a list of foes is still arriving. Drawing the board lays the field, and
@@ -47,11 +47,18 @@ func difficulty() -> float:
 	return clampf(float(GameState.rule("difficulty", 1.0)), 0.5, 2.0)
 
 
+## Foes keep pace with the hero, +20% health a level, and the first two levels are a
+## start: at full health one bandit beat a new fighter in 38 fights of 100, now in 15.
+func _foe_pace() -> float:
+	var lv := int(GameState.sheet().get("level", 1))
+	return {1: 0.55, 2: 0.9}.get(lv, 1.0 + 0.2 * (lv - 1))
+
+
 func enemy_hp_guess(nm: String) -> int:
 	var blk := stat_block(nm)
 	if not blk.is_empty():
 		return maxi(1, roundi(randi_range(int(blk["hp_lo"]), int(blk["hp_hi"])) \
-			* (1.0 + 0.2 * (int(GameState.sheet().get("level", 1)) - 1)) * difficulty()))
+			* _foe_pace() * difficulty()))
 	var n := nm.to_lower()
 	var hp: int
 	if RegEx.create_from_string("(?i)dragon|giant|troll|ogre|golem|demon|wyvern|hydra|behemoth|titan|bear|owlbear|minotaur|elemental").search(n):
@@ -63,7 +70,7 @@ func enemy_hp_guess(nm: String) -> int:
 	else:
 		hp = 12 + randi() % 8
 	# Foes keep pace with the hero (+20%/level) and honor the table's rule.
-	return maxi(1, roundi(hp * (1.0 + 0.2 * (int(GameState.sheet().get("level", 1)) - 1)) * difficulty()))
+	return maxi(1, roundi(hp * _foe_pace() * difficulty()))
 
 
 ## Bestiary tiers → real stat blocks: a matched entry stats its foe by tier
@@ -616,7 +623,7 @@ func enter(enemy: String) -> String:
 		i += 1
 	var hp0 := enemy_hp_guess(enemy)
 	combatants.append({"id": "e1_" + enemy.replace(" ", ""), "name": enemy, "hp": hp0, "hpMax": hp0,
-		"ac": stat_block(enemy).get("ac"), "init": randi_range(1, 20), "side": "enemy", "conditions": []})
+		"ac": stat_block(enemy).get("ac", 12), "init": randi_range(1, 20), "side": "enemy", "conditions": []})
 	save({"active": true, "round": 1, "turn": 0, "combatants": combatants})
 	return "*Combat — %s!*" % enemy
 
@@ -631,7 +638,7 @@ func add_foe(enemy: String) -> void:
 	var hp := enemy_hp_guess(enemy)
 	var holder := str(current(c).get("id", ""))
 	c["combatants"].append({"id": "e%d_%s" % [c["combatants"].size(), enemy.replace(" ", "")],
-		"name": enemy, "hp": hp, "hpMax": hp, "ac": stat_block(enemy).get("ac"), "init": randi_range(1, 20),
+		"name": enemy, "hp": hp, "hpMax": hp, "ac": stat_block(enemy).get("ac", 12), "init": randi_range(1, 20),
 		"side": "enemy", "conditions": []})
 	# Reinforcements re-sort the order; the turn stays with whoever holds it. In the
 	# opening moment nobody does yet, and the quickest of them all goes first.
@@ -796,7 +803,7 @@ func offhand_followup(target_id: String, budget: Dictionary) -> Dictionary:
 ## The nearest square to `cell` this body fits on, clear of everyone in `pos`,
 ## and — when `home` is given — one the hero can walk to, `least` squares' walk away.
 ## Nowhere at all: `cell` itself, or [] when the caller has somewhere else to try.
-func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0, or_none := false) -> Array:
+func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0, or_none := false, most := 999) -> Array:
 	# R10 — search the whole board in rings, not just this column. A column-only
 	# scan strands a combatant on rock whenever its own column is solid, which
 	# is most of them in a cave.
@@ -815,7 +822,9 @@ func _free_seat(cell: Array, pos: Dictionary, span := 1, home := {}, least := 0,
 				var cand := [int(cell[0]) + dx, int(cell[1]) + dy]
 				if not can_stand(cand, span) or (not home.is_empty() and int(home.get(Vector2i(cand[0], cand[1]), -1)) < least):
 					continue
-				if least > 0 and distance(cand, pos["pc"]) < 5 + span:   # a long walk round, but only a wall away
+				if most < 999 and (int(home.get(Vector2i(cand[0], cand[1]), 999)) > most or not has_los(pos["pc"], cand)):
+					continue
+				if least > 0 and distance(cand, pos["pc"]) < mini(5, least - 1) + span:   # a long walk round, but only a wall away
 					continue
 				if footprint(cand, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
 					continue
@@ -3707,16 +3716,48 @@ func lay_battlefield(stencil: String, world: String, seed_val := 0) -> void:
 const NEAR := 8
 const FAR := 13
 
+## BT-15: how a fight opens, by the walk between the two sides: the least and the most.
+## `far` is two bands that spot each other. The other two begin in sight of each other,
+## where the story had them: three thugs at the bar used to start 65 ft off, outdoors.
+const OPENINGS := {"close": [2, 4], "open": [5, 8], "far": [NEAR, FAR]}
+
+
+func _walk_apart() -> Array:
+	return OPENINGS[str(data().get("opening", "far"))]
+
+
+## Called while they muster, before the field is laid. `crept` is the hero's Stealth, or
+## -1 for a fight nobody crept into. Unheard, the hero moves first and they lose their
+## first turn. → what to tell the player, or "".
+func open_as(how: String, crept := -1) -> String:
+	var c := data()
+	c["opening"] = how
+	save(c)
+	if crept < 0 or hostiles("pc").is_empty():
+		return ""
+	var dc := 10 + int(hostiles("pc").map(func(m): return _foe_save(m)).max())
+	if crept < dc:
+		return "They hear you coming: Stealth %d against %d." % [crept, dc]
+	for m in hostiles("pc"):
+		_lay_on(str(m["id"]), {"name": "surprised", "by": "surprise", "save": "", "left": 1})
+	c = data()
+	combatant("pc")["init"] = int(order(c)[0]["init"]) + 1
+	save(c)
+	return "They never hear you: Stealth %d against %d. You move first, and they lose their first turn." % [crept, dc]
+
+
 func _starts(rng: RandomNumberGenerator, widest: int, stencil: String) -> Dictionary:
 	var size := field_size()
 	var best := {}
 	var best_score := -1.0
+	var apart := _walk_apart()
 	for i in 40:
 		var at := [rng.randi_range(1, size.x - 1 - widest), rng.randi_range(1, size.y - 1 - widest)]
 		if not can_stand(at, widest):
 			continue
-		var ways: Dictionary = _walk_from(at, FAR, widest)["cost"]
-		var ring: Array = ways.keys().filter(func(k): return int(ways[k]) >= NEAR and distance(at, [k.x, k.y]) >= 6)
+		var ways: Dictionary = _walk_from(at, apart[1], widest)["cost"]
+		var ring: Array = ways.keys().filter(func(k): return int(ways[k]) >= apart[0] and distance(at, [k.x, k.y]) >= mini(6, apart[0]) \
+			and (apart[0] == NEAR or has_los(at, [k.x, k.y])))
 		if ring.is_empty():
 			continue
 		var one: Vector2i = ring[rng.randi() % ring.size()]
@@ -3790,9 +3831,11 @@ func ensure_positions() -> Dictionary:
 		if side == "enemy" and pos.has("pc"):
 			from = start["enemy"][int(row[side]) % start["enemy"].size()]
 			# A big one is seated where it can WALK to you, not where a goblin could.
-			var least := NEAR + (4 if int(b["range"]) > 0 else 0)
+			var apart := _walk_apart()
+			var least: int = apart[0] + (4 if int(b["range"]) > 0 and apart[0] == NEAR else 0)
+			var most: int = 999 if apart[0] == NEAR else apart[1] + 4
 			var ways: Dictionary = home if int(b["span"]) == 1 else _walk_from(pos["pc"], 999, int(b["span"]))["cost"]
-			var seat := _free_seat(from, pos, int(b["span"]), ways, least, true)
+			var seat := _free_seat(from, pos, int(b["span"]), ways, least, true, most)
 			if seat.is_empty():
 				seat = _free_seat(from, pos, int(b["span"]), home, least)     # you are somewhere it does not fit
 			pos[id] = seat

@@ -159,6 +159,7 @@ func read_spot(player_msg: String, gm_reply: String) -> void:
 	var said = JSON.parse_string(raw)
 	if said is Dictionary:
 		GameState.stand(str(said.get("place", "")), str(said.get("spot", "")), player_msg + " " + gm_reply)
+		chronicle_updated.emit()      # the header says where you are
 
 
 ## BT-14. IS THIS AN ATTACK, AND ON WHOM? 6 of 24 ordinary ways to say it opened the
@@ -174,7 +175,7 @@ func read_foes(player_msg: String, scene: String, told := false) -> String:
 	# who "Attack!" meant, the model picked the innkeeper.
 	var known: Array = GameState.cast().keys() + GameState.places().map(func(l): return str(l.get("lore", "")))
 	var there := Tags.bodies(scene.right(1500)).filter(func(b): return player_msg.containsn(b) or not known.any(func(k): return str(k).contains(b)))
-	if there.is_empty() or not LocalGM.available() or (plain == "nobody" and not told):
+	if there.is_empty() or not LocalGM.available() or Tags.hits_a_thing(player_msg) or (plain == "nobody" and not told and not Tags.points_at_someone(player_msg)):
 		return ""
 	var raw := await LocalGM.complete_json(
 		"The scene, as the narrator last told it: %s\n\nWhat the player does now: %s\n\n" % [scene.right(1500), player_msg.left(400)]
@@ -185,7 +186,11 @@ func read_foes(player_msg: String, scene: String, told := false) -> String:
 		+ "hit a thing, or go for someone who is not in the scene.",
 		'{"type":"object","required":["does","hurts"],"properties":{"does":{"type":"string","maxLength":90},"hurts":{"enum":%s}}}' % JSON.stringify(there + ["nobody"]))
 	var said = JSON.parse_string(raw)
-	return foes_from(str(said.get("hurts", "")), scene, player_msg) if said is Dictionary else ""
+	var who := str(said.get("hurts", "nobody")) if said is Dictionary else "nobody"
+	# The narrator called it a blow, or nobody could read it as anything else.
+	if who == "nobody" and (told and Tags.sounds_violent(player_msg) or Tags.points_at_someone(player_msg)):
+		who = Tags.most_named(there, scene)
+	return foes_from(who, scene, player_msg)
 
 
 ## The engine's half: nobody the scene does not have (R9-03), no friend, and as many as
@@ -206,7 +211,8 @@ func foes_from(who: String, scene: String, said := "") -> String:
 func in_scene(who: String, scene: String) -> bool:
 	var hay := scene.to_lower()
 	var nm := who.to_lower().strip_edges()
-	return nm != "" and (hay.contains(nm) or Array(nm.split(" ", false)).any(func(w): return w.length() >= 4 and hay.contains(w)))
+	# "two men" has a man in it, and none could be fought: "man" is not in "men".
+	return nm != "" and (hay.contains(nm) or Tags.bodies(scene).has(nm) or Array(nm.split(" ", false)).any(func(w): return w.length() >= 4 and hay.contains(w)))
 
 
 func read_trouble(player_msg: String, gm_reply: String) -> Dictionary:

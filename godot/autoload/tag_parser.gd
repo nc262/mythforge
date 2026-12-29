@@ -19,7 +19,7 @@ var _dice_re := RegEx.create_from_string("(?i)\\b(\\d{1,2})d(\\d{1,3})\\b\\s*([+
 ## to contain a bracket and the player's own aside has to survive.
 var _open_tag_re := RegEx.create_from_string("\\[\\[[^\\]\\n]*(?=\\n|$)")
 var _pseudo_tag_re := RegEx.create_from_string(
-	"(?i)\\[\\s*(?:active\\s+|passive\\s+)?(?:check|attack|damage|heal|gold|loot|spell-learned|time|xp|"
+	"(?i)\\[\\s*(?:active\\s+|passive\\s+)?(?:check|attack|spell-attack|roll|save|initiative|damage|heal|gold|loot|spell-learned|time|xp|"
 	+ "combat-start|combat-end|scene|companion|npc|terrain|mood|music|lore|portrait|"
 	+ "athletics|acrobatics|sleight of hand|stealth|arcana|history|investigation|nature|religion|"
 	+ "animal handling|insight|medicine|perception|survival|deception|intimidation|performance|persuasion)"
@@ -44,9 +44,19 @@ var _gap_re := RegEx.create_from_string("[ \\t]{2,}")
 var _blank_re := RegEx.create_from_string("\\n{3,}")
 
 
+## `[check ability=DEX]` is the tag with a bracket missing: it is read, not only hidden.
+var _half_tag_re := RegEx.create_from_string("(?i)(?<!\\[)\\[(check|attack|damage|heal|combat-start|combat-end|gold|loot|scene)\\s+([^\\[\\]\\n]*=[^\\[\\]\\n]*)\\](?!\\])")
+
+
+## Is this bracketed piece game-speak the player should never see?
+func is_debris(piece: String) -> bool:
+	return _pseudo_tag_re.sub(piece, "", true).strip_edges() == ""
+
+
 ## → {"clean": narration without tags, "tags": [{name, attrs:{k:v}}]}
 func parse(text: String) -> Dictionary:
 	var tags: Array = []
+	text = _half_tag_re.sub(text, "[[$1 $2]]", true)
 	for m in _tag_re.search_all(text):
 		var attrs := {}
 		for a in _attr_re.search_all(m.get_string(2)):
@@ -162,7 +172,7 @@ var _violent_re := RegEx.create_from_string(
 
 
 func sounds_violent(text: String) -> bool:
-	return not text.strip_edges().ends_with("?") and _violent_re.search(text) != null
+	return not text.strip_edges().ends_with("?") and (_violent_re.search(text) != null or points_at_someone(text))
 
 
 const _BODIES := "bandit|thug|goblin|orc|ogre|troll|wolf|wolves|bear|boar|rat|bat|spider|snake|hound|dog|dragon|giant|skeleton|zombie|ghoul|wraith|ghost|cultist|guard|soldier|knight|captain|sergeant|mercenary|raider|pirate|sailor|smuggler|thief|thieves|robber|assassin|archer|brute|warrior|warlord|chief|leader|man|men|woman|women|boy|figure|stranger|creature|beast|monster|thing|demon|devil|imp|kobold|gnoll|hobgoblin|minotaur|golem|construct|drone|robot|enforcer|ganger|punk|scavenger|priest|witch|wizard|mage|shaman|merchant|farmer|villager|noble|lord|king|queen|figure|shape|jotun|troop|trooper|agent|officer|scout|hunter|slaver|marauder|jackal|vampire|slime|wyrm|harpy|crow|lizard|crab|shark|keeper|magistrate|gunner|sniper|brigand|outlaw|[a-z]+(?:hand|master|keeper|monger|smith|guard|walker|lord|spawn|kin)"
@@ -208,9 +218,39 @@ func plain_target(text: String, scene: String) -> String:
 	for b in bodies(aimed):
 		if hay.contains(b):
 			return b
-	if Array(aimed.split(" ", false)).any(func(w): return w.length() > 3 and hay.contains(w)):
-		return ""
+	if Array(aimed.split(" ", false)).any(func(w): return (w.length() > 3 and hay.contains(w)) or w in ["one", "ones", "guy", "guys", "other", "others", "rest", "lot", "pair", "group", "gang", "bastard", "fool", "idiot"]):
+		return ""      # "the biggest one": there, but which takes reading
 	return "nobody"
+
+
+## A blow no reader can doubt, at somebody only pointed to: "I cut his throat", "I throw
+## my axe at the other one". Shoving or pulling her out of the way is not one.
+var _pointed_re := RegEx.create_from_string("(?i)\\b(?:(?:throw|swing|hurl|lunge|fire|thrust|shoot|slash|stab|strike)\\b(?:(?! and |[.!?;,]).){0,30}?\\bat\\s+|(?:attack|stab|slash|punch|kick|hit|strike|kill|slay|shoot|tackle|charge|rush|smash|slam|headbutt|bash|behead|cut|slit|break)\\s+(?:at |down )?)"
+	+ "(?:(?:him|them|her|both(?: of them)?)(?!\\s+(?:a|an|some|out|to|over|away|inside|home|back|off|free|loose|extra|up|that|the)\\b)(?!\\s+[a-z]+\\s+(?:free|loose))\\b|(?:his|her|their)\\s+(?:[a-z]+\\s+)?(?:throat|nose|head|face|jaw|skull|neck|arm|leg|knee|chest|back|belly|gut|hand|teeth|ribs)s?\\b"
+	+ "|(?:the|that|this)\\s+(?:[a-z]+\\s+){0,2}(?:one|ones|guy|guys|bastard|fool)\\b)"
+	+ "|\\b(?:crack|drive|smash|swing|break|bring|slam|ram|plant|bury|sink|stick|throw|hurl|shatter)\\b(?:(?! and |[.!?;,]).){0,30}?\\b(?:over|across|into|in|against|through|down on)\\s+(?:his|her|their|the\\s+(?:[a-z]+\\s+){0,2}[a-z]+'s)\\s+(?:[a-z]+\\s+)?(?:throat|nose|head|face|jaw|skull|neck|arm|leg|knee|chest|back|belly|gut|stomach|hand|teeth|ribs)s?\\b")
+var _look_re := RegEx.create_from_string("(?i)\\b(?:shoot|throw|fire|cast)\\s+(?:him|her|them|it|the [a-z]+)\\s+an?\\s+(?:[a-z]+\\s+){0,2}(?:look|glance|glare|smile|grin|wink|question)\\b")
+var _thing_re := RegEx.create_from_string("(?i)\\b(?:hit|strike|kick|punch|attack|slash|stab|smash|chop|bash|shoot|burn|break|cut|hack)\\s+(?:at |down |into )?(?:the|a|an|my|this|that)\\s+(?:[a-z]+\\s+){0,2}?(?:dummy|target|bullseye|door|gate|chest|lock|table|chair|barrel|crate|wall|window|tree|rope|post|statue|bottle|lamp|lantern|sign|log|rock|anvil|bag)\\b")
+
+
+func points_at_someone(text: String) -> bool:
+	return _maybe_re.search(text) == null and _pointed_re.search(text) != null
+
+
+func hits_a_thing(text: String) -> bool:
+	if _look_re.search(text) != null:
+		return true      # a dirty look hits nobody either
+	return _thing_re.search(text) != null and _pointed_re.search(text) == null and _body_re.search(text) == null
+
+
+## Whoever of these the page is mostly about.
+func most_named(who: Array, scene: String) -> String:
+	var hay := scene.to_lower()
+	var best := ""
+	for w in who:
+		if best == "" or hay.count(w.to_lower()) > hay.count(best.to_lower()):
+			best = w
+	return best
 
 
 func singular(nm: String) -> String:
@@ -235,6 +275,18 @@ func how_many(one: String, scene: String) -> int:
 		if not said.is_empty():
 			most = said.map(func(x): return int(_NUMBERS[x.get_string(1).to_lower()])).max()
 	return most
+
+
+var _creeps_re := RegEx.create_from_string("(?i)\\b(?:creep|crept|sneak|snuck|ambush|unseen|unheard|silently|quietly|asleep|sleeping|from behind|from hiding|from the shadows|back is turned|before (?:he|she|it|they) (?:see|notice|hear|wake))")
+var _shoots_re := RegEx.create_from_string("(?i)\\b(?:shoot|arrow|bow|crossbow|rifle|snipe|sling|open fire|from (?:the |my )?(?:bushes|trees|cover|rooftop|ledge|window|balcony))\\b")
+var _afar_re := RegEx.create_from_string("(?i)\\bfrom (?:afar|far away|far off|a distance|a long way)\\b|\\bat (?:long )?range\\b")
+
+
+## How the player says they start it → {"how": close / open / far, "creeps"}. What comes
+## of the creeping is a roll.
+func opening_of(text: String) -> Dictionary:
+	return {"how": "far" if _afar_re.search(text) != null else "open" if _shoots_re.search(text) != null else "close",
+		"creeps": _creeps_re.search(text) != null}
 
 
 func detect_player_attack(text: String) -> String:

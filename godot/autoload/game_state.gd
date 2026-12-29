@@ -1416,6 +1416,11 @@ func spot() -> String:
 	return str(state["world"].get("spot", "")) if state.get("world") is Dictionary else ""
 
 
+## Out of the last named place, on ground the chart has no name for.
+func out_of_town() -> bool:
+	return spot() != "" and bool(state["world"].get("away", false))
+
+
 ## The party is at `place`, which the chart has. → did it move?
 func arrive(place: String) -> bool:
 	var world: Dictionary = state.get("world") if state.get("world") is Dictionary else {}

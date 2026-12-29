@@ -869,6 +869,10 @@
    "still": true,
    "save": "dis"
   },
+  "surprised": {
+   "against": "adv",
+   "still": true
+  },
   "paralyzed": {
    "shown": "held",
    "against": "adv",

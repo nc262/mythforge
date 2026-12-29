@@ -19,11 +19,11 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
-| BT-15 | **The fight begins where the story left it.** Three thugs at the bar are three thugs in the right tavern now, but they start 35 to 75 ft away, some of them outdoors, and in a hall nobody is in sight 30 % of the time. Start close when you were talking, let an ambush go first, and make a tavern smaller than 175 x 145 ft. A fight the narrator starts in the same reply as you arrive is still laid out for the last place | feel | M |
+| BT-15 | **A fight in the reply that takes you somewhere new.** When the narrator starts it as you arrive, it is still laid out for the last place | feel | S |
 | BT-16 | **Words count in a fight.** An offer to let a bandit live was ignored once and answered well once, and nothing can come of it. A threat or an offer as an action: a roll against their nerve, and they yield, run or laugh | feature | M |
 | BT-17 | **Winning and losing leave something behind.** A won fight gives XP and no loot; being left for dead costs nothing at all | feature | M |
-| BT-18 | **Small things that broke the spell in one played hour.** "Roll PER check +0" and a check with no name; `[check Perception=...]` and `[spell-attack +7]` on the page; typing while a die spins loses your words and says the engine cannot be reached; `cmp0fights as they like` in the panel (`%.0s` does not hide a string in Godot, game.gd:2845); "Thug 1" in the telling | bug | S |
-| BT-19 | **A first fight you can win.** A level 1 fighter alone beats one bandit in 62 % of 200 simulated fights and two in 26 %; a goblin in 96 %. Bandits have 20 hp and hit for 7 against your 12 | feel | S |
+| BT-18 | **Small things that broke the spell in one played hour.** Typing while a die spins loses your words and says the engine cannot be reached; `cmp0fights as they like` in the panel (`%.0s` does not hide a string in Godot, search game.gd for it); "Thug 1" in the telling; the header says the market while you stand in its tavern | bug | S |
+| BT-19 | **Alone against two, past the first level.** A level 1 fighter beats one bandit in 85 % of 200 simulated fights, and two in 34 %; with a friend, two in 87 %. At level 3, alone against two, it is 18 % | feel | S |
 | AT-21 | **An unsolved trouble costs something different each time.** The town's price for ignoring one was `prices` in 5 of 6 reads and `trade` in the other, never a dangerous road or a lawless street. Cheapest idea, untested: the engine picks the least used of the four when the read says `prices` | feel | S |
 | AT-22 | **The day you arrive is calm in the story too.** The engine starts no trouble that day, but the narrator still described one on 2 of 4 turns that asked for news. Default: leave it, since it reads as a rumour, and judge it in play | feel | S |
 

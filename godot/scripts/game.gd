@@ -117,6 +117,7 @@ func _wire_signals() -> void:
 	Chronicle.chronicle_updated.connect(func():
 		if _panel_mode == "codex" and _sheet_panel.visible:
 			_render_codex()
+		_render_chips()
 		_auto_portrait())
 	$Margin/Split/ChatBox/Input/ShortRest.pressed.connect(func(): _rest("short"))
 	$Margin/Split/ChatBox/Input/LongRest.pressed.connect(func(): _rest("long"))
@@ -894,7 +895,9 @@ func _render_suggestions() -> void:
 			"Until the end of day %d. %s" % [int(rec["until"]), "Something will fight to keep them: be ready first." if ready else "The rite costs %d %s." % [int(rec["price"]), GameState.currency()]],
 			_hold_rite.bind(nm) if ready else _travel_to.bind(str(rec["place"])))
 	acts.append(["Look around", "I look around, taking in the details."])
-	if here != "":
+	if GameState.out_of_town():      # not the shop you walked away from
+		acts.append(["Search this place", "I search the %s carefully for anything of interest." % GameState.spot()])
+	elif here != "":
 		acts.append(["Search this place", "I search %s carefully for anything of interest." % here])
 		for l in GameState.places():
 			if l is Dictionary and str(l.get("name", "")) == here and str(l.get("shop", "")) != "":
@@ -1021,8 +1024,9 @@ func _send(raw: String) -> void:
 	if not Combat.active():
 		var foes := await _foes_of(msg, _last_scene)
 		if foes != "":
-			_start_combat(foes)
+			_start_combat(foes, "", msg)
 			opened = Combat.active()
+			_told_round = opened      # the page that opens it is told, not asked
 			var spell := _names_a_spell(msg)
 			if spell != "":      # the one you said waits in your hand, also while a quicker foe moves
 				_arm(spell)
@@ -1118,15 +1122,24 @@ func _flush_stream() -> void:
 		_dismiss_thinking()
 	while true:
 		var safe := _acc.substr(_shown)
-		var i := safe.find("[[")
+		var i := safe.find("[")
 		if i == -1:
-			var hold := 1 if safe.ends_with("[") else 0
-			_gm_rt.append_text(_bb(safe.substr(0, safe.length() - hold)))
-			_shown += safe.length() - hold
+			_gm_rt.append_text(_bb(safe))
+			_shown += safe.length()
 			_scroll_bottom()
 			return
 		_gm_rt.append_text(_bb(safe.substr(0, i)))
 		_shown += i
+		if safe.substr(i, 2) != "[[":
+			var piece := safe.substr(i)
+			var end := piece.find("]")
+			if end == -1 and piece.length() < 100:
+				return      # not closed yet: a tag short of a bracket, or somebody's aside
+			piece = piece.left(end + 1) if end != -1 else "["
+			if not Tags.is_debris(piece):
+				_gm_rt.append_text(_bb(piece))
+			_shown += piece.length()
+			continue
 		var j := safe.find("]]", i)
 		if j == -1:
 			return  # tag still streaming in — hold
@@ -1315,13 +1328,17 @@ func _on_done(_ok: bool) -> void:
 	var check: Dictionary = Tags.check_from_tags(parsed["tags"])
 	if check.is_empty():
 		check = Tags.detect_check(_last_scene)
+	check = Rules.legal_check(check, int(GameState.sheet().get("hpMax", 10)))
+	# In a fight the board hurts people, and a page that tells a round asks for nothing.
+	if Combat.active() and (_told_round or str(check.get("type", "")) == "damage"):
+		check = {}
 	# BT-14: the narrator took it for an attack where the read before the turn did not.
 	# One loose die with nobody at the end of it is not a fight; the board is.
 	if str(check.get("type", "")) == "attack" and not Combat.active() and not _told_round:
 		var foes := await _foes_of(_last_player_msg, _last_scene, true)
 		if foes != "":
-			_start_combat(foes)
-			check = {}
+			_start_combat(foes, "", _last_player_msg)
+		check = {}      # and with nobody to hit there is nothing to roll
 	Chronicle.record(_last_player_msg, str(parsed["clean"]))
 	# NOTE: "\b" in a GDScript literal is a backspace char, not a regex word
 	# boundary — the pattern must be "\\bTHE END\\b" or completion never fires.
@@ -1451,7 +1468,8 @@ func _apply_world_tags(tags: Array) -> void:
 				if str(r["note"]) != "":
 					_say_system(str(r["note"]).replace("*", ""))
 			"combat-start":
-				_start_combat(str(a.get("foes", a.get("foe", "Enemy"))))
+				if not _told_round:      # telling a round may not bring more of them into it
+					_start_combat(str(a.get("foes", a.get("foe", "Enemy"))))
 			"combat-end":
 				# Yours to talk your way to. Told what the dice did, the narrator may not
 				# send home a foe that is still fighting because another one ran.
@@ -1498,7 +1516,7 @@ func _apply_world_tags(tags: Array) -> void:
 		if foe != "":
 			if foe != "Enemy":      # as many as the page says, and never a friend of yours
 				foe = Chronicle.foes_from(foe, str(Tags.parse(_acc)["clean"]))
-			_start_combat(foe)
+			_start_combat(foe, "close")      # the page has them springing at you
 	_render_sheet()
 
 
@@ -1563,7 +1581,14 @@ func _sfx_for_cue(cue: String) -> String:
 	return ""  # unknown cue → nothing, rather than a wrong sound
 
 
-func _start_combat(foes: String) -> void:
+## `how`: see `Combat.OPENINGS`. `said`: the player's own words, when they began it.
+func _start_combat(foes: String, how := "open", said := "") -> void:
+	var crept := -1
+	if said != "":
+		var o := Tags.opening_of(said)
+		how = o["how"]
+		if o["creeps"]:
+			crept = int(Rules.resolve_check({"ability": "DEX", "skill": "Stealth"}, GameState.sheet(), GameState.inv())["total"])
 	var first := true
 	Combat.mustering = true
 	for part in foes.split(","):
@@ -1589,6 +1614,9 @@ func _start_combat(foes: String) -> void:
 				first = false
 			else:
 				Combat.add_foe(label)
+	var heard := Combat.open_as(how, crept) if not first and Combat.active() else ""
+	if heard != "":
+		_say_system(heard, "die")
 	Combat.mustering = false
 	Combat.changed.emit()
 	# THE MODE CHANGES HERE, AT THE CAUSE. It used to change only inside
@@ -2796,7 +2824,7 @@ func _render_combat() -> void:
 		# only decides which tiles dress it. Deterministic per fight, so a reload
 		# rebuilds the same field.
 		var kind := ""
-		if GameState.state["world"].get("away", false) if here != "" else false:
+		if GameState.out_of_town():
 			here = ""      # out on the road: the town's streets are not the ground here
 		for l in GameState.places():
 			if l is Dictionary and str(l.get("name", "")) == here:
@@ -3924,6 +3952,8 @@ func _render_chips() -> void:
 	var wx := str(c.get("wx", {}).get("name", "")) if c.get("wx") is Dictionary else ""
 	bits.append("%s %s · Day %d %s" % [Ui.ico("hourglass", 15), GameState.TIMES[clampi(int(c.get("ti", 0)), 0, GameState.TIMES.size() - 1)], int(c.get("day", 1)), wx])
 	var here := str(GameState.state.get("world", {}).get("here", "")) if GameState.state.get("world") is Dictionary else ""
+	if GameState.out_of_town():
+		here = _bb(GameState.spot().capitalize())
 	if here != "":
 		bits.append("%s %s" % [Ui.ico("compass", 15), here])
 	var quests = GameState.state.get("quests", [])

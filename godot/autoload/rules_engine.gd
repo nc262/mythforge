@@ -997,6 +997,54 @@ func prof_bonus(sheet: Dictionary) -> int:
 ## allowed to change the sheet. So a named skill the engine recognises wins, and
 ## `ability` is honoured only for bare ability checks and saves — which is where
 ## the tag is the only source there is.
+## BT-18: WHAT THE NARRATOR MAY ASK FOR. It calls for the roll; the sheet, the number to
+## beat and the size of a wound are the engine's. A played hour had it ask for "PER",
+## "Bardic" and "WIS,", and leave out the number, so that it decided who succeeded.
+## → a roll the sheet knows, or {} when there is none in what it said.
+const SKILL_WORDS := {"barter": "persuasion", "haggl": "persuasion", "charm": "persuasion", "diplom": "persuasion", "bluff": "deception", "lie": "deception", "lying": "deception",
+	"threat": "intimidation", "spot": "perception", "search": "investigation", "listen": "perception", "aware": "perception", "sneak": "stealth", "hide": "stealth",
+	"climb": "athletics", "jump": "athletics", "swim": "athletics", "dodge": "acrobatics", "balance": "acrobatics", "lore": "history", "magic": "arcana", "bard": "performance",
+	"sing": "performance", "track": "survival", "heal": "medicine", "lockpick": "sleight of hand", "steal": "sleight of hand", "pickpocket": "sleight of hand"}
+const DC_USUAL := 12
+
+func legal_check(check: Dictionary, hp_max: int) -> Dictionary:
+	if check.is_empty() or str(check.get("type", "")) in ["attack", "death"]:
+		return check
+	var c := check.duplicate()
+	if str(c.get("type", "")) == "damage":
+		c["most"] = maxi(1, ceili(hp_max / 2.0))      # a page may hurt you, not kill you
+		return c
+	var skill := str(c.get("skill", "")).to_lower().replace("-", " ").replace("_", " ").strip_edges()
+	if skill.contains("sav"):
+		skill = "saving throw"
+	elif skill != "" and skill != "initiative":
+		skill = _skill_in(skill)
+	var ab := RegEx.create_from_string("[^A-Z]").sub(str(c.get("ability", "")).to_upper(), "", true)
+	if not AB_NAME.has(ab.left(3)) or (ab.length() > 3 and str(AB_NAME[ab.left(3)]).to_upper() != ab):
+		if skill == "" and ab.length() >= 3:
+			skill = _skill_in(ab.to_lower())      # "PER"
+		ab = ""
+	if ab == "" and SKILL2AB.has(skill):
+		ab = str(SKILL2AB[skill])
+	if ab == "":
+		return {}
+	c["ability"] = ab.left(3)
+	c["skill"] = skill.capitalize().replace(" Of ", " of ") if skill != "saving throw" else skill
+	c["dc"] = clampi(int(c["dc"]), 5, 25) if int(c.get("dc", 0)) > 0 else DC_USUAL
+	return c
+
+
+func _skill_in(said: String) -> String:
+	var named: Array = SKILL2AB.keys().filter(func(s): return said.contains(s) or (said.length() >= 3 and s.begins_with(said)))
+	if not named.is_empty():      # "Perception or Insight": the first it says
+		named.sort_custom(func(a, b): return said.find(a) < said.find(b))
+		return named[0]
+	for w in SKILL_WORDS:
+		if said.contains(w):
+			return SKILL_WORDS[w]
+	return ""
+
+
 func check_ability(check: Dictionary) -> String:
 	var skill := str(check.get("skill", "")).to_lower()
 	if skill != "" and not skill.contains("sav") and SKILL2AB.has(skill):
@@ -1103,11 +1151,11 @@ func resolve_check(check: Dictionary, sheet: Dictionary, inv: Dictionary = {}) -
 		var sum := bonus
 		for v in rolls:
 			sum += v
-		var total := maxi(0, sum)
+		var total := clampi(sum, 0, int(check.get("most", 9999)))
 		var expr := "%dd%d (%s)%s" % [n, sides, ", ".join(rolls.map(func(x): return str(x))),
 			(" + %d" % bonus) if bonus > 0 else ((" − %d" % absi(bonus)) if bonus < 0 else "")]
 		var kind := "healing" if check.get("heal", false) else "damage"
-		return {"text": "*%s* → %s = **%d** %s" % [kind, expr, total, "healed" if check.get("heal", false) else "damage"], "total": total, "roll": total, "sides": sides}
+		return {"text": "*%s* → %s = **%d** %s" % [kind, expr, total, ("healed" if check.get("heal", false) else "damage") + (", and no more than that" if total < sum else "")], "total": total, "roll": total, "sides": sides}
 	# Plain ability/skill check or save.
 	var mod := check_mod(sheet, check)
 	var prof := is_proficient(sheet, check)

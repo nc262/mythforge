@@ -539,7 +539,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Combat.weapon_props("Longbow")["ranged"] == true)
 	assert(str(Combat.weapon_props("Longsword")["versatile"]) == "1d10")
 	var hp := Combat.enemy_hp_guess("goblin")
-	assert(hp >= 6 and hp <= 30)
+	assert(hp >= 3 and hp <= 30, "a first goblin has %d health" % hp)      # 6 to 12, at the pace of level 1
 	# Combat-start prose fallback
 	assert(Tags.detect_combat_start("A goblin lunges from the shadows!") == "Goblin")
 	assert(Tags.detect_combat_start("Roll for initiative!") == "Enemy")
@@ -551,6 +551,20 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Tags.detect_player_attack("I tear down the veils and charge the thing lurking in the corridor.") == "Thing")
 	assert(Tags.detect_player_attack("I look around, taking in the details.") == "")
 	assert(Tags.detect_player_attack("I ask the keeper about the road north.") == "")
+	# BT-18: a roll the sheet knows, against a number the engine set, or none at all.
+	for ask in [[{"ability": "PER", "skill": ""}, "WIS", "Perception", 12], [{"ability": "WIS,", "skill": "", "dc": 15}, "WIS", "", 15], [{"ability": "INT", "skill": "Bardic"}, "INT", "Performance", 12],
+			[{"ability": "", "skill": "Perception or Insight", "dc": 90}, "WIS", "Perception", 25], [{"ability": "DEX", "skill": "Sleight-of-Hand"}, "DEX", "Sleight of Hand", 12], [{"ability": "", "skill": "save"}, "", "", 0], [{"ability": "", "skill": "", "dc": 13}, "", "", 0]]:
+		var lc := Rules.legal_check(ask[0], 12)
+		assert(str(lc.get("ability", "")) == ask[1] and str(lc.get("skill", "")) == ask[2] and int(lc.get("dc", 0)) == ask[3], "asked for %s, the engine rolls %s" % [ask[0], lc])
+	for i in 20:
+		assert(int(Rules.resolve_check(Rules.legal_check({"type": "damage", "n": 9, "sides": 12, "bonus": 5}, 12), GameState.sheet())["total"]) <= 6, "a page took more than half your health")
+	assert(str(Tags.parse("He lunges. [check ability=DEX]")["tags"][0]["attrs"]["ability"]) == "DEX" and Tags.parse("A door. [spell-attack +7]")["clean"] == "A door." and Tags.parse("She winks [as ever].")["clean"].contains("[as ever]"), "a tag short of a bracket is on the page")
+	assert(Chronicle.in_scene("man", "Two men sit by a fire.") and not Chronicle.in_scene("wolf", "Two men sit by a fire."), "men by the fire, and no man to fight")
+	for said in ["I cut his throat", "I throw my axe at the other one", "I rush both of them", "I slam his head on the bar", "I smash a bottle over his head", "I crack my mug across the closest guy's jaw"]:
+		assert(Tags.points_at_someone(said), "not read as a blow: %s" % said)
+	for said in ["I shoot her a smile", "I shove her behind the bar", "I cut her free", "I cut him loose", "I rush her out of the door", "Should I kill him?", "I kick a chair and walk up to him", "I threaten to cut his throat", "I throw a coin on the bar and stare at them"]:
+		assert(not Tags.points_at_someone(said), "read as a blow: %s" % said)
+	assert(Tags.hits_a_thing("I hit the dummy with my sword") and not Tags.hits_a_thing("I hit the guard by the door"), "a thing and a person are mixed up")
 	# BT-14: the plain ones need no model; the rest are left to it ("") or refused.
 	var _yard := "Three thugs have the keeper backed against the bar. A giant spider watches. The nearest deckhand of two deckhands yawns."
 	for said in {"I shoot an arrow at the thugs": "Thug x3", "I swing my cutlass at the nearest deckhand!": "Deckhand x2", "I kick the giant spider": "Spider",
@@ -4827,6 +4841,29 @@ func _battle_rules() -> void:
 			for x in Combat.field_size().x:
 				for y in Combat.field_size().y:
 					assert(Combat._impassable([x, y]) or walk.has(Vector2i(x, y)), "%s: nobody can get to %d,%d" % [at, x, y])
+	# BT-15: begun where the story had them, they start near, in sight, and not touching.
+	var opened_ms := Time.get_ticks_msec()
+	var lost := 0
+	for stencil in Combat.STENCILS:
+		for how in ["close", "open"]:
+			for sd in 6:
+				_stage([0, 0], {"Bandit 1": [0, 0], "Bandit 2": [0, 0], "Archer": [0, 0]})
+				Combat.save_positions({})
+				Combat.open_as(how)
+				Combat.lay_battlefield(stencil, "embervale", sd)
+				Combat.ensure_positions()
+				for id in ["Bandit 1", "Bandit 2", "Archer"]:
+					var off := Combat.gap(Combat.cells_of("pc"), Combat.cells_of(id))
+					assert(off >= 2, "%s %s %d: %s starts within reach of you" % [stencil, how, sd, id])
+					lost += int(off > (8 if how == "close" else 12) or not Combat.has_los(Combat.cell_of("pc"), Combat.cell_of(id)))
+	assert(lost <= 5, "%d foes of 252 you were talking to start far off or out of sight" % lost)
+	print("  openings: %d of 252 foes out of sight or far off; 84 fields in %d ms" % [lost, Time.get_ticks_msec() - opened_ms])
+	_stage([0, 0], {"Bandit 1": [5, 0], "Bandit 2": [6, 0]})
+	assert(Combat.open_as("close", 1).contains("hear you") and not Combat.has_cond("Bandit 1", "surprised"), "a clumsy step still surprised them")
+	assert(Combat.open_as("close", 30).contains("never hear") and Combat._incapable(Combat.combatant("Bandit 2")) and str(Combat.order(Combat.data())[0]["id"]) == "pc", "unheard, and they are ready for you all the same")
+	Combat.shake_off("Bandit 1")
+	assert(not Combat.has_cond("Bandit 1", "surprised"), "the surprise outlasts their first turn")
+	assert(Tags.opening_of("I creep up behind him and stab him") == {"how": "close", "creeps": true} and Tags.opening_of("I shoot her from the bushes")["how"] == "open", "how a fight begins is not read from the words")
 	assert(cornered <= 3, "%d foes of 252 have nowhere to run" % cornered)
 	runs.sort()
 	assert(runs[0] >= 1 and runs[42] >= 6, "you start on the doorstep: %s" % [runs])
