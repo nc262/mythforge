@@ -1022,6 +1022,10 @@ func _send(raw: String) -> void:
 	var msg := raw.strip_edges()
 	if msg == "":
 		return
+	if not Combat.pc_down().is_empty():      # told so in the prompt, the narrator still let the dying swing a sword
+		Ui.shake(_msg)
+		_say_system("You are down — roll your death save.", "skull")
+		return
 	_msg.text = ""
 	_set_check({})
 	_say_me(_bb(msg))
@@ -1060,6 +1064,10 @@ func _send(raw: String) -> void:
 		_turns_since_tick = 0
 		GameState.advance_time(1)
 		_render_chips()
+	if Combat.active() and not opened and Tags.words_of(msg) != "":
+		if Mode.can("combat_action") and not _sweeping and str(Combat.current(Combat.data()).get("id", "")) == "pc" and await _speak_up(msg):
+			return
+		msg += "\n[Nobody gives up over it: only the board can say who does.]"
 	var beats: Array = await Chronicle.recall(msg)
 	if opened:      # or the page tells a hit that the board has not rolled
 		msg += "\n[That starts the fight. Tell only the moment before the first blow, in 2 or 3 sentences: nobody is hurt yet, no spell has gone off, and the board rolls the dice, so ask for no roll.]"
@@ -2254,6 +2262,10 @@ func _on_combat_action(meta) -> void:
 		return
 	if m == "flee":
 		await _flee()
+	elif m == "yield":
+		_ask_to_yield()
+	elif m.begins_with("say:"):
+		await _talk_to(m.get_slice(":", 2), m.get_slice(":", 1))
 	elif m == "door":
 		var swung := Combat.swing_door()
 		if swung != "":
@@ -2296,6 +2308,81 @@ func _on_combat_action(meta) -> void:
 			_say_system(str(did["msg"]), "boot")
 	elif m.begins_with("atk:"):
 		_strike(m.substr(4))
+
+
+## A threat or an offer, rolled. `words`: what the player typed, told at once; from the
+## board it is told with the round. → false when nobody could be asked
+func _talk_to(id: String, how: String, words := "") -> bool:
+	var scene := Composer.fight_text()
+	var r: Dictionary = Combat.parley(id, how)
+	if r.has("why"):
+		_say_system(str(r["why"]))
+		return false
+	_sweeping = true
+	await _animate_die(20, int(r["roll"]), str(Combat.WORDS[how][1]))
+	_sweeping = false
+	_say_me(_md(str(r["msg"])))
+	_round_gm.append(('I say: "%s"\n' % words if words != "" else "") + str(r["msg"]))
+	var over: bool = Combat.won()
+	if not over:
+		_render_combat()
+		if words == "":
+			return true
+	var notes := "\n".join(_round_gm)
+	_round_gm = []
+	if over:
+		_end_combat()
+		notes += "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]" + _left_behind
+	_last_player_msg = words if words != "" else notes
+	_told_round = true
+	_stream(Composer.fight_turn(notes, scene))
+	return true
+
+
+## Typed words that could end a fight. → true if that is this turn's page.
+func _speak_up(msg: String) -> bool:
+	var how := Tags.words_of(msg)
+	if how == "give up":
+		_ask_to_yield()
+		return true
+	var id := Combat.listener(msg, how)
+	if id == "":
+		var foes: Array = Combat.hostiles("pc")
+		_say_system(Combat.words_why(str(foes[0]["id"]), how) if foes.size() == 1 else "Nobody here will hear that now.")
+		return false
+	return await _talk_to(id, how, msg)
+
+
+## Giving up costs what losing does, but not the blood: ask first.
+func _ask_to_yield() -> void:
+	var by := Combat.takes_surrender()
+	if by == "":
+		_say_system("There is nobody here to surrender to, or nothing they would want from you.")
+		return
+	var dlg := ConfirmationDialog.new()
+	Ui.dress_dialog(dlg)
+	dlg.get_theme_stylebox("panel").set_content_margin_all(20)
+	dlg.title = "Give up?"
+	dlg.dialog_text = "They will take half your %s and the best thing in your pack that you are not wearing, and let you go." % GameState.currency()
+	dlg.ok_button_text = "Give up"
+	dlg.get_cancel_button().text = "Fight on"
+	add_child(dlg)
+	dlg.popup_centered()
+	dlg.canceled.connect(dlg.queue_free)
+	dlg.confirmed.connect(func():
+		dlg.queue_free()
+		if not Combat.active():
+			return
+		var before := "" if _round_gm.is_empty() else "\n".join(_round_gm).replace("*", "") + "\n"
+		_round_gm = []
+		_arm("")
+		_end_combat(false)
+		var lost := GameState.robbed_by(by)
+		_say_system("You give up. The %s took %s, and lets you go. Beat one of their kind to get it back." % [by, lost], "skull")
+		_render_sheet()
+		_last_player_msg = "I give up the fight."
+		_told_round = true
+		_stream(Composer.envelope("%s[I threw down my weapon and gave up. They took %s, gave me my weapon back with a laugh, and left. Nobody was killed over it. Narrate that briefly.%s]" % [before, lost.replace("your ", "my "), GameState.here_pin()])))
 
 
 func _my_turn() -> bool:
@@ -2916,6 +3003,9 @@ func _render_combat() -> void:
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
 			row += "   [url=atk:%s]%s %s%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16), str(Combat.WAYS.get(Combat.way(), "attack")).to_lower(),
 				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
+			var words: Array = Combat.WORDS.keys().filter(func(k): return mine and Combat.words_why(str(m["id"]), k) == "")
+			if not words.is_empty():
+				row += "\n   " + "   ".join(words.map(func(k): return "[url=say:%s:%s]%s %d%%[/url]" % [k, m["id"], str(Combat.WORDS[k][0]).to_lower(), Combat.words_odds(str(m["id"]), k)]))
 		elif hp <= 0 and m.get("side") == "enemy":
 			row += "   ✝"
 		elif hp <= 0:
@@ -2941,7 +3031,7 @@ func _leaving(c: Dictionary, mine: bool) -> String:
 	if way.is_empty():
 		return "[url=cend]End combat[/url]" if Combat.way_out("pc", true).is_empty() else "[color=%s]No way out[/color]" % Ui.c("ink_dim").to_html(false)
 	_battle_grid.way_out = way["path"].back()
-	return "[url=flee]%s[/url]" % ("Get out ›" if bool(Combat.leg(way, int(Combat.move_budget(c)["left"]))["out"]) else "Run for it [color=%s]%d ft[/color]" % [Ui.c("ink_dim").to_html(false), (int(way["costs"].back()) + 1) * Combat.FEET_PER_CELL])
+	return ("[url=yield]Give up[/url]   " if Combat.takes_surrender() != "" else "") + "[url=flee]%s[/url]" % ("Get out ›" if bool(Combat.leg(way, int(Combat.move_budget(c)["left"]))["out"]) else "Run for it [color=%s]%d ft[/color]" % [Ui.c("ink_dim").to_html(false), (int(way["costs"].back()) + 1) * Combat.FEET_PER_CELL])
 
 
 ## The initiative rail: everyone in the fight as a face, in turn order —

@@ -2490,6 +2490,106 @@ func lose_heart(id: String) -> String:
 	return "*%s, %s, loses its nerve (WIS save %s %+d = **%d** vs %d) and **runs for it**.*" % [_named(m), why, sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
 
 
+# ── Words in a fight (BT-16) ────────────────────────────────────────────────
+## A threat sends them running; mercy has them drop everything and go. Either is a bonus
+## action and a roll against how badly it is going for them.
+const WORDS := {"threaten": ["Threaten", "Intimidation"], "spare": ["Offer mercy", "Persuasion"]}
+
+
+## What it takes to talk `id` out of this fight, or 0 for one that cannot be talked to.
+func words_dc(id: String, how: String) -> int:
+	var m := combatant(id)
+	var kind := str(traits_of(str(m.get("name", "")))["nerve"])
+	if m.get("side") != "enemy" or int(m.get("hp", 0)) <= 0 or kind == "none" or undead(m) or has_cond(id, "routed") or leaves_behind(_kind_of(m)) in ["", "parts"] \
+			or (how == "spare" and leaves_behind(_kind_of(m)) != "coin"):
+		return 0
+	var all: Array = data()["combatants"]
+	var up := func(side: String) -> int: return all.filter(func(x): return x.get("side") == side and int(x.get("hp", 0)) > 0).size()
+	var fell: int = all.filter(func(x): return x.get("side") == "enemy" and int(x.get("hp", 0)) <= 0).size()
+	var you := combatant("pc")
+	var hurt := float(m["hp"]) / maxf(1.0, float(m["hpMax"]))
+	var dc := 12 if kind == "low" else 15
+	dc -= 6 if hurt <= 0.25 else 3 if hurt <= 0.5 else 0
+	dc -= mini(4, 2 * fell)
+	dc += 3 if up.call("enemy") > up.call("ally") else -2 if up.call("enemy") < up.call("ally") else 0
+	dc += 4 if int(you.get("hp", 1)) * 3 <= int(you.get("hpMax", 1)) else 0
+	dc += 3 if how == "spare" and hurt > 0.5 and fell == 0 else 0      # mercy, from somebody who is not winning
+	return clampi(dc, 5, 25)
+
+
+## Why `id` will not hear it now, or "".
+func words_why(id: String, how: String) -> String:
+	var m := combatant(id)
+	var dc := words_dc(id, how)
+	if int(combatant("pc").get("hp", 0)) <= 0:
+		return "You are down."
+	if dc == 0:
+		return "%s is past talking to." % _named(m)
+	if bool(_budget(data()).get("bonusUsed", false)) or _incapable(combatant("pc")):
+		return "Your bonus action is spent this turn."
+	if distance(cell_of("pc"), cell_of(id)) > 12 or not has_los(cell_of("pc"), cell_of(id)):
+		return "%s cannot hear you from there." % _named(m)
+	if dc >= int(m.get("heard", 99)):
+		return "%s has heard you. It would have to be going worse for them." % _named(m)
+	return ""
+
+
+func words_odds(id: String, how: String) -> int:
+	var p := clampf((21 - words_dc(id, how) + Rules.check_mod(GameState.sheet(), {"skill": WORDS[how][1], "ability": "CHA"})) / 20.0, 0.0, 1.0)
+	return roundi(100.0 * (p * p if Rules.hampered(GameState.sheet()) else p))
+
+
+## → {msg, roll, came: "yields" / "runs" / "stands" / "laughs"}, or {why}
+func parley(id: String, how: String) -> Dictionary:
+	var why := words_why(id, how)
+	if why != "":
+		return {"why": why}
+	var m := combatant(id)
+	var dc := words_dc(id, how)
+	var c := data()
+	_budget(c)["bonusUsed"] = true
+	m["heard"] = dc
+	save(c)
+	var r: Dictionary = Rules.resolve_check({"skill": WORDS[how][1], "ability": "CHA", "dc": dc}, GameState.sheet(), GameState.inv())
+	var by := int(r["total"]) - dc
+	var person := leaves_behind(_kind_of(m)) == "coin"
+	var came := "laughs" if by <= -5 and person else "stands" if by < 0 else "yields" if person and (how == "spare" or by >= 5 or way_out(id).is_empty()) else "runs"
+	var line := "*You %s. %s*" % ["threaten %s" % _named(m).replace("The ", "the ") if how == "threaten" else "offer %s mercy" % _named(m).replace("The ", "the "), str(r["text"]).replace("*", "")]
+	match came:
+		"yields":
+			m["yielded"] = true
+			depart(id)
+			line += "\n*%s **yields**: drops the weapon, hands over the purse and goes.*" % _named(m)
+		"runs":
+			_lay_on(id, {"name": "routed"})
+			line += "\n*%s **breaks and runs**.*" % _named(m)
+		"laughs":
+			line += "\n*%s **laughs at you**.*" % _named(m)
+		_:
+			line += "\n*%s **does not listen**.*" % _named(m)
+	return {"msg": line, "roll": int(r["roll"]), "came": came}
+
+
+## Who typed words are for: the one they name, else the nearest who would hear them.
+func listener(text: String, how: String) -> String:
+	var ears: Array = hostiles("pc").map(func(m): return str(m["id"])).filter(func(id): return words_why(id, how) == "")
+	ears.sort_custom(func(a, b): return distance(cell_of("pc"), cell_of(a)) < distance(cell_of("pc"), cell_of(b)))
+	for id in ears:
+		if text.containsn(str(combatant(id)["name"])):
+			return id
+	for id in ears:
+		if text.containsn(_kind_of(combatant(id))):
+			return id
+	return ears[0] if not ears.is_empty() else ""
+
+
+## Somebody here who would take your purse and let you go, or "".
+func takes_surrender() -> String:
+	var worn: Array = GameState.inv().get("equipped", {}).values().map(func(x): return str(x))
+	var worth: bool = int(GameState.sheet().get("gold", 0)) > 0 or GameState.inv()["items"].any(func(it): return not str(it.get("id", "")) in worn)
+	return _robber() if worth and not GameState.on_loan() and int(GameState.sheet()["hp"]) > 0 else ""
+
+
 ## Everyone still standing against you is running.
 func all_routed() -> bool:
 	var foes: Array = data()["combatants"].filter(func(m): return m.get("side") == "enemy" and int(m.get("hp", 0)) > 0)
@@ -4162,7 +4262,7 @@ func _spoils() -> Dictionary:
 	var empty := 1.0      # the chance that nobody had anything
 	var got: Array = []
 	var dire := false
-	for m in foes.filter(func(m): return int(m.get("hp", 1)) <= 0 and not m.has("gone")):
+	for m in foes.filter(func(m): return int(m.get("hp", 1)) <= 0 and (not m.has("gone") or m.has("yielded"))):
 		var nm := _kind_of(m)
 		match leaves_behind(nm):
 			"coin":
@@ -4200,7 +4300,7 @@ func _spoils() -> Dictionary:
 		count[it["name"]] = int(count.get(it["name"], 0)) + 1
 	for nm in count:
 		said.append(str(nm).strip_edges() + (" x%d" % count[nm] if count[nm] > 1 else ""))
-	var lines: Array = ["You take %s from the fallen." % " and ".join(said)] if not said.is_empty() else []
+	var lines: Array = ["You take %s from the beaten." % " and ".join(said)] if not said.is_empty() else []
 	for m in foes:
 		var back := GameState.take_back(_kind_of(m))
 		if back != "":

@@ -3304,6 +3304,56 @@ func _hero_turn(fresh := false) -> void:
 
 
 ## Two foes and the hero on bare open ground, exactly where the rule needs them.
+## BT-16: threats, mercy and giving up.
+func _check_words() -> void:
+	for w in [["Surrender and I'll let you live!", "spare"], ["Drop your weapons and nobody else has to die", "spare"], ["I offer them mercy", "spare"], ["I tell him he can still walk away", "spare"], ["I'll spare your life", "spare"],
+			["Drop the knife or I'll gut you!", "threaten"], ["I threaten the bandit", "threaten"], ["Give it up, you're next", "threaten"], ["Run while you can!", "threaten"], ["I try to intimidate them", "threaten"],
+			["I surrender", "give up"], ["I drop my sword and put my hands up", "give up"], ["Please don't kill me, take my gold", "give up"],
+			["I swing at his legs", ""], ["I run to the door", ""], ["I look for a way out", ""], ["Hold on, Talia!", ""], ["I leave my cover and shoot", ""]]:
+		assert(Tags.words_of(w[0]) == w[1], "\"%s\" is heard as '%s'" % [w[0], Tags.words_of(w[0])])
+	var was := GameState.state.duplicate(true)
+	var s := GameState.sheet()
+	s.merge({"gold": 20, "level": 1, "xp": 0, "exhaustion": 0, "conditions": [], "hp": 24, "hpMax": 24, "abilities": {"STR": 16, "DEX": 10, "CON": 14, "INT": 10, "WIS": 10, "CHA": 10}, "profSkills": []}, true)
+	GameState.set_sheet(s)
+	var fresh := func():
+		_stage([5, 5], {"Bandit 1": [7, 5], "Bandit 2": [8, 5], "Skeleton 1": [9, 5], "Wolf 1": [5, 8]})
+		Combat._budget(Combat.data())["bonusUsed"] = false
+	fresh.call()
+	assert(Combat.words_dc("Skeleton 1", "threaten") == 0 and Combat.words_dc("Wolf 1", "spare") == 0 and Combat.words_dc("Wolf 1", "threaten") > 0, "you can bargain with a skeleton, or offer a wolf terms")
+	var sure := Combat.words_dc("Bandit 1", "threaten")
+	assert(Combat.words_dc("Bandit 1", "spare") > sure, "mercy means nothing from somebody who is not winning")
+	Combat.combatant("Bandit 1")["hp"] = 50
+	assert(Combat.words_dc("Bandit 1", "threaten") == sure - 6 and Combat.words_dc("Bandit 1", "spare") == sure - 6, "bleeding, it listens no better")
+	Combat.combatant("pc")["hp"] = 5
+	assert(Combat.words_dc("Bandit 1", "threaten") == sure - 2, "it does not smell your blood")
+	Combat.combatant("pc")["hp"] = 0
+	assert(Combat.words_why("Bandit 1", "threaten") != "", "the dying drive a bargain")
+	var came := {}
+	var odds := 0
+	for i in 300:
+		fresh.call()
+		Combat.combatant("Bandit 1")["hp"] = 90
+		odds = Combat.words_odds("Bandit 1", "spare")
+		var gold := int(GameState.sheet()["gold"])
+		var r := Combat.parley("Bandit 1", "spare")
+		came[r["came"]] = int(came.get(r["came"], 0)) + 1
+		assert(Combat.parley("Bandit 2", "spare").has("why"), "two speeches in one turn")
+		Combat._budget(Combat.data())["bonusUsed"] = false
+		assert(Combat.words_why("Bandit 1", "spare") != "", "asked again, with nothing changed")
+		if r["came"] == "yields":
+			assert(not Combat.positions().has("Bandit 1") and int(Combat._spoils()["gold"]) >= 2 and int(GameState.sheet()["gold"]) > gold, "it yielded and kept its purse")
+		else:
+			Combat.combatant("Bandit 1")["hp"] = 40
+			assert(Combat.words_why("Bandit 1", "spare") == "", "worse off, and it still will not listen")
+	assert(absf(int(came.get("yields", 0)) / 300.0 - odds / 100.0) < 0.12 and int(came.get("laughs", 0)) > 0 and not came.has("runs"), "the card says %d%%: %s" % [odds, came])
+	print("  words: mercy to a hurt bandit works %d%% of the time: %s" % [odds, came])
+	# Giving up: they take what a lost fight would, and no blood.
+	fresh.call()
+	assert(Combat.takes_surrender() == "Bandit", "nobody to give up to")
+	assert(Combat.listener("You there, Bandit 2, drop it!", "threaten") == "Bandit 2" and Combat.listener("Drop it!", "threaten") == "Bandit 1", "the words went to somebody else")
+	GameState.state = was
+
+
 ## BT-17: what a fight leaves behind, won or lost.
 func _check_spoils() -> void:
 	var was := GameState.state.duplicate(true)
@@ -4593,6 +4643,7 @@ func _running_away() -> void:
 	Combat.lose_heart("Goblin")
 	assert(Combat.combatant("Goblin")["asked"] == ["hurt"], "badly hurt is a reason")
 	_check_spoils()
+	_check_words()
 	# It runs without a blow, for the nearest rim that is not past you, twice its walk a turn.
 	_stage([4, 5], {"Goblin": [5, 5]})
 	Combat._lay_on("Goblin", {"name": "routed"})

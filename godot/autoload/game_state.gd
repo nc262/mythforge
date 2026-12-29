@@ -2610,8 +2610,16 @@ func left_for_dead(by: String) -> String:
 	var s := sheet()
 	s["exhaustion"] = maxi(1, int(s.get("exhaustion", 0)))      # one: further along the engine does not enforce
 	set_sheet(s)
-	var lost: Array = []
-	if by != "" and not on_loan():      # that purse is the price of your life
+	var lost := "" if on_loan() else robbed_by(by)      # that purse is the price of your life
+	advance_time(2)
+	return "You come round hours later on 1 HP, worn out: your skill rolls are at disadvantage until a long rest.%s" % (
+		" The %s took %s. Beat one of their kind to get it back." % [by, lost] if lost != "" else "")
+
+
+## What `by` takes off you, and the quest to get it back. → "7 gold and your rope", or ""
+func robbed_by(by: String) -> String:
+	var s := sheet()
+	if by != "":
 		var gold := ceili(int(s.get("gold", 0)) / 2.0)
 		var v := inv()
 		var worn: Array = v.get("equipped", {}).values().map(func(x): return str(x))
@@ -2627,11 +2635,10 @@ func left_for_dead(by: String) -> String:
 		if gold > 0:
 			add_gold(-gold)
 		if gold > 0 or not loose.is_empty():
-			lost.append(_loot_words(rec))
+			var words := _loot_words(rec)      # before it is added to what they had already
 			_file_taken(rec)
-	advance_time(2)
-	return "You come round hours later on 1 HP, worn out: your skill rolls are at disadvantage until a long rest.%s" % (
-		" The %s took %s. Beat one of their kind to get it back." % [by, lost[0]] if not lost.is_empty() else "")
+			return words
+	return ""
 
 
 func _loot_words(rec: Dictionary) -> String:

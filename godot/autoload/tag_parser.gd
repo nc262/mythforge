@@ -233,6 +233,16 @@ var _look_re := RegEx.create_from_string("(?i)\\b(?:shoot|throw|fire|cast)\\s+(?
 var _thing_re := RegEx.create_from_string("(?i)\\b(?:hit|strike|kick|punch|attack|slash|stab|smash|chop|bash|shoot|burn|break|cut|hack)\\s+(?:at |down |into )?(?:the|a|an|my|this|that)\\s+(?:[a-z]+\\s+){0,2}?(?:dummy|target|bullseye|door|gate|chest|lock|table|chair|barrel|crate|wall|window|tree|rope|post|statue|bottle|lamp|lantern|sign|log|rock|anvil|bag)\\b")
 
 
+## Words meant to end a fight → "spare", "threaten", "give up" or "".
+var _giveup_re := RegEx.create_from_string("(?i)\\b(?:i|we)(?:'ll| will)? (?:surrender|yield|give up|give in)\\b|\\b(?:i|we) (?:drop|throw down|lay down) (?:my|our) (?:weapon|sword|blade|axe|bow|gun|staff|mace|dagger)s?\\b|\\b(?:please )?(?:don't kill me|spare me|take my (?:gold|money|purse))\\b")
+var _spare_re := RegEx.create_from_string("(?i)\\b(?:spare (?:him|her|them|you|your|the|his|their)|mercy|quarter|let (?:you|him|her|them|the [a-z]+) (?:live|go|walk|leave)|(?:won't|will not) (?:hurt|kill|harm)|(?:no one|nobody)(?: else)? (?:has|needs) to die|(?:doesn't|don't|does not|do not) have to (?:die|end)|truce|walk away|you can (?:still )?(?:leave|go|live))\\b")
+var _threat_re := RegEx.create_from_string("(?i)\\b(?:surrender|yield|give (?:up|it up|in)|stand down|threaten|intimidate|scare|frighten|(?:drop|throw down|lay down|put down) (?:your|his|her|their|the) (?:weapon|sword|blade|axe|bow|club|gun|knife|knives|dagger)s?|run (?:while|now|or|away)|leave (?:now|while|or)|or (?:die|you die|i'll|i will|else)|you're next|you will die|you'll die)\\b")
+
+
+func words_of(text: String) -> String:
+	return "give up" if _giveup_re.search(text) != null else "spare" if _spare_re.search(text) != null else "threaten" if _threat_re.search(text) != null else ""
+
+
 func points_at_someone(text: String) -> bool:
 	return _maybe_re.search(text) == null and _pointed_re.search(text) != null
 
