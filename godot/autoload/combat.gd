@@ -251,6 +251,8 @@ func _inflict(id: String, word: String, nm: String, turns := 1) -> void:
 		cd["soak"] = beast_soak()
 	if word == "bardic":
 		cd.merge({"bless": GameState._bard_die(GameState.sheet()), "save": "", "left": 100}, true)
+		if str(GameState.sheet().get("subclass", "")) == "College of Valor":
+			cd["valor"] = true
 	if word == "haste" and id == "pc":      # you are quick from this moment
 		var c := data()
 		move_budget(c)["left"] = int(move_budget(c)["left"]) + pc_move_cells()
@@ -303,10 +305,22 @@ func _save_mod(id: String, ability: String) -> int:
 
 ## Aura of Protection: your CHA on the saves of everyone of yours within 10 ft, and on yours.
 func aura(id: String) -> int:
-	if combatant(id).get("side") != "ally" or not GameState.has_trait("Aura of Protection") or int(GameState.sheet()["hp"]) <= 0 \
-			or _incapable(combatant("pc")) or gap(cells_of("pc"), cells_of(id)) * FEET_PER_CELL > 10:
+	if not GameState.has_trait("Aura of Protection") or not _beside(id):
 		return 0
 	return maxi(1, Rules.ability_mod(int(GameState.sheet()["abilities"].get("CHA", 10))))
+
+
+## One of yours, within 10 ft of you and you on your feet: where a paladin's auras reach.
+func _beside(id: String) -> bool:
+	return combatant(id).get("side") == "ally" and int(GameState.sheet()["hp"]) > 0 and not _incapable(combatant("pc")) \
+		and gap(cells_of("pc"), cells_of(id)) * FEET_PER_CELL <= 10
+
+
+## Fear finds no hold on this one: Aura of Courage, the Oath of Devotion, or a monk's own calm.
+func fearless(id: String) -> bool:
+	if id == "pc" and GameState.has_trait("Stillness of Mind"):
+		return true
+	return (GameState.has_trait("Aura of Courage") or str(GameState.sheet().get("subclass", "")) == "Oath of Devotion") and _beside(id)
 
 
 ## A blow that landed may leave its mark: a save, or down, slowed, or afraid of it.
@@ -317,7 +331,7 @@ func _leave_mark(att: Dictionary, id: String, a := {}) -> String:
 	var word := str(a["leaves"])
 	var m := combatant(id)
 	var from := str(att.get("id", ""))
-	if word == "" or int(m.get("hp", 0)) <= 0 or has_cond(id, word) or (word == "frightened" and m.get("braved", []).has(from)):
+	if word == "" or int(m.get("hp", 0)) <= 0 or has_cond(id, word) or (word == "frightened" and (m.get("braved", []).has(from) or (fearless(id) and not GameState.has_trait("Stillness of Mind")))):
 		return ""
 	var f := {"mode": "", "save_mod": _save_mod(id, LEAVES[word]), "dc": 8 + int(a["mod"]), "bless": 4 if has_cond(id, "bless") else 0}
 	if id == "pc" and ((word == "frightened" and GameState.has_trait("Brave")) or (LEAVES[word] == "STR" and GameState.raging())):
@@ -366,7 +380,7 @@ func shake_off(id: String) -> String:
 		if cd is Dictionary and cd.has("by"):
 			var word := str(_fx({"conditions": [cd]})[0]["shown"])
 			cd["left"] = int(cd.get("left", 10)) - 1
-			var free: bool = int(cd["left"]) <= 0 or (id == "pc" and _cond_name(cd) == "frightened" and GameState.has_trait("Stillness of Mind"))
+			var free: bool = int(cd["left"]) <= 0 or (_cond_name(cd) == "frightened" and fearless(id))
 			if str(cd.get("save", "")) != "" and not free:
 				var f := {"mode": "", "save_mod": _save_mod(id, str(cd["save"])), "dc": int(cd.get("dc", Rules.spell_save_dc(GameState.sheet()))), "bless": 4 if has_cond(id, "bless") else 0}
 				var sv := _save(f, id)
@@ -1202,7 +1216,7 @@ func helps(nm: String, id: String) -> bool:
 
 
 func aid_says(nm: String) -> String:
-	return {"bardic": "+1d%d to their next attack, and to every save before it" % GameState._bard_die(GameState.sheet()), "bless": "+1d4 to every attack and save", "haste": "twice as fast, +2 AC and one more attack each turn. Worn out for a turn when it ends",
+	return {"bardic": "+1d%d to their next attack%s, and to every save before it" % [GameState._bard_die(GameState.sheet()), " and its damage" if str(GameState.sheet().get("subclass", "")) == "College of Valor" else ""], "bless": "+1d4 to every attack and save", "haste": "twice as fast, +2 AC and one more attack each turn. Worn out for a turn when it ends",
 		"invisible": "hard to hit, strikes with advantage, and nobody gets a parting blow",
 		"beast": "a great wolf: %d HP to lose before their own, and jaws that knock down" % beast_soak()}.get(aid_word(nm), "")
 
@@ -1542,6 +1556,8 @@ func available_reactions(total: int, ac: int, shot := false) -> Array:
 		out.append("deflect")
 	if s.get("feats", []).has("Lucky") and GameState.feature_uses_left("Lucky") > 0:
 		out.append("luck")
+	if GameState.misty():
+		out.append("mist")
 	return out
 
 
@@ -1577,6 +1593,8 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 	var after := _hurt_pc(dmg)
 	var down := int(after["hp"]) <= 0
 	var mark := "" if down else _leave_mark(enemy, "pc")
+	if data().get("_mist", false):
+		mark += _to_mist(down)
 	return {"msg": "*The %s hits you%s%s for **%d damage** (%d/%d left).%s*" % [enemy["name"],
 			" — **CRIT!**" if crit else "", (" — " + note) if note != "" else "", dmg,
 			int(after["hp"]), int(after["hpMax"]),
@@ -1584,6 +1602,36 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 		"gm": "[The %s hit me for %d (%d/%d HP).%s Narrate the blow briefly.]" % [enemy["name"], dmg,
 			int(after["hp"]), int(after["hpMax"]), (" I am down and must roll death saves." if down else "") + (str(after["lost"]) + mark).replace("\n", " ")],
 		"down": down}
+
+
+## Misty Escape: struck, and gone, to wherever within 60 ft is furthest from them all,
+## out of their sight if there is such a place. Unseen until the end of your next turn.
+func _to_mist(down: bool) -> String:
+	var c := data()
+	c.erase("_mist")
+	save(c)
+	if down:
+		return ""
+	var foes := hostiles("pc").map(func(m): return cells_of(str(m["id"])))
+	var best: Array = []
+	var top := -INF
+	for key in steps("Shadow Step"):      # any step of 60 ft
+		var at := [int(str(key).get_slice(",", 0)), int(str(key).get_slice(",", 1))]
+		var score := 0.0
+		for f in foes:
+			score += minf(gap([at], f), 12.0) / foes.size() + (0.0 if has_los(f[0], at) else 4.0)
+		if score > top:
+			top = score
+			best = at
+	if best.is_empty():
+		return ""
+	var pos := positions()
+	var far := distance(pos["pc"], best) * FEET_PER_CELL
+	pos["pc"] = best
+	save_positions(pos)
+	if not has_cond("pc", "invisible"):
+		_lay_on("pc", {"name": "invisible", "by": "the mist", "from": "pc", "save": "", "left": 1 + int(str(current(data()).get("id", "")) == "pc")})
+	return "\n*You come apart into mist, and are %d ft away, where nobody can see you.*" % far
 
 
 ## The hero's wounds live on the sheet and on the board. Being hurt can break the
@@ -1862,6 +1910,10 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 			if _cond_name(cd) == "hexed" or (_cond_name(cd) == "marked" and spell == ""):
 				a["extras"].append({"n": 1, "sides": 6, "why": cd["by"]})
 				f["notes"].append(["%s — +1d6" % cd["by"], "gold"])
+		for cd in att.get("conditions", []):
+			if _cond_name(cd) == "bardic" and cd.has("valor"):
+				a["extras"].append({"n": 1, "sides": int(cd["bless"]), "why": "Valor"})
+				f["notes"].append(["Valor — +1d%d damage" % int(cd["bless"]), "gold"])
 		if level(from) > level(to):
 			a["mod"] = int(a["mod"]) + EDGE
 			f["notes"].append(["From above, +%d to hit" % EDGE, "gold" if att.get("side") == "ally" else "danger"])
@@ -2031,6 +2083,31 @@ func turn_undead() -> String:
 
 func near_foes() -> Array:
 	return hostiles("pc").filter(func(m): return gap(cells_of("pc"), cells_of(str(m["id"]))) * FEET_PER_CELL <= 10 and not has_cond(str(m["id"]), "frightened"))
+
+
+## Preserve Life: five hit points a level, to whoever within 30 ft is worst off, and
+## nobody past half of what they can have.
+func _wanting() -> Array:
+	var out: Array = data()["combatants"].filter(func(m): return m.get("side") == "ally" and not is_dead(m) and _short(m) > 0 \
+		and gap(cells_of("pc"), cells_of(str(m["id"]))) * FEET_PER_CELL <= 30)
+	out.sort_custom(func(p, q): return float(p["hp"]) / float(p["hpMax"]) < float(q["hp"]) / float(q["hpMax"]))
+	return out
+
+
+func _short(m: Dictionary) -> int:
+	@warning_ignore("integer_division")
+	return int(m["hpMax"]) / 2 - int(m["hp"])
+
+
+func preserve_life() -> String:
+	var pool := 5 * int(GameState.sheet().get("level", 1))
+	var got: Array[String] = []
+	for m in _wanting():
+		var n := mini(pool, _short(m))
+		if n > 0:
+			pool -= n
+			got.append(_mend(str(m["id"]), n))
+	return "*Preserve Life — light goes out from you to the worst hurt: %s.*" % ", ".join(got)
 
 
 func fey_presence() -> String:

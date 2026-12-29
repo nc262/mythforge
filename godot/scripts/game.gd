@@ -2196,9 +2196,7 @@ func _on_combat_action(meta) -> void:
 	elif m.begins_with("spl:"):
 		_cast_in_combat(m.substr(4).uri_decode())
 	elif m.begins_with("meta:"):
-		Combat.set_bend("" if Combat.bend() == m.substr(5) else m.substr(5))
-		_battle_grid._look()
-		_render_combat()
+		_bend("" if Combat.bend() == m.substr(5) else m.substr(5))
 	elif m == "pow":
 		_stronger()
 	elif m.begins_with("way:"):
@@ -2260,6 +2258,9 @@ func _walk_pc(path: Array) -> bool:
 		if await _take_blow(Combat.enemy_turn(Combat.combatant(h), true)):
 			_sweeping = false
 			_flush_round_gm()
+			return false
+		if Combat.distance(Combat.cell_of("pc"), path[0]) > 0:      # gone into the mist, and off this road
+			_sweeping = false
 			return false
 		if Combat.has_cond("pc", "prone"):
 			_sweeping = false
@@ -2617,6 +2618,12 @@ func _stronger() -> void:
 		return
 	Combat.set_power(0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1)
 	_battle_grid._look()
+
+
+func _bend(how: String) -> void:
+	Combat.set_bend(how)
+	_battle_grid._look()
+	_render_combat()
 
 
 ## The mending or blessing in your hand, on whoever was clicked.
@@ -3938,6 +3945,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_spell(-1)
 		elif event.is_action_pressed("mf_roll"):   # no roll is waiting: it puts more into the spell
 			_stronger()
+		elif event.is_action_pressed("mf_bend"):
+			var all: Array = [""] + Combat.bends(_armed_spell)
+			_bend(all[(all.find(Combat.bend()) + 1) % all.size()])
 		elif event.is_action_pressed("ui_cancel") and _armed_spell != "":
 			_arm("")
 		elif event.is_action_pressed("ui_left"):

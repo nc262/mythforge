@@ -255,9 +255,13 @@ Rough: the numbers below have been simulated, not played.
 | Indomitable | works by itself: the first save you fail is rolled again, once a long rest |
 | Fey Presence | an action, once a rest: foes within 10 ft save on WIS or are frightened for two of their turns |
 | Tides of Chaos | costs no action: advantage on your next attack. Your next spell with a price then surges (`_surged`), for good, for ill or for a frog, and the tides are yours again |
-| Metamagic | with a spell in hand: Quicken it for 3 mana (bonus action), or Twin it for its price again (a second target, never the same one). `META`, `bends` |
+| Metamagic | with a spell in hand: Quicken it for 3 mana (bonus action), or Twin it for its price again (a second target, never the same one). Right stick on a pad. `META`, `bends` |
 | Hex, Hunter's Mark | bonus action, no save, kept up: a d6 on every hit of yours, spells too for Hex. When the one that has it falls, moving it costs no mana |
-| Bardic Inspiration | in a fight it is given like a spell, to a friend or to yourself, within 60 ft |
+| Bardic Inspiration | in a fight it is given like a spell, to a friend or to yourself, within 60 ft. From the College of Valor the die is on the damage too |
+| Aura of Courage, Oath of Devotion | no blow frightens you, or a friend within 10 ft of you, while you are up (`fearless`) |
+| Preserve Life | an action, for a Channel Divinity: 5 HP a level to whoever within 30 ft is worst hurt, nobody past half (`preserve_life`) |
+| Misty Escape | Archfey, level 6, asked for when a blow lands, once a rest: you take it, then stand up to 60 ft off, furthest from them and out of sight if there is such a place, unseen to the end of your next turn (`_to_mist`) |
+| Slow Fall | does nothing: no fight has anything to fall from |
 
 - Dice on top of a weapon's are `extras` on the attack (`_add_extras`), so the card's range,
   the roll and a critical all count them. `ways()` lists the swings this hero has right now.

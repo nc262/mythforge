@@ -3576,6 +3576,56 @@ func _waking_features() -> void:
 	assert(int(Combat.forecast("pc", "Ogre")["bless"]) == 0, "and not kept")
 	Combat.npc_blow(Combat.combatant(pal), "Ogre")
 	assert(int(Combat.forecast(pal, "Ogre")["bless"]) == 0, "for one blow")
+	# From the College of Valor the same die is on the damage too, for the same one blow.
+	var hurts := int(Combat.forecast(pal, "Ogre")["hi"])
+	GameState.state["sheet"]["subclass"] = "College of Valor"
+	Combat._budget(Combat.data())["bonusUsed"] = false
+	Combat.player_aid("Bardic Inspiration", pal)
+	assert(int(Combat.forecast(pal, "Ogre")["hi"]) == hurts + 8)
+	Combat.npc_blow(Combat.combatant(pal), "Ogre")
+	assert(int(Combat.forecast(pal, "Ogre")["hi"]) == hurts)
+	# No fear within 10 ft of the oath or the aura, while the paladin is up. The ogre's own fear is not theirs.
+	for oath in [["Oath of Devotion", []], ["", ["Aura of Courage (…)"]]]:
+		GameState.state["sheet"].merge({"cls": "Paladin", "subclass": oath[0], "features": oath[1]}, true)
+		assert(Combat.fearless("pc") and Combat.fearless(pal) and not Combat.fearless("Ogre"), str(oath))
+		pos[pal] = [9, 5]
+		Combat.save_positions(pos)
+		assert(not Combat.fearless(pal), "out of reach")
+		pos[pal] = [5, 5]
+		Combat.save_positions(pos)
+	Combat._lay_on(pal, {"name": "frightened", "by": "the fear", "from": "Ogre", "save": "WIS", "dc": 99, "left": 3})
+	Combat.shake_off(pal)
+	assert(not Combat.has_cond(pal, "frightened"), "and what was there goes")
+	GameState.state["sheet"]["features"] = []
+	assert(not Combat.fearless(pal))
+	# Preserve Life: five a level to the worst hurt, nobody past half, for a Channel Divinity.
+	GameState.state["sheet"].merge({"cls": "Cleric", "subclass": "Life Domain", "level": 5, "features": ["Channel Divinity (1/rest)"], "featUses": {}, "hp": 90}, true)
+	Combat.combatant("pc")["hp"] = 90
+	Combat._budget(Combat.data())["attacksLeft"] = Combat._budget(Combat.data())["attacksMax"]
+	assert(GameState.sheet()["features"].has("Preserve Life"))
+	Combat.combatant(pal)["hp"] = 0
+	assert(GameState.feature_uses_left("Preserve Life") == 1 and GameState.use_feature("Preserve Life") != "")
+	assert(int(Combat.combatant(pal)["hp"]) == 20 and int(GameState.sheet()["hp"]) == 95 and Combat.spent(""), "20 brings the friend to half, the 5 left over are yours")
+	assert(GameState.feature_uses_left("Channel Divinity") == 0 and GameState.feature_uses_left("Preserve Life") == 0)
+	# Misty Escape: out of reach and out of sight, once a rest, and only on your feet.
+	be.call("Warlock", 5, "The Archfey", [])
+	stage.call({"Ogre": [5, 5]})
+	assert(not Combat.available_reactions(15, 12).has("mist"), "from level 6")
+	GameState.state["sheet"]["level"] = 6
+	assert(Combat.available_reactions(15, 12).has("mist"))
+	for dmg in [10, 999]:
+		GameState.state["sheet"].merge({"hp": 200, "conditions": []}, true)
+		Combat.combatant("pc")["conditions"] = []
+		pos = Combat.positions()
+		pos["pc"] = [4, 5]
+		Combat.save_positions(pos)
+		Combat.save(Combat.data().merged({"_mist": true}, true))
+		var told := Combat.resolve_enemy_hit(Combat.combatant("Ogre"), dmg, false, "")
+		var off := Combat.distance(Combat.cell_of("pc"), [5, 5])
+		assert((off >= 6 and Combat.has_cond("pc", "invisible") and str(told["msg"]).contains("mist")) if dmg == 10 else (off == 1 and not Combat.has_cond("pc", "invisible")), "%d: %d squares off" % [dmg, off])
+		assert(not Combat.data().has("_mist"))
+	GameState.spend_use("Misty Escape")
+	assert(not Combat.available_reactions(15, 12).has("mist"), "once a rest")
 	GameState.state["sheet"] = was
 
 

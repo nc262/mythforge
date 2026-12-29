@@ -1118,7 +1118,7 @@
    },
    {
     "name": "College of Valor",
-    "line": "Your inspiration adds to allies\u2019 damage or AC; you fight in armor with martial weapons."
+    "line": "Your inspiration adds to a friend\u2019s damage too; you fight in armor with martial weapons."
    }
   ],
   "Warlock": [
@@ -1140,6 +1140,7 @@
   "Abjurer": "Arcane Ward",
   "Wild Magic": "Tides of Chaos",
   "War Domain": "Guided Strike",
+  "Life Domain": "Preserve Life",
   "College of Lore": "Cutting Words",
   "The Archfey": "Fey Presence",
   "Way of Shadow": "Shadow Step"

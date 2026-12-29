@@ -8,7 +8,7 @@ extends AcceptDialog
 signal resolved(dmg: int, note: String)
 
 var pend: Dictionary = {}     # {enemy, total, ac, dmg, crit}
-var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock", "deflect", "luck"]
+var reactions: Array = []     # subset of ["shield", "dodge", "parry", "mock", "deflect", "luck", "mist"]
 
 
 func _ready() -> void:
@@ -79,6 +79,13 @@ func _ready() -> void:
 			else:
 				resolve.call(int(pend["dmg"]), "you push your luck, and it hits all the same"))
 		box.add_child(b6)
+	if reactions.has("mist"):
+		var b7 := _ico_button("moon", "Misty Escape — take it, and be up to 60 ft away, unseen")
+		b7.pressed.connect(func():
+			GameState.spend_use("Misty Escape")
+			Combat.save(Combat.data().merged({"_mist": true}, true))
+			resolve.call(int(pend["dmg"]), "it lands, and you let go of your shape"))
+		box.add_child(b7)
 	add_child(box)
 	confirmed.connect(func(): resolve.call(int(pend["dmg"]), ""))
 	# Escape or the X used to void the blow and leave the round waiting for ever.

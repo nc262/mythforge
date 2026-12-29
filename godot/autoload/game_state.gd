@@ -557,6 +557,8 @@ func sheet() -> Dictionary:
 		s["mana"] = Rules.mana_from_slots(s)
 		s["features"] = s.get("features", []).map(func(f): return str(f).replace("slots return", "spell power returns").replace("regain slots", "regain spell power"))
 	s.erase("slots")
+	if str(s.get("subclass", "")) == "Life Domain" and not s.get("features", []).has("Preserve Life"):   # chosen before it did anything
+		s["features"] = s.get("features", []) + ["Preserve Life"]
 	if not s.has("stamina"):   # a save from before it opens rested
 		s["stamina"] = Rules.stamina_max(s)
 		s["features"] = s.get("features", []).map(func(f): return str(f).replace("level HP, once per rest", "level HP, for stamina").replace("extra action, once per rest", "extra action, for stamina").replace("on STR — 2/rest", "on STR, for stamina"))
@@ -1131,14 +1133,16 @@ const FEATURE_ACTIONS := {
 	"Tides of Chaos": {"rest": "long", "uses": 1},
 	"Indomitable": {"rest": "long", "uses": 1},
 	"Lucky": {"rest": "long", "uses": 3},
+	"Preserve Life": {"uses": 1},      # paid for with a Channel Divinity
+	"Misty Escape": {"rest": "short", "uses": 1},
 }
 
 
 ## Asked for when a blow comes in (reaction_prompt.gd), never on your own turn.
-const ANSWERS := ["Combat Maneuver", "Cutting Words", "Indomitable"]
+const ANSWERS := ["Combat Maneuver", "Cutting Words", "Indomitable", "Misty Escape"]
 ## What the rest take of your turn in a fight.
 const FEATURE_TURN := {"Second Wind": "bonus action", "Rage": "bonus action", "Arcane Ward": "bonus action", "Bardic Inspiration": "bonus action",
-	"Vow of Enmity": "bonus action", "Sacred Weapon": "bonus action", "Fey Presence": "action",
+	"Vow of Enmity": "bonus action", "Sacred Weapon": "bonus action", "Fey Presence": "action", "Preserve Life": "action",
 	"Lay on Hands": "action", "Channel Divinity": "action", "Wild Shape": "action"}
 
 
@@ -1155,6 +1159,8 @@ func feature_action_key(feature: String) -> String:
 
 
 func feature_uses_left(key: String) -> int:
+	if key == "Preserve Life":
+		return feature_uses_left("Channel Divinity")
 	if Rules.STAMINA_COST.has(key):
 		@warning_ignore("integer_division")
 		return int(sheet()["stamina"]) / int(Rules.STAMINA_COST[key])
@@ -1179,7 +1185,7 @@ func feature_why(key: String) -> String:
 	if key == "Arcane Ward" and _under("arcane ward"):
 		return "Your ward still stands."
 	if not Combat.active():      # or an hour's rest would be worth several of them
-		return "%s is for the thick of a fight." % key if key in ["Second Wind", "Action Surge", "Vow of Enmity", "Sacred Weapon", "Fey Presence", "Tides of Chaos"] else ""
+		return "%s is for the thick of a fight." % key if key in ["Second Wind", "Action Surge", "Vow of Enmity", "Sacred Weapon", "Fey Presence", "Tides of Chaos", "Preserve Life"] else ""
 	if str(Combat.current(Combat.data()).get("id", "")) != "pc" or int(s["hp"]) <= 0:
 		return "It is not your turn."
 	var b := Combat._budget(Combat.data())
@@ -1191,9 +1197,16 @@ func feature_why(key: String) -> String:
 		return "Your %s is spent this turn." % feature_turn(key)
 	if key == "Channel Divinity" and Combat.turnable().is_empty():
 		return "There are no undead within 30 ft to turn."
+	if key == "Preserve Life" and Combat._wanting().is_empty():
+		return "Nobody within 30 ft is below half."
 	if key == "Fey Presence" and Combat.near_foes().is_empty():
 		return "Nobody is within 10 ft to see it."
 	return "You are not hurt." if key in ["Second Wind", "Lay on Hands"] and int(s["hp"]) >= int(s["hpMax"]) else ""
+
+
+## An Archfey warlock, from level 6, once a rest.
+func misty() -> bool:
+	return str(sheet().get("subclass", "")) == "The Archfey" and int(sheet().get("level", 1)) >= 6 and feature_uses_left("Misty Escape") > 0
 
 
 func spend_use(key: String) -> void:
@@ -1212,7 +1225,8 @@ func use_feature(key: String) -> String:
 		s["stamina"] = int(s["stamina"]) - int(Rules.STAMINA_COST[key])
 	elif not shed:
 		var used: Dictionary = s.get("featUses", {})
-		used[key] = int(used.get(key, 0)) + 1
+		var purse := "Channel Divinity" if key == "Preserve Life" else key
+		used[purse] = int(used.get(purse, 0)) + 1
 		s["featUses"] = used
 	if Combat.active() and FEATURE_TURN.has(key):
 		var fight := Combat.data()
@@ -1263,6 +1277,9 @@ func use_feature(key: String) -> String:
 			note = "*Sacred Weapon — your weapon burns with quiet light: **+%d** to hit for ten rounds.*" % shine
 		"Fey Presence":
 			note = Combat.fey_presence()
+		"Preserve Life":
+			note = Combat.preserve_life()
+			s["hp"] = sheet()["hp"]
 		"Tides of Chaos":
 			Combat.save(Combat.data().merged({"_tides": true}, true))
 			note = "*Tides of Chaos — luck bends your way: advantage on your next attack. Your next real spell will go strange.*"

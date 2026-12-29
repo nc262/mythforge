@@ -18,6 +18,7 @@ const ACTIONS := {
 	"mf_menu": JOY_BUTTON_START,   # focus the message box
 	"mf_spell_next": JOY_BUTTON_RIGHT_SHOULDER,   # combat: the next spell you can cast
 	"mf_spell_prev": JOY_BUTTON_LEFT_SHOULDER,    # B puts it away
+	"mf_bend": JOY_BUTTON_RIGHT_STICK,   # combat: Quicken or Twin the spell in hand
 }
 
 

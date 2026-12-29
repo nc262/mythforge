@@ -618,7 +618,9 @@ func _woken(asked: Array) -> void:
 	# Quicken shows with a spell in hand, costs what it says, and goes away with the spell.
 	_game._on_combat_action("spl:Fire%20Bolt")
 	_ck(_game._armed_spell == "Fire Bolt" and _game._combat_panel.text.contains("[url=meta:quick]"), "woken: a cantrip flew before it could be quickened")
-	_game._on_combat_action("meta:quick")
+	for want in ["quick", "twin", "", "quick"]:      # the right stick goes round them
+		_press("mf_bend")
+		_ck(Combat.bend() == want, "woken: the stick gave '%s', not '%s'" % [Combat.bend(), want])
 	_ck(_game._battle_grid._cost_rows("Fire Bolt").any(func(r): return str(r[0]).begins_with("Costs 3 of")), "woken: the card does not say what quickening costs")
 	_game._on_grid_token(str(foe["id"]))
 	await _pump(asked)
@@ -649,11 +651,40 @@ func _woken(asked: Array) -> void:
 			b.pressed.emit()
 	_ck(got.size() == 2 and str(got[1]).contains("luck") and GameState.feature_uses_left("Lucky") == 2, "woken: luck did nothing: %s" % [got])
 	_game._arm("")
+	_press("mf_bend")
+	_ck(Combat.bend() == "", "woken: bent a spell with none in hand")
+	# Preserve Life is on the panel and in the sheet's list; the mist is a button when a blow comes.
+	GameState.state["sheet"].merge({"cls": "Cleric", "subclass": "Life Domain", "hp": 30, "featUses": {}}, true)
+	Combat.combatant("pc")["hp"] = 30
+	Combat._budget(Combat.data())["attacksLeft"] = 5
+	_game._render_sheet()
+	_game._render_combat()
+	_ck(_game._combat_panel.text.contains("[url=feat:Preserve"), "woken: the panel has no Preserve Life")
+	_game._on_combat_action("feat:Preserve%20Life")
+	_ck(int(GameState.sheet()["hp"]) == 55, "woken: Preserve Life left you on %d" % int(GameState.sheet()["hp"]))
+	GameState.state["sheet"].merge({"cls": "Warlock", "subclass": "The Archfey", "level": 6}, true)
+	_bring_one_near()
+	var stood: Array = Combat.cell_of("pc")
+	_misted(foe)
+	await _pump(asked)
+	_ck(Combat.distance(stood, Combat.cell_of("pc")) >= 3 and Combat.has_cond("pc", "invisible"), "woken: the mist left you at %s, from %s" % [Combat.cell_of("pc"), stood])
+	_ck(GameState.feature_uses_left("Misty Escape") == 0, "woken: the mist was free")
 	_game._end_combat()
 	await _pump(asked)
 	GameState.state["sheet"] = was
 	GameState.state["inv"] = kit
 	print("  woken: quickened, frenzied, inspired and lucky")
+
+
+## A blow comes in, and the mist is the answer.
+func _misted(foe: Dictionary) -> void:
+	_game._ask_reaction.call_deferred({"enemy": foe, "total": 30, "ac": 10, "dmg": 5, "crit": false, "mod": 0}, Combat.available_reactions(30, 10))
+	await get_tree().process_frame
+	for b in _game.find_children("*", "Button", true, false):
+		if b.text.begins_with("Misty Escape"):
+			b.pressed.emit()
+			return
+	_ck(false, "woken: no button for the mist")
 
 
 ## A monk by hand: the links are there, a flurry gives two blows, an arrow can be slapped away.
@@ -1611,7 +1642,7 @@ func _check_multiclass() -> void:
 ## every focus-driving ui_* action a joypad event; the grid pad cursor must
 ## emit the SAME signal a mouse click does.
 func _check_controller() -> void:
-	for a in ["mf_roll", "mf_end_turn", "mf_menu", "mf_spell_next", "mf_spell_prev"]:
+	for a in ["mf_roll", "mf_end_turn", "mf_menu", "mf_spell_next", "mf_spell_prev", "mf_bend"]:
 		_ck(InputMap.has_action(a), "pad: missing action %s" % a)
 	for a2 in ["ui_accept", "ui_cancel", "ui_up", "ui_down", "ui_left", "ui_right"]:
 		var has_joy := false
