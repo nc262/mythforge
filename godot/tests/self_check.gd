@@ -817,6 +817,8 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_dying_and_back()
 	_aid_and_control()
 	_lasting_spells()
+	_control_spells()
+	_foes_cast()
 	_area_spells()
 	_board_objects()
 
@@ -3354,6 +3356,137 @@ func _lasting_spells() -> void:
 	GameState.state["sheet"] = was
 
 
+## Haste, vanishing, banishing and new shapes.
+func _control_spells() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "features": [], "feats": [], "subclass": "", "conditions": [], "hp": 200, "hpMax": 200, "mana": 99999,
+		"spells": ["Haste", "Greater Invisibility", "Banishment", "Polymorph", "Bless"].map(func(n): return {"name": n, "level": Rules.spell_named(n)["level"]})}, true)
+	var again := func(): Combat._budget(Combat.data())["attacksLeft"] = 1
+	var to_turn := func(id: String):
+		while str(Combat.current(Combat.data())["id"]) != id:
+			Combat.next_turn()
+	var stage := func(foes: Dictionary):
+		_stage([4, 5], foes)
+		Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 60, "hpMax": 60, "ac": 12, "init": 5, "side": "ally", "conditions": []})
+		Combat.save_positions(Combat.positions().merged({"cmp0": [5, 5]}, true))
+	# Haste on you: from this moment, one more blow than your action buys, and the crash after.
+	stage.call({"Goblin": [5, 6]})
+	var feet := Combat.pc_move_cells()
+	var left := int(Combat.move_budget(Combat.data())["left"])
+	var ac := int(Combat.forecast("Goblin", "pc")["ac"])
+	assert(bool(Combat.player_aid("Haste", "pc")["spent"]) and Combat.holding() == "Haste", "haste is cast")
+	assert(Combat.pc_move_cells() == feet * 2 and int(Combat.move_budget(Combat.data())["left"]) == left + feet and int(Combat.forecast("Goblin", "pc")["ac"]) == ac + 2, "twice as fast, now, and harder to hit")
+	assert(Combat.spent("Bless") and not Combat.spent("") and bool(Combat.player_attack("Goblin")["spent"]) and Combat.spent(""), "the spell was your action, and haste leaves you one blow")
+	Combat._let_go()
+	assert(Combat.pc_move_cells() == 0 and Combat.spent("Bless") and not bool(Combat.maneuver("dodge")["spent"]), "worn out: nothing more this turn")
+	Combat.shake_off("pc")
+	assert(Combat.has_cond("pc", "weary"), "...nor the next")
+	Combat.next_turn()
+	to_turn.call("pc")
+	Combat.shake_off("pc")
+	assert(not Combat.has_cond("pc", "weary"), "...and then it passes")
+	# On a friend: two blows, and a turn lost when it runs out by itself.
+	again.call()
+	Combat.player_aid("Haste", "cmp0")
+	assert(Combat.strikes_again("cmp0", "Goblin") == "Goblin" and Combat.strikes_again("Goblin", "cmp0") == "", "a quick friend strikes twice, nobody else does")
+	to_turn.call("cmp0")
+	Combat.combatant("cmp0")["conditions"][0]["left"] = 1
+	Combat.shake_off("cmp0")
+	assert(Combat.has_cond("cmp0", "weary") and Combat._incapable(Combat.combatant("cmp0")), "worn out")
+	Combat.shake_off("cmp0")
+	assert(not Combat.has_cond("cmp0", "weary"), "for one turn")
+	# Nobody sees you: they miss, you do not, and there is no parting blow.
+	stage.call({"Goblin": [5, 6]})
+	assert(not Combat.provokers("pc", [[4, 5], [3, 5], [2, 5]]).is_empty())
+	Combat.player_aid("Greater Invisibility", "pc")
+	assert(str(Combat.forecast("Goblin", "pc")["mode"]) == "dis" and str(Combat.forecast("pc", "Goblin")["mode"]) == "adv" and Combat.provokers("pc", [[4, 5], [3, 5], [2, 5]]).is_empty(), "vanished")
+	assert(Combat.aid_why("Greater Invisibility", "pc").contains("already"))
+	# Out of this world: no body, no turn, no target, and back where it stood.
+	stage.call({"Ogre": [8, 5], "Goblin": [12, 5]})
+	Combat._inflict("Ogre", "banished", "Banishment")
+	Combat.save(Combat.data().merged({"_conc": "Banishment"}, true))
+	assert(not Combat.positions().has("Ogre") and not Combat._taken().values().has("Ogre") and Combat._incapable(Combat.combatant("Ogre")) and Combat.hostiles("pc").size() == 1, "it is nowhere")
+	assert(not bool(Combat.forecast("pc", "Ogre")["ok"]) and not Combat.won() and Combat.holding() == "Banishment")
+	Combat.ensure_positions()
+	assert(not Combat.positions().has("Ogre"), "nothing seats it again")
+	assert(not Combat.all_routed())
+	Combat.depart("Goblin")
+	assert(Combat.hostiles("pc").is_empty() and Combat.all_routed() and str(Combat.plan("cmp0")["target"]) == "", "you may leave it there, and a friend with nobody to hit stands easy")
+	Combat.save_positions(Combat.positions().merged({"pc": [8, 5]}, true))
+	Combat._let_go()
+	assert(Combat.positions().has("Ogre") and not Combat.combatant("Ogre").has("was_at") and Combat.hostiles("pc").size() == 1 and not Combat.cells_of("Ogre").has([8, 5]), "back, beside whoever took its place")
+	# A rat until it is hurt; friends leave it be while there is anyone else.
+	stage.call({"Ogre": [7, 5], "Goblin": [5, 6]})
+	assert(not Combat.helps("Polymorph", "Ogre") and Combat.helps("Polymorph", "cmp0") and Combat.aid_why("Polymorph", "pc") != "")
+	Combat._inflict("Goblin", "turned", "Polymorph")
+	assert(Combat._incapable(Combat.combatant("Goblin")) and str(Combat.plan("cmp0")["target"]) == "Ogre", "the goblin is a rat, and Kara goes for the ogre")
+	Combat._hurt("Goblin", 1)
+	assert(not Combat.has_cond("Goblin", "turned"), "...until something hurts it")
+	# A friend in a wolf's shape: its hit points first, its jaws, its legs.
+	Combat.player_aid("Polymorph", "cmp0")
+	var jaws := Combat.attack_of(Combat.combatant("cmp0"))
+	assert(str(jaws["name"]) == "jaws" and int(Combat.body(Combat.combatant("cmp0"))["speed"]) == 8 and Combat.shake_off("cmp0") == "", "a great wolf, and she does not fight it")
+	Combat._hurt("cmp0", Combat.beast_soak() - 1)
+	assert(int(Combat.combatant("cmp0")["hp"]) == 60 and Combat.has_cond("cmp0", "beast"))
+	Combat._hurt("cmp0", 5)
+	assert(int(Combat.combatant("cmp0")["hp"]) == 56 and not Combat.has_cond("cmp0", "beast"), "herself again, and the rest is hers")
+	GameState.state["sheet"] = was
+
+
+## What some foes have besides their blow.
+func _foes_cast() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "features": [], "feats": [], "subclass": "", "conditions": [], "hp": 200, "hpMax": 200, "mana": 99999, "spells": []}, true)
+	for pair in [["Hellhound", "breath"], ["Goblin Shaman", "mend"], ["Swamp Witch", "bind"], ["Fire Mage", "burst"], ["Goblin", ""], ["Wolf", ""], ["Ogre", ""]]:
+		assert(str(Combat.traits_of(pair[0])["casts"]) == pair[1], "%s casts %s" % [pair[0], Combat.traits_of(pair[0])["casts"]])
+	# A breath takes everyone in front of it but its own side, and needs time to come back.
+	_stage([4, 5], {"Hellhound": [6, 5]})
+	Combat.data()["combatants"].append({"id": "cmp0", "name": "Kara", "hp": 60, "hpMax": 60, "ac": 12, "init": 5, "side": "ally", "conditions": []})
+	Combat.save_positions(Combat.positions().merged({"cmp0": [4, 6]}, true))
+	var p := Combat.plan("Hellhound")
+	assert(str(p.get("cast", "")) == "breath" and str(p["target"]) == "", "two in front of it: it breathes %s" % [p])
+	Combat.walk("Hellhound", p["path"])
+	var r := Combat.foe_cast("Hellhound", "breath", p["aim"])
+	assert(int(GameState.sheet()["hp"]) < 200 and int(Combat.combatant("cmp0")["hp"]) < 60 and str(r["msg"]).contains("breathes fire") and not r["cells"].is_empty(), str(r["msg"]))
+	assert(not Combat.plan("Hellhound").has("cast"), "spent, it bites")
+	for i in 200:
+		Combat.recharge("Hellhound")
+	assert(Combat.plan("Hellhound").has("cast"), "...until it has its breath back")
+	assert(Combat.cast_says(Combat.combatant("Hellhound")).contains("Breathes fire"))
+	# Not through its own friends for the sake of one of you.
+	_stage([4, 5], {"Fire Mage": [12, 5], "Goblin": [5, 5], "Goblin Boss": [4, 6], "Goblin Scout": [5, 6]})
+	assert(not Combat.plan("Fire Mage").has("cast"), "it does not burn three of its own to get you")
+	# Bonds hold you until you tear loose, or whoever made them falls.
+	_stage([4, 5], {"Swamp Witch": [10, 5], "Goblin": [15, 5]})
+	assert(not Combat.plan("Swamp Witch").has("cast"), "nobody near you to make use of it: she strikes")
+	_stage([4, 5], {"Swamp Witch": [10, 5], "Goblin": [5, 5], "Goblin Boss": [4, 6]})
+	assert(str(Combat.plan("Swamp Witch").get("cast", "")) == "bind", "two at your throat, and she holds you for them")
+	for i in 60:
+		Combat.foe_cast("Swamp Witch", "bind", "pc")
+		if Combat.has_cond("pc", "restrained"):
+			break
+	assert(Combat.has_cond("pc", "restrained") and Combat.pc_move_cells() == 0 and str(Combat.plan("Swamp Witch").get("cast", "")) == "", "bound")
+	Combat._hurt("Swamp Witch", 9999)
+	assert(not Combat.has_cond("pc", "restrained"), "she is dead, and so are the bonds")
+	# The healer first is good advice.
+	_stage([4, 5], {"Goblin Shaman": [12, 5], "Ogre": [14, 5]})
+	Combat.combatant("Ogre")["hp"] = 20
+	p = Combat.plan("Goblin Shaman")
+	assert(str(p.get("cast", "")) == "mend" and str(p["aim"]) == "Ogre")
+	Combat.foe_cast("Goblin Shaman", "mend", "Ogre")
+	assert(int(Combat.combatant("Ogre")["hp"]) > 20)
+	# Strangled mid-word: it costs a reaction and mana, and it works on words only.
+	Combat.recharge("Goblin Shaman")
+	assert(not Combat.can_counter("Goblin Shaman"), "you do not know how")
+	GameState.state["sheet"]["spells"] = [{"name": "Counterspell", "level": 3}]
+	var had := int(GameState.sheet()["mana"])
+	assert(Combat.can_counter("Goblin Shaman") and Combat.counter("Goblin Shaman").contains("Counterspell"))
+	assert(int(GameState.sheet()["mana"]) == had - Rules.mana_cost(3) and not Combat.can_counter("Goblin Shaman"), "once a round, and paid for")
+	_stage([4, 5], {"Hellhound": [10, 5]})
+	assert(not Combat.can_counter("Hellhound"), "fire has no words")
+	GameState.state["sheet"] = was
+
+
 ## An area spell: the squares it covers, who is in them, and that the roll keeps the
 ## preview's word for every one of them.
 func _area_spells() -> void:
@@ -4127,7 +4260,7 @@ func _aid_and_control() -> void:
 		if sp.has("does"):
 			known.append({"name": sp["name"], "level": sp["level"]})
 			assert(sp["does"] in ["heal", "step"] or fx.has(sp["does"]), "%s does something no rule knows: %s" % [sp["name"], sp["does"]])
-			assert(sp["does"] in ["heal", "step", "bless", "unconscious"] or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
+			assert(sp["does"] in ["step", "unconscious"] or Combat.is_aid(str(sp["name"])) or str(Combat.attack_of({"id": "pc"}, str(sp["name"]))["save"]) != "", "%s takes hold and names no save" % sp["name"])
 	GameState.state["sheet"].merge({"cls": "Cleric", "level": 9, "features": [], "spells": known, "mana": 99999, "conditions": [], "hpMax": 24}, true)
 	var fresh := func(foes: Dictionary, friend: Array):
 		_stage([4, 5], foes)

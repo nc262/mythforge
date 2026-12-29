@@ -905,7 +905,28 @@
    "save": "adv"
   },
   "invisible": {
-   "attack": "adv"
+   "attack": "adv",
+   "against": "dis"
+  },
+  "haste": {
+   "shown": "quickened",
+   "quick": true
+  },
+  "weary": {
+   "shown": "worn out",
+   "still": true
+  },
+  "banished": {
+   "shown": "banished",
+   "still": true
+  },
+  "turned": {
+   "shown": "a rat",
+   "still": true,
+   "frail": true
+  },
+  "beast": {
+   "shown": "a wolf"
   },
   "hidden": {
    "attack": "adv"

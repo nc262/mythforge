@@ -421,6 +421,8 @@
   {
    "slug": "haste",
    "name": "Haste",
+   "does": "haste",
+   "range": 30,
    "level": 3,
    "school": "Transmutation",
    "classes": [
@@ -428,7 +430,7 @@
     "Sorcerer"
    ],
    "conc": true,
-   "desc": "Double an ally's speed, +2 AC, and an extra action each turn. When it ends, they crash for a turn."
+   "desc": "Double an ally's speed, or your own, with +2 AC and an extra attack each turn. When it ends, they are worn out for a turn."
   },
   {
    "slug": "dispel-magic",
@@ -538,6 +540,9 @@
   {
    "slug": "polymorph",
    "name": "Polymorph",
+   "does": "turned",
+   "friend": "beast",
+   "range": 60,
    "level": 4,
    "school": "Transmutation",
    "classes": [
@@ -547,7 +552,7 @@
     "Druid"
    ],
    "conc": true,
-   "desc": "Turn a creature into a beast — an enemy into a turtle, an ally into a giant ape. New shape, new hit points."
+   "desc": "Turn a creature into a beast. An enemy makes a WIS save or is a rat until something hurts it; a friend becomes a great wolf, with hit points to spare."
   },
   {
    "slug": "dimension-door",
@@ -565,6 +570,8 @@
   {
    "slug": "banishment",
    "name": "Banishment",
+   "does": "banished",
+   "range": 60,
    "level": 4,
    "school": "Abjuration",
    "classes": [
@@ -575,7 +582,7 @@
     "Warlock"
    ],
    "conc": true,
-   "desc": "CHA save or the target is thrown into a harmless demiplane. Hold it a full minute and anything extraplanar stays gone."
+   "desc": "CHA save, or the target is thrown out of this world for as long as you hold the spell."
   },
   {
    "slug": "wall-of-fire",
@@ -597,6 +604,8 @@
   {
    "slug": "greater-invisibility",
    "name": "Greater Invisibility",
+   "does": "invisible",
+   "range": 5,
    "level": 4,
    "school": "Illusion",
    "classes": [
@@ -605,7 +614,7 @@
     "Bard"
    ],
    "conc": true,
-   "desc": "Vanish utterly — and unlike the lesser spell, attacking doesn't break it. A minute of being nobody's target."
+   "desc": "You or a friend you touch vanish utterly, and unlike the lesser spell, attacking doesn't break it. Blows go wide, and nobody sees you leave."
   },
   {
    "slug": "freedom-movement",

@@ -159,6 +159,7 @@
    "slug": "cultist",
    "nerve": "none",
    "name": "Cultist",
+   "casts": "mend",
    "tier": "standard",
    "worlds": [
     "_"
@@ -330,10 +331,10 @@
    "slug": "young-dragon",
    "leaves": "frightened",
    "name": "Young Dragon",
+   "casts": "breath",
    "tier": "dire",
    "size": "large",
    "speed": "fast",
-   "range": 30,
    "worlds": [
     "embervale",
     "_"
@@ -351,6 +352,7 @@
    "nerve": "none",
    "leaves": "frightened",
    "name": "Demon",
+   "casts": "burst",
    "tier": "dire",
    "worlds": [
     "embervale",
@@ -847,9 +849,9 @@
   {
    "slug": "ankheg",
    "name": "Ankheg",
+   "casts": "breath",
    "tier": "standard",
    "size": "large",
-   "range": 30,
    "worlds": [
     "embervale"
    ],
@@ -862,6 +864,7 @@
    "slug": "hellhound",
    "leaves": "prone",
    "name": "Hellhound",
+   "casts": "breath",
    "tier": "standard",
    "worlds": [
     "embervale",
@@ -893,6 +896,7 @@
    "slug": "wrathful-dryad",
    "leaves": "slowed",
    "name": "Wrathful Dryad",
+   "casts": "bind",
    "tier": "standard",
    "worlds": [
     "embervale"
@@ -946,6 +950,7 @@
    "nerve": "none",
    "leaves": "frightened",
    "name": "Net Phantom",
+   "casts": "bind",
    "tier": "standard",
    "worlds": [
     "neonspire"
@@ -1072,6 +1077,7 @@
    "slug": "night-hag",
    "leaves": "frightened",
    "name": "Night Hag",
+   "casts": "bind",
    "tier": "dire",
    "worlds": [
     "embervale",
@@ -1154,6 +1160,7 @@
   {
    "slug": "chimera",
    "name": "Chimera",
+   "casts": "breath",
    "tier": "dire",
    "size": "large",
    "speed": "fast",
@@ -1188,6 +1195,7 @@
    "slug": "deathless-scholar",
    "nerve": "none",
    "name": "Deathless Scholar",
+   "casts": "burst",
    "tier": "dire",
    "worlds": [
     "embervale"
@@ -1201,6 +1209,7 @@
    "slug": "spider-tank",
    "nerve": "none",
    "name": "Spider Tank",
+   "casts": "burst",
    "tier": "dire",
    "size": "large",
    "range": 80,

@@ -214,6 +214,7 @@ func _fight_it_out() -> void:
 	await _run_for_it(asked)
 	await _up_the_hill(asked)
 	await _hold_ground(asked)
+	await _strange_magic(asked)
 	await _down_and_out(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
@@ -580,6 +581,64 @@ func _hold_ground(asked: Array) -> void:
 	_ck(Combat.zones().is_empty() or not Combat.active(), "wall: the fight is over and it burns on")
 	GameState.state["sheet"] = was
 	print("  held ground: three rays and a wall of fire")
+
+
+## Haste on yourself, a foe sent out of the world and back, a hellhound's breath, and a
+## Counterspell answered through its dialog.
+func _strange_magic(asked: Array) -> void:
+	var was := GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"cls": "Wizard", "level": 9, "hp": 400, "hpMax": 400, "companions": [], "conditions": [], "features": [], "mana": 99,
+		"spells": [{"name": "Haste", "level": 3}, {"name": "Polymorph", "level": 4}, {"name": "Counterspell", "level": 3}]}, true)
+	_game._start_combat("Hellhound")
+	await _pump(asked)
+	if Combat.waiting():
+		_game._on_combat_action("cnext")
+		await _pump(asked)
+	var foe: Dictionary = Combat.hostiles("pc")[0]
+	foe["hp"] = 900
+	foe["hpMax"] = 900
+	_bring_one_near()
+	var id := str(foe["id"])
+	var grid = _game._battle_grid
+	_game._on_combat_action("spl:Haste")
+	grid._hover = Combat.cell_of("pc").duplicate()
+	var card: Dictionary = grid._preview()
+	_ck(bool(card.get("ok", false)) and str(card["rows"]).contains("wice as fast"), "haste: the card does not say what it does: %s" % [card])
+	_game._on_grid_token("pc")
+	_ck(grid.armed == "" and Combat.shown(Combat.combatant("pc")).contains("quickened") and not Combat.spent(""), "haste: cast, and no blow left over")
+	Combat._budget(Combat.data())["attacksLeft"] = 1
+	Combat._inflict(id, "banished", "Haste")
+	_game._render_combat()
+	grid.queue_redraw()
+	await _pump(asked)
+	_ck(Combat.all_routed() and _game._combat_panel.text.contains("Let them go"), "banished: nobody is left and you cannot leave")
+	Combat._let_go()
+	var me := Combat.cell_of("pc")
+	for d in [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]:
+		var beside := [int(me[0]) + d[0], int(me[1]) + d[1]]
+		if Combat.can_stand(beside, 1):
+			Combat.save_positions(Combat.positions().merged({id: beside}, true))
+			if Combat.blast("breath", me, id)["hit"].has("pc"):
+				break
+	var hp := int(GameState.sheet()["hp"])
+	Combat.combatant(id)["drained"] = false
+	await _game._foe_casts(id, "breath", Combat.cell_of("pc"))
+	_ck(int(GameState.sheet()["hp"]) < hp, "breath: it breathed on you and nothing burned")
+	grid._hover = Combat.cell_of(id).duplicate()
+	_ck(str(grid._preview()).contains("Breathes fire"), "breath: the card does not warn of it")
+	var asks = func(ok: bool):
+		await get_tree().process_frame
+		for d in _game.get_children():
+			if d is ConfirmationDialog and d.dialog_text.contains("begins to cast"):
+				(d.get_ok_button() if ok else d.get_cancel_button()).pressed.emit()
+	asks.call(true)
+	_ck(await _game._ask_counter(id), "counterspell: yes was heard as no")
+	asks.call(false)
+	_ck(not await _game._ask_counter(id), "counterspell: no was heard as yes")
+	_game._end_combat()
+	await _pump(asked)
+	GameState.state["sheet"] = was
+	print("  strange magic: haste, a banishment, a breath and a counterspell")
 
 
 ## A Fireball by hand: ready it, see who it catches, put it away, ready it, click.

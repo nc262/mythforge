@@ -2378,7 +2378,8 @@ func _sweep() -> void:
 			_render_combat()
 			if Combat.pc_down().is_empty():
 				_say_system("Round %d — your turn: %s." % [int(c.get("round", 1)),
-					"you get to your feet, with %d ft of movement left" % (int(Combat.move_budget(c)["left"]) * Combat.FEET_PER_CELL) if bool(c.get("_rose", false)) else "move on the board, attack, or cast"], "sword")
+					"you get to your feet, with %d ft of movement left" % (int(Combat.move_budget(c)["left"]) * Combat.FEET_PER_CELL) if bool(c.get("_rose", false)) \
+						else ("you are %s and can do nothing" % Combat.shown(cur) if Combat._incapable(cur) else "move on the board, attack, or cast")], "sword")
 			_flush_round_gm()
 			return
 		Combat.mark_acted()
@@ -2420,6 +2421,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 	if broke != "":
 		_say_me(_md(broke))
 		_round_gm.append(broke)
+	Combat.recharge(id)
 	var plan: Dictionary = Combat.plan(id)
 	var w: Dictionary = Combat.walk(id, plan["path"])
 	for line in w["lines"]:
@@ -2455,6 +2457,9 @@ func _npc_acts(cur: Dictionary) -> bool:
 		_round_gm.append(line)
 		_render_combat()
 		return false
+	if plan.has("cast"):
+		await _foe_casts(id, str(plan["cast"]), plan["aim"])
+		return false
 	var target := str(plan["target"])
 	if target == "":
 		if int(w["moved"]) > 0:
@@ -2463,17 +2468,56 @@ func _npc_acts(cur: Dictionary) -> bool:
 	if target == "pc":
 		await _take_blow(Combat.enemy_turn(cur))
 		return false
-	var r: Dictionary = Combat.npc_blow(cur, target)
-	if str(r["msg"]) != "":
-		_say_me(_md(str(r["msg"])))
-		_round_gm.append(str(r["msg"]))
-	_render_combat()
-	if bool(r["won"]):
+	var won := false
+	var quick := false
+	while target != "" and not won:
+		var r: Dictionary = Combat.npc_blow(cur, target)
+		won = bool(r["won"])
+		if str(r["msg"]) != "":
+			_say_me(_md(str(r["msg"])))
+			_round_gm.append(str(r["msg"]))
+		_render_combat()
+		if won or quick:
+			break
+		quick = true
+		target = Combat.strikes_again(id, target)
+	if won:
 		_end_combat()
 		_round_gm.append("[Victory — the last foe falls to %s. Narrate the finish, then the aftermath.]" % str(cur.get("name", "my companion")))
 		_flush_round_gm()
 		return true
 	return false
+
+
+## A foe's breath, burst, binding or mending, which you may strangle if you know how.
+func _foe_casts(id: String, kind: String, aim) -> void:
+	if Combat.can_counter(id) and await _ask_counter(id):
+		_tell_burn({"msg": Combat.counter(id)})
+		return
+	var r: Dictionary = Combat.foe_cast(id, kind, aim)
+	if not r["cells"].is_empty():
+		_battle_grid.burst(r["cells"], r["origin"], str(r["type"]))
+		await _beat()
+	_tell_burn(r)
+
+
+func _ask_counter(id: String) -> bool:
+	var dlg := ConfirmationDialog.new()
+	Ui.dress_dialog(dlg)
+	dlg.get_theme_stylebox("panel").set_content_margin_all(20)
+	dlg.title = "Reaction!"
+	dlg.dialog_text = "%s begins to cast. Strangle it mid-word?" % Combat._named(Combat.combatant(id))
+	dlg.ok_button_text = "Counterspell, %d %s" % [Rules.mana_cost(3), GameState.mana_word()]
+	dlg.cancel_button_text = "Let it come"
+	var said := [-1]
+	dlg.confirmed.connect(func(): said[0] = 1)
+	dlg.canceled.connect(func(): said[0] = 0)
+	add_child(dlg)
+	dlg.popup_centered()
+	while said[0] < 0:
+		await get_tree().process_frame
+	dlg.queue_free()
+	return said[0] == 1
 
 
 var _told_round := false      # the narrator is telling what the dice did, not answering you
@@ -2534,7 +2578,7 @@ func _cast_in_combat(nm: String) -> void:
 		_deliver_player_hit(Combat.player_spell(str(foes[0]["id"]), nm))
 		return
 	_arm(nm)
-	_say_system("✦ %s armed — click your target on the board." % nm)
+	_say_system("✦ %s armed — click your target on the board%s." % [nm, ", foe or friend" if Rules.spell_named(nm).has("friend") else ""])
 
 
 func _arm(nm: String) -> void:
@@ -2637,7 +2681,7 @@ func _on_grid_token(id: String) -> void:
 	if Combat.shape_of(_armed_spell) != "":
 		_cast_at(Combat.cell_of(id))
 		return
-	if Combat.is_aid(_armed_spell):
+	if Combat.helps(_armed_spell, id):
 		_aid(id)
 		return
 	var m: Dictionary = Combat.combatant(id)
@@ -2774,7 +2818,7 @@ func _render_combat() -> void:
 		var color := gold if m.get("side") == "ally" else danger
 		var row := "%s[color=%s]%s[/color]  %d/%d\n   [color=%s]%s[/color][color=%s]%s[/color]" % [here, color, _bb(str(m.get("name", "?")) + (" · " + state if state != "" else "")),
 			hp, hp_max, color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(6 - bar_n)]
-		if m.get("side") == "enemy" and hp > 0 and not saving:
+		if m.get("side") == "enemy" and hp > 0 and not saving and not m.has("was_at"):
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
 			row += "   [url=atk:%s]%s %s%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16), str(Combat.WAYS.get(Combat.way(), "attack")).to_lower(),
 				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
@@ -2841,7 +2885,7 @@ func _render_init_rail(c: Dictionary, cur: Dictionary) -> void:
 		if late != null:
 			chip.set_portrait(late, str(m.get("name", "?")).left(1).to_upper())
 		chip.set_vitals(clampf(float(m.get("hp", 0)) / maxf(1.0, float(m.get("hpMax", 1))), 0.0, 1.0), id == cur_id)
-		chip.modulate = Color(1, 1, 1, 0.32) if int(m.get("hp", 0)) <= 0 else Color.WHITE
+		chip.modulate = Color(1, 1, 1, 0.32) if int(m.get("hp", 0)) <= 0 or m.has("was_at") else Color.WHITE
 		chip.tooltip_text = "%s — %d/%d" % [str(m.get("name", "?")), int(m.get("hp", 0)), int(m.get("hpMax", 1))]
 	if cur_id != _rail_turn_id and _rail_chips.has(cur_id):
 		Ui.pulse(_rail_chips[cur_id])

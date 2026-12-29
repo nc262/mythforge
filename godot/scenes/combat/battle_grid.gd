@@ -428,7 +428,7 @@ func _preview() -> Dictionary:
 	if mine and Combat.shape_of(armed) != "":
 		return _preview_blast()
 	var who := _who_at(_hover)
-	if mine and Combat.is_aid(armed) and (who != "" or Combat.is_for_all(armed)):
+	if mine and ((who != "" and Combat.helps(armed, who)) or Combat.is_for_all(armed)):
 		return _preview_aid(who)
 	if who == "pc":
 		return {}
@@ -501,7 +501,7 @@ func _preview_aid(who: String) -> Dictionary:
 	if ids.is_empty():
 		return {"title": armed, "ok": false, "rows": [["Nobody near you needs it" if Combat.is_for_all(armed) else Combat.aid_why(armed, who), "danger"]]}
 	var d := Combat.heal_dice(armed)
-	rows.append(["Gives back %d–%d HP" % [int(d[0]) + int(d[2]), int(d[0]) * int(d[1]) + int(d[2])] if Combat.does(armed) == "heal" else "+1d4 to every attack and save", "gold"])
+	rows.append(["Gives back %d–%d HP" % [int(d[0]) + int(d[2]), int(d[0]) * int(d[1]) + int(d[2])] if Combat.does(armed) == "heal" else Combat.aid_says(armed).left(1).to_upper() + Combat.aid_says(armed).substr(1), "gold"])
 	for id in ids:
 		var m := Combat.combatant(str(id))
 		rows.append(["%s   %d/%d" % ["You" if id == "pc" else str(m["name"]), int(m["hp"]), int(m["hpMax"])], "ink"])
@@ -593,6 +593,8 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		if mark != "":
 			traits += "\nIts blow can %s: %s save %d" % [{"prone": "knock you down", "slowed": "slow you", "frightened": "frighten you"}[mark],
 				Combat.LEAVES[mark], 8 + int(Combat.attack_of(m)["mod"])]
+		if Combat.casts(id) != "":
+			traits += "\n" + Combat.cast_says(m)
 	if m.get("side") != "enemy" or not mine:
 		return {"title": nm, "rows": [[traits, "ink_dim"]]}
 	if Combat.spent(armed):
@@ -723,8 +725,13 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 			"lift": _top(pos[id], int(bod["span"])), "at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
 			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "flat": Combat.has_cond(id, "prone"), "now": id == str(Combat.current(c).get("id", "")),
 			"face": _facing(m), "art": Art.combatant_tex(m)}
+		if Combat.has_cond(id, "invisible"):
+			w["ghost"] = true
 		if id == "pc" and GameState.in_form():
 			w["as"] = "Wolf"
+		for shape in {"turned": "Giant Rat", "beast": "Wolf"}:
+			if Combat.has_cond(id, shape):
+				w["as"] = {"turned": "Giant Rat", "beast": "Wolf"}[shape]
 		who.append(w)
 		sig += str(w)
 	if sig == _shown:

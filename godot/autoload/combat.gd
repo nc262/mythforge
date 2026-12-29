@@ -7,7 +7,7 @@ extends Node
 
 signal changed  # combat state mutated — panels re-render
 
-var _incap_re := RegEx.create_from_string("(?i)stunned|paralyz|unconscious|incapacitat|frozen|petrif")
+var _incap_re := RegEx.create_from_string("(?i)stunned|paralyz|unconscious|incapacitat|frozen|petrif|banished|turned|weary")
 
 
 ## True while a list of foes is still arriving. Drawing the board lays the field, and
@@ -98,6 +98,17 @@ var _trips_re := RegEx.create_from_string("(?i)\\bpounc|\\btrampl|\\bbowls? (you
 var _slows_re := RegEx.create_from_string("(?i)paraly[sz]|\\bnumb(s|ing|ed)?\\b|\\bwebs?\\b|\\bsticky|adhesive|\\bfreez|\\bfrost|\\btaser|\\bstuns?\\b")
 var _scares_re := RegEx.create_from_string("(?i)\\bterrif|\\bdread|\\bnightmare|\\bhorrif")
 ## What a blow can leave behind, and the save that shrugs it off.
+const CASTS := {      # "size" and "long" in squares
+	"breath": {"shape": "cone", "size": 3, "long": 3, "save": "DEX", "half": true, "says": "breathes %s", "can": "Breathes %s"},
+	"burst": {"shape": "ball", "size": 2, "long": 12, "save": "DEX", "half": true, "says": "sets off a burst of %s", "can": "Throws bursts of %s"},
+	"bind": {"long": 12, "save": "STR", "dice": false, "says": "binds", "can": "Can bind you where you stand"},
+	"mend": {"long": 12, "says": "mends", "can": "Mends its friends"},
+}
+## A creature nobody wrote `casts` for is read off its name, and a breath off its story.
+var _casts_re := {"breath": RegEx.create_from_string("(?i)\\bbreathes (fire|frost|cold|acid|poison|lightning|flame)|\\bbreath weapon"),
+	"mend": RegEx.create_from_string("(?i)\\bpriest|\\bshaman|\\bhealer|\\bmedic\\b|\\bacolyte|\\bsurgeon|\\bcleric"),
+	"bind": RegEx.create_from_string("(?i)\\bwitch|\\bhag\\b|\\bdruid|\\bdryad|\\bweaver|\\bnetrunner|\\bhexer"),
+	"burst": RegEx.create_from_string("(?i)\\bmage\\b|sorcer|wizard|warlock|\\bpyro|grenad|\\bbomb|\\brocket|necromancer|\\blich\\b")}
 const LEAVES := {"prone": "STR", "slowed": "CON", "frightened": "WIS"}
 ## Who never runs, and who runs early. A bestiary entry may say so outright: `nerve`
 ## is "none" (there is nothing in it to break) or "low".
@@ -142,8 +153,19 @@ func traits_of(nm: String) -> Dictionary:
 		var called := nm + " " + str(e.get("name", ""))
 		nerve = "none" if _steady_re.search(called) or _fearless_re.search(ways) else ("low" if _craven_re.search(called) or _timid_re.search(ways) else "some")
 	_traits[ck] = {"size": size, "nerve": nerve, "span": int(SIZES[size]), "speed": int(SPEEDS[pace]),
-		"range": rng, "reach": 2 if size == "huge" else 1, "leaves": leaves if LEAVES.has(leaves) else ""}
+		"range": rng, "reach": 2 if size == "huge" else 1, "casts": _casts_of(nm, e, acts), "element": _damage_word(looks).replace("force", "fire"), "leaves": leaves if LEAVES.has(leaves) else ""}
 	return _traits[ck]
+
+
+## What magic, breath or machine it has besides its blow: a word of CASTS, or "".
+func _casts_of(nm: String, e: Dictionary, acts: String) -> String:
+	var says := str(e.get("casts", ""))
+	if says == "" and not e.has("casts"):
+		for k in _casts_re:
+			if (_casts_re[k] as RegEx).search(acts if k == "breath" else nm + " " + str(e.get("name", ""))) != null:
+				says = k
+				break
+	return says if CASTS.has(says) else ""
 
 
 ## The same five facts for anyone in the fight: hero, companion or foe.
@@ -153,6 +175,8 @@ func body(m: Dictionary) -> Dictionary:
 		var a := weapon_props(_pc_weapon_name())
 		return {"size": Rules.heritage_size(str(GameState.sheet().get("race", ""))), "span": 1,
 			"speed": pc_move_cells(), "range": int(a["range"]), "reach": int(a["reach"])}
+	if id.begins_with("cmp") and has_cond(id, "beast"):
+		return {"size": "medium", "span": 1, "speed": _pace(m, 8), "range": 0, "reach": 1}
 	if id.begins_with("cmp"):
 		var cls := str(m.get("cls", "Fighter"))
 		return {"size": "medium", "span": 1, "speed": _pace(m, 6),
@@ -169,6 +193,8 @@ func _pace(m: Dictionary, cells: int) -> int:
 		if e.has("half"):
 			@warning_ignore("integer_division")
 			cells = maxi(1, cells / 2)
+		if e.has("quick"):
+			cells *= 2
 	return cells
 
 
@@ -219,7 +245,48 @@ func has_cond(id: String, word: String) -> bool:
 func _inflict(id: String, word: String, nm: String, turns := 1) -> void:
 	if word == "" or has_cond(id, word):
 		return
-	_lay_on(id, {"name": word, "by": nm, "from": "pc", "save": "WIS" if word == "frightened" else str(attack_of(combatant("pc"), nm)["save"]), "left": turns if word == "slowed" else 10})
+	var once: bool = word in ["banished", "turned", "beast"]      # one save at most, and then only you letting go
+	var cd := {"name": word, "by": nm, "from": "pc", "save": "WIS" if word == "frightened" else ("" if once else str(attack_of(combatant("pc"), nm)["save"])), "left": turns if word == "slowed" else 10}
+	if word == "beast":
+		cd["soak"] = beast_soak()
+	if word == "haste" and id == "pc":      # you are quick from this moment
+		var c := data()
+		move_budget(c)["left"] = int(move_budget(c)["left"]) + pc_move_cells()
+		save(c)
+	_lay_on(id, cd)
+	if word == "banished":
+		var pos := positions()
+		combatant(id)["was_at"] = pos.get(id, [0, 0])
+		pos.erase(id)
+		save_positions(pos)
+
+
+## How much a friend turned into a beast can take before they are themselves again.
+func beast_soak() -> int:
+	return 10 + 4 * int(GameState.sheet().get("level", 1))
+
+
+## A condition is over. Haste leaves its owner worn out for a turn, and whoever was
+## banished stands where they stood.
+func _over(id: String, word: String, turns := 0) -> void:
+	var m := combatant(id)
+	if word == "haste" and int(m.get("hp", 0)) > 0:
+		_lay_on(id, {"name": "weary", "by": "the crash", "from": "", "save": "", "left": turns if turns > 0 else 1 + int(str(current(data()).get("id", "")) == id)})
+	elif word == "banished" and m.has("was_at"):
+		var pos := positions()
+		pos[id] = _free_seat(m["was_at"], _standing_seats(), int(body(m)["span"]))
+		m.erase("was_at")
+		save(data())
+		save_positions(pos)
+
+
+func _standing_seats() -> Dictionary:
+	var pos := positions()
+	var up := {}
+	for k in pos:
+		if int(combatant(str(k)).get("hp", 0)) > 0:
+			up[k] = pos[k]
+	return up
 
 
 func _lay_on(id: String, cd: Dictionary) -> void:
@@ -283,6 +350,7 @@ func shake_off(id: String) -> String:
 	if int(m.get("hp", 0)) <= 0:
 		return ""
 	var kept: Array = []
+	var done: Array = []
 	for cd in m.get("conditions", []):
 		if cd is Dictionary and cd.has("by"):
 			var word := str(_fx({"conditions": [cd]})[0]["shown"])
@@ -299,10 +367,13 @@ func shake_off(id: String) -> String:
 			if free:
 				if _cond_name(cd) == "frightened":
 					m["braved"] = m.get("braved", []) + [cd.get("from", "")]
+				done.append(_cond_name(cd))
 				continue
 		kept.append(cd)
 	m["conditions"] = kept
 	save(data())
+	for word in done:
+		_over(id, word, 1)
 	return "\n".join(out)
 
 
@@ -320,9 +391,15 @@ func _let_go() -> String:
 	var c := data()
 	c["_conc"] = ""
 	c["zones"] = zones().filter(func(z): return str(z["spell"]) != nm)
+	var freed: Array = []
 	for m in c["combatants"]:
+		for cd in m.get("conditions", []):
+			if cd is Dictionary and str(cd.get("by", "")) == nm:
+				freed.append([str(m["id"]), _cond_name(cd)])
 		m["conditions"] = m.get("conditions", []).filter(func(cd): return not (cd is Dictionary and str(cd.get("by", "")) == nm))
 	save(c)
+	for f in freed:
+		_over(f[0], f[1])
 	return "\n*Your %s ends.*" % nm
 
 
@@ -334,7 +411,7 @@ func _foe_save(m: Dictionary) -> int:
 func hostiles(id: String) -> Array:
 	var side := str(combatant(id).get("side", ""))
 	return data().get("combatants", []).filter(func(m):
-		return str(m.get("side", "")) != side and int(m.get("hp", 0)) > 0)
+		return str(m.get("side", "")) != side and int(m.get("hp", 0)) > 0 and not m.has("was_at"))
 
 
 func _pc_weapon() -> Dictionary:
@@ -521,6 +598,8 @@ func player_attack(target_id: String) -> Dictionary:
 		return {"msg": "*You are too spent for that.*", "fell": false, "won": false, "spent": false}
 	if how == "shove":
 		b["bonusUsed"] = true
+	elif _quick(b):
+		b["quickUsed"] = true
 	else:
 		b["attacksLeft"] = int(b["attacksLeft"]) - 1
 	if how == "reckless":      # it helps every blow of yours this turn, and every blow at you until the next
@@ -888,10 +967,29 @@ func _bonus(nm: String) -> bool:
 ## Nothing left this turn to do it with. "" asks about your weapon, or the shove you
 ## have chosen instead: that takes your bonus action.
 func spent(nm: String) -> bool:
+	if _incapable(combatant("pc")):
+		return true
+	if nm == "" and way() != "shove" and _quick(_budget(data())):
+		return false
 	if rays_left(nm) > 0:
 		return false
 	var b := _budget(data())
 	return bool(b.get("bonusUsed", false)) if _bonus(nm) or (nm == "" and way() == "shove") else int(b.get("attacksLeft", 0)) <= 0
+
+
+## Haste: one more weapon attack a turn, and it goes first, being good for nothing else.
+func _quick(b: Dictionary) -> bool:
+	return has_cond("pc", "haste") and not bool(b.get("quickUsed", false))
+
+
+## Whom a hasted friend strikes next: the same one, or whoever is left in reach. "" = nobody.
+func strikes_again(id: String, at: String) -> String:
+	if not has_cond(id, "haste") or _incapable(combatant(id)):
+		return ""
+	for t in [combatant(at)] + hostiles(id):
+		if bool(forecast(id, str(t.get("id", "")))["ok"]):
+			return str(t["id"])
+	return ""
 
 
 ## You can keep up only one spell that needs it: what casting this one costs you.
@@ -907,7 +1005,23 @@ func does(nm: String) -> String:
 
 ## Cast on your own side, not at a foe or a square.
 func is_aid(nm: String) -> bool:
-	return does(nm) in ["heal", "bless"]
+	return does(nm) in ["heal", "bless", "haste", "invisible"]
+
+
+## What it does to one of your own, if you point it at them: Polymorph makes a rat of a
+## foe and a wolf of a friend.
+func aid_word(nm: String) -> String:
+	return str(Rules.spell_named(nm).get("friend", does(nm)))
+
+
+func helps(nm: String, id: String) -> bool:
+	return is_aid(nm) or (nm != "" and Rules.spell_named(nm).has("friend") and combatant(id).get("side") == "ally")
+
+
+func aid_says(nm: String) -> String:
+	return {"bless": "+1d4 to every attack and save", "haste": "twice as fast, +2 AC and one more attack each turn. Worn out for a turn when it ends",
+		"invisible": "hard to hit, strikes with advantage, and nobody gets a parting blow",
+		"beast": "a great wolf: %d HP to lose before their own, and jaws that knock down" % beast_soak()}.get(aid_word(nm), "")
 
 
 ## Aid that finds its own people: the nearest, or the worst hurt.
@@ -930,8 +1044,12 @@ func aid_why(nm: String, id: String) -> String:
 		return "%s is dead. That takes more than %s." % [who, nm]
 	if does(nm) == "heal" and int(m["hp"]) >= int(m["hpMax"]):
 		return "%s %s not hurt." % [who, be]
-	if does(nm) == "bless" and has_cond(id, "bless"):
-		return "%s %s already blessed." % [who, be]
+	if aid_word(nm) != "heal" and has_cond(id, aid_word(nm)):
+		return "%s %s already %s." % [who, be, _shown_word(aid_word(nm))]
+	if aid_word(nm) != "heal" and int(m["hp"]) <= 0:
+		return "%s %s down. Mend them first." % [who, be]
+	if id == "pc" and aid_word(nm) == "beast":
+		return "You cannot turn yourself: you have to keep the spell up."
 	if id == "pc":
 		return ""
 	var a := attack_of(combatant("pc"), nm)
@@ -980,7 +1098,7 @@ func player_aid(nm: String, id := "") -> Dictionary:
 	var got: Array[String] = []
 	for i in who:
 		if does(nm) != "heal":
-			_inflict(i, does(nm), nm)
+			_inflict(i, aid_word(nm), nm)
 			got.append("you" if i == "pc" else str(combatant(i)["name"]))
 			continue
 		var d := heal_dice(nm)
@@ -988,7 +1106,7 @@ func player_aid(nm: String, id := "") -> Dictionary:
 		for k in int(d[0]):
 			n += randi_range(1, int(d[1]))
 		got.append(_mend(i, n))
-	var what := ", ".join(got) if does(nm) == "heal" else "%s: +1d4 to every attack and save" % ", ".join(got)
+	var what := ", ".join(got) if does(nm) == "heal" else "%s: %s" % [", ".join(got), aid_says(nm)]
 	return {"msg": "✦ *You cast **%s** — %s.*%s" % [nm, what, ended], "fell": false, "won": false, "spent": true}
 
 
@@ -1068,9 +1186,13 @@ func shape_of(nm: String) -> String:
 ## draws this and `player_blast` rolls it. A ball bursts on the square; a line or a
 ## cone leaves the hero toward it. Walls stop all three.
 ## → {ok, why, cells: {"x,y": true}, origin, hit: [ids, the hero last]}
-func blast(nm: String, aim: Array) -> Dictionary:
-	var a := attack_of(combatant("pc"), nm)
-	var me := cell_of("pc")
+## `by` and `seat`: a foe's, from a square it is not on yet.
+func blast(nm: String, aim: Array, by := "pc", seat: Array = []) -> Dictionary:
+	var a := attack_of(combatant(by), nm)
+	var me := cell_of(by) if seat.is_empty() else seat
+	for c in footprint(me, int(body(combatant(by))["span"])):      # out of the corner of it that is nearest
+		if distance(c, aim) < distance(me, aim):
+			me = c
 	var ball: bool = str(a["shape"]) in ["ball", "wall"]      # goes off out there, not from the hero
 	var round_me: bool = str(a["shape"]) == "aura"
 	var from: Array = [int(aim[0]), int(aim[1])] if ball else me
@@ -1111,6 +1233,10 @@ func blast(nm: String, aim: Array) -> Dictionary:
 		var id := str(taken[sq])
 		if out["cells"].has("%d,%d" % [sq.x, sq.y]) and not out["hit"].has(id):
 			out["hit"].append(id)
+	if by != "pc":
+		out["hit"].erase(by)
+		out["ok"] = out["hit"].any(func(id): return combatant(id).get("side") != combatant(by).get("side"))
+		return out
 	if out["hit"].has("pc"):
 		out["hit"].erase("pc")
 		if does(nm) == "" and not spares(nm, "pc"):   # your own magic burns you, but its grip knows its maker
@@ -1378,6 +1504,8 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 	if str(m.get("side", "")) == "ally":
 		@warning_ignore("integer_division")
 		a.merge({"mod": 2 + hp_max / 12, "plus": hp_max / 15}, true)
+		if has_cond(str(m["id"]), "beast"):
+			a.merge({"name": "jaws", "mod": int(a["mod"]) + 2, "n": 2, "sides": 8, "leaves": "prone"}, true)
 		return a
 	a["mult"] = difficulty()
 	a["leaves"] = str(b["leaves"])
@@ -1388,6 +1516,19 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 	else:
 		var bd := _dice_expr(str(blk["dmg"]))
 		a.merge({"mod": int(blk["atk"]), "n": bd["n"], "sides": bd["sides"], "plus": bd["mod"]}, true)
+	if CASTS.has(spell):
+		a.merge({"name": spell, "ranged": true, "range": CASTS[spell]["long"], "leaves": "", "type": b["element"], "dc": 8 + int(a["mod"])}, true)
+		a.merge(CASTS[spell], true)
+		match spell:
+			"breath":
+				a["n"] = int(a["n"]) * 2
+				a["plus"] = int(a["plus"]) * 2
+				if int(b["span"]) > 1:
+					a["size"] = 6
+			"burst":
+				a["n"] = int(a["n"]) + 1
+			"bind":
+				a.merge({"n": 0, "plus": 0}, true)
 	return a
 
 
@@ -1408,6 +1549,9 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 		return f
 	var a := attack_of(att, spell)
 	f["atk"] = a
+	if tgt.has("was_at"):
+		f["why"] = "The %s is not in this world just now." % str(tgt.get("name", "foe"))
+		return f
 	var who := str(tgt.get("name", "foe"))
 	var from := footprint(at if not at.is_empty() else cell_of(att_id), int(body(att)["span"]))   # the hero is 1x1, and only the hero casts
 	var to := cells_of(tgt_id)
@@ -1470,6 +1614,9 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 			if str(e.get("against", "")) == "near" and d > 1:
 				hindered = true
 				f["notes"].append(["It is %s, and hard to hit from here — disadvantage" % e["shown"], "danger" if att.get("side") == "ally" else "gold"])
+			elif str(e.get("against", "")) == "dis":
+				hindered = true
+				f["notes"].append(["%s — disadvantage" % str(e["shown"]).capitalize(), "danger" if att.get("side") == "ally" else "gold"])
 			elif e.has("against"):
 				helped = true
 				f["sure_crit"] = f["sure_crit"] or (e.has("crit") and d <= 1)
@@ -1497,10 +1644,10 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 	if helped != hindered:
 		f["mode"] = "adv" if helped else "dis"
 	var cover_ac := 0 if bool(a["pierce"]) else int(COVER_AC[f["cover"]])
-	if cover_ac > 0:
+	if cover_ac > 0 and (not saves or str(a["save"]) == "DEX"):
 		f["notes"].push_front(["%s, +%d to its AC" % [COVER_WORD[f["cover"]], cover_ac], "danger"])
 	var ac := Rules.eff_ac(GameState.sheet(), GameState.inv()) if tgt_id == "pc" else (int(tgt["ac"]) if tgt.get("ac") != null else 12)
-	f["ac"] = ac + cover_ac
+	f["ac"] = ac + cover_ac + (2 if has_cond(tgt_id, "haste") else 0)
 	# The odds, counted off the die rather than estimated.
 	if bool(a["auto"]):
 		f["chance"] = 1.0
@@ -1704,13 +1851,25 @@ func _damage(a: Dictionary, crit := false) -> int:
 func _hurt(tgt_id: String, dmg: int) -> Dictionary:
 	var c := data()
 	var m := combatant(tgt_id)
-	m["hp"] = maxi(0, int(m.get("hp", 0)) - dmg)
 	var woke := ""
-	if dmg > 0 and _fx(m).any(func(e): return e.has("wakes")):
-		woke = " — no longer " + ", ".join(_fx(m).filter(func(e): return e.has("wakes")).map(func(e): return str(e["shown"])))
-		m["conditions"] = m["conditions"].filter(func(cd): return not _fx({"conditions": [cd]})[0].has("wakes"))
-	save(c)
+	for cd in m.get("conditions", []).filter(func(x): return _cond_name(x) == "beast"):
+		var took := mini(dmg, int(cd["soak"]))
+		dmg -= took
+		cd["soak"] = int(cd["soak"]) - took
+		woke = " — the wolf takes %d of it" % took
+		if int(cd["soak"]) <= 0:
+			m["conditions"].erase(cd)
+			woke += ", and is %s again" % str(m.get("name", "itself"))
+	m["hp"] = maxi(0, int(m.get("hp", 0)) - dmg)
+	var ends := func(e): return e.has("wakes") or e.has("frail")
+	if dmg > 0 and _fx(m).any(ends):
+		woke = " — no longer " + ", ".join(_fx(m).filter(ends).map(func(e): return str(e["shown"])))
+		m["conditions"] = m["conditions"].filter(func(cd): return not ends.call(_fx({"conditions": [cd]})[0]))
 	var fell := int(m["hp"]) <= 0
+	if fell:      # what it held fast is loose
+		for x in c["combatants"]:
+			x["conditions"] = x.get("conditions", []).filter(func(cd): return not (cd is Dictionary and _cond_name(cd) == "restrained" and str(cd.get("from", "")) == tgt_id))
+	save(c)
 	return {"fell": fell, "won": fell and won(),
 		"left": (" — %s falls!" % _named(m).replace("The ", "the ")) if fell else " (%d/%d left)%s" % [int(m["hp"]), int(m["hpMax"]), woke]}
 
@@ -1869,7 +2028,7 @@ func burn(id: String, at: Array = []) -> Dictionary:
 	var z := {}
 	for q in footprint(at if not at.is_empty() else cell_of(id), int(body(m)["span"])):
 		z = fire.get(Vector2i(q[0], q[1]), z)
-	if z.is_empty() or int(m.get("hp", 0)) <= 0 or str(z["burnt"].get(id, "")) == _turn_key(data()):
+	if z.is_empty() or m.has("was_at") or int(m.get("hp", 0)) <= 0 or str(z["burnt"].get(id, "")) == _turn_key(data()):
 		return out
 	z["burnt"][id] = _turn_key(data())
 	save(data())
@@ -1983,8 +2142,8 @@ func lose_heart(id: String) -> String:
 
 ## Everyone still standing against you is running.
 func all_routed() -> bool:
-	var foes := hostiles("pc")
-	return not foes.is_empty() and foes.all(func(m): return has_cond(str(m["id"]), "routed"))
+	var foes: Array = data()["combatants"].filter(func(m): return m.get("side") == "enemy" and int(m.get("hp", 0)) > 0)
+	return not foes.is_empty() and foes.all(func(m): return m.has("was_at") or has_cond(str(m["id"]), "routed"))
 
 
 ## Off the field and out of the fight, alive. Out of it is what 0 HP already means to
@@ -2000,8 +2159,160 @@ func depart(id: String) -> void:
 	save_positions(pos)
 
 
-## What a foe or companion does with its turn → {target ("" = no attack), path}.
+## What a foe or companion does with its turn → {target ("" = no attack), path}, and for
+## one with something better than its blow, {cast, aim}.
 func plan(id: String) -> Dictionary:
+	var p := _plan_blow(id)
+	return p if p.has("flees") or p.has("wake") or p.has("tend") else p.merged(_cast_for(id, p), true)
+
+
+# ── Foes that cast ──────────────────────────────────────────────────────────
+## Whether its breath, burst, binding or mending is worth more than its blow, from where
+## it stands or from where it was going. Weighed in hit points. → {target: "", path, cast, aim} or {}
+func _cast_for(id: String, p: Dictionary) -> Dictionary:
+	var m := combatant(id)
+	var kind := casts(id)
+	if kind == "" or bool(m.get("drained", false)):
+		return {}
+	var a := attack_of(m)
+	var blow := (int(a["n"]) * (int(a["sides"]) + 1) / 2.0 + int(a["plus"])) * float(a["mult"])
+	var most := 0.0
+	if str(p["target"]) != "":
+		most = blow * float(forecast(id, str(p["target"]), "", p["path"].back() if not p["path"].is_empty() else [])["chance"])
+	var out := {}
+	var ways: Array = [[]] if p["path"].size() < 2 else [[], p["path"]]
+	for way in ways:
+		var seat: Array = cell_of(id) if way.is_empty() else way.back()
+		if kind == "mend":
+			for x in data()["combatants"]:
+				if x.get("side") == m.get("side") and positions().has(str(x["id"])) and int(x["hp"]) > 0 and int(x["hp"]) * 2 <= int(x["hpMax"]) \
+						and (x["id"] == id or (distance(seat, cell_of(str(x["id"]))) <= int(CASTS[kind]["long"]) and has_los(seat, cell_of(str(x["id"]))))):
+					var gain := minf(blow, int(x["hpMax"]) - int(x["hp"]))
+					if gain > most:
+						most = gain
+						out = {"target": "", "path": way, "cast": kind, "aim": str(x["id"])}
+			continue
+		for t in hostiles(id):
+			var tid := str(t["id"])
+			if kind == "bind":
+				var f := forecast(id, tid, kind, seat)
+				if bool(f["ok"]) and not has_cond(tid, "restrained") and not has_cond(tid, "invisible") and _bind_worth(id, tid) * blow * float(f["chance"]) > most:
+					most = _bind_worth(id, tid) * blow * float(f["chance"])
+					out = {"target": "", "path": way, "cast": kind, "aim": tid}
+				continue
+			var b := blast(kind, cell_of(tid), id, seat)
+			var worth := 0.0
+			for hit in b["hit"] if bool(b["ok"]) else []:
+				var f := forecast(id, str(hit), kind, b["origin"])
+				var hurts := minf(float(combatant(hit)["hp"]), (int(f["lo"]) + int(f["hi"])) / 2.0 * (0.5 + float(f["chance"]) / 2.0))
+				worth += hurts if combatant(hit).get("side") != m.get("side") else -1.5 * hurts
+			if worth > most:
+				most = worth
+				out = {"target": "", "path": way, "cast": kind, "aim": cell_of(tid)}
+	return out
+
+
+## Less than a blow, unless its friends stand round you to make the most of it.
+func _bind_worth(id: String, tgt_id: String) -> float:
+	var side := str(combatant(id).get("side", ""))
+	return 0.8 + 0.5 * hostiles(tgt_id).filter(func(m): return str(m["id"]) != id and str(m.get("side", "")) == side and not _incapable(m) and gap(cells_of(str(m["id"])), cells_of(tgt_id)) <= 2).size()
+
+
+## A word of CASTS, or "".
+func casts(id: String) -> String:
+	var m := combatant(id)
+	return str(traits_of(str(m.get("name", "")))["casts"]) if m.get("side") == "enemy" else ""
+
+
+## What the card says of it: "Breathes fire: 6–36, DEX save 14 for half. Ready".
+func cast_says(m: Dictionary) -> String:
+	var kind := casts(str(m["id"]))
+	var a := attack_of(m, kind)
+	var out := str(CASTS[kind]["can"])
+	if out.contains("%s"):
+		out = "%s: %d–%d, DEX save %d for half" % [out % a["type"], int(a["n"]) + int(a["plus"]), int(a["n"]) * int(a["sides"]) + int(a["plus"]), int(a["dc"])]
+	elif kind == "bind":
+		out += ": STR save %d" % int(a["dc"])
+	return out + (". Spent for now" if bool(m.get("drained", false)) else ". Ready")
+
+
+## Spent, it comes back on a 5 or 6 as its turn begins.
+func recharge(id: String) -> void:
+	var m := combatant(id)
+	if bool(m.get("drained", false)) and randi_range(1, 6) >= 5:
+		m["drained"] = false
+		save(data())
+
+
+var _engine_re := RegEx.create_from_string("(?i)tank|drone|mech|turret|robot|grenad|bomb|rocket|medic|surgeon|netrunner")
+
+
+## You could strangle it mid-word: you know how, can pay, and can see it. A breath is no
+## spell, and neither is a rocket.
+func can_counter(id: String) -> bool:
+	var s := GameState.sheet()
+	return casts(id) != "breath" and _engine_re.search(str(combatant(id)["name"])) == null and int(s["hp"]) > 0 and can_react("pc") and not GameState.in_form() and not _incapable(combatant("pc")) \
+		and s.get("spells", []).any(func(sp): return str(sp.get("name", "")) == "Counterspell") and int(s["mana"]) >= Rules.mana_cost(3) \
+		and gap(cells_of("pc"), cells_of(id)) <= 12 and cover_from(cells_of("pc"), cells_of(id)) != "blocked"
+
+
+## You do. → what to say
+func counter(id: String) -> String:
+	spend_reaction("pc")
+	GameState.cast_spell("Counterspell")
+	combatant(id)["drained"] = true
+	save(data())
+	return "✦ *%s begins to cast, and your **Counterspell** strangles it mid-word.*" % _named(combatant(id))
+
+
+## A foe lets go what `plan` chose. → {msg, down, cells, origin, type}
+func foe_cast(id: String, kind: String, aim) -> Dictionary:
+	var m := combatant(id)
+	m["drained"] = true
+	save(data())
+	var a := attack_of(m, kind)
+	var out := {"msg": "", "down": false, "cells": {}, "origin": [], "type": a["type"]}
+	var me := _named(m)
+	if kind == "mend":
+		var x := combatant(aim)
+		var n := mini(int(x["hpMax"]) - int(x["hp"]), _damage(attack_of(m)))
+		x["hp"] = int(x["hp"]) + n
+		save(data())
+		out["msg"] = "*%s mends %s: **%d HP** back (%d/%d).*" % [me, "itself" if aim == id else _named(x).replace("The ", "the "), n, int(x["hp"]), int(x["hpMax"])]
+		return out
+	if kind == "bind":
+		var f := forecast(id, aim, kind)
+		var sv := _save(f)
+		out["msg"] = "*%s tries to bind %s — STR save %s %+d = **%d** vs DC %d → " % [me, "you" if aim == "pc" else _named(combatant(aim)).replace("The ", "the "), sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
+		if not bool(sv["saved"]):
+			_lay_on(aim, {"name": "restrained", "by": "the bonds", "from": id, "save": "STR", "dc": int(f["dc"]), "left": 5})
+		out["msg"] += "torn loose.*" if bool(sv["saved"]) else "**tangled**, until it is torn off or %s falls.*" % me.replace("The ", "the ")
+		return out
+	var b := blast(kind, aim, id)
+	out.merge({"cells": b["cells"], "origin": b["origin"]}, true)
+	var lines: Array[String] = ["*%s **%s** — DEX save against DC %d." % [me, str(CASTS[kind]["says"]) % a["type"], int(a["dc"])]]
+	var rolled := _damage(a)
+	for hit in b["hit"]:
+		var f := forecast(id, str(hit), kind, b["origin"])
+		var sv := _save(f)
+		var dmg := maxi(1, roundi(rolled * float(f["atk"]["mult"]) / float(a["mult"])))
+		if bool(sv["saved"]):
+			@warning_ignore("integer_division")
+			dmg /= 2
+		var left := ""
+		if str(hit) == "pc":
+			var after := _hurt_pc(dmg)
+			out["down"] = int(after["hp"]) <= 0
+			left = (" — **you go down!**" if out["down"] else " (%d/%d left)" % [int(after["hp"]), int(after["hpMax"])]) + str(after["lost"]).replace("*", "")
+		else:
+			left = str(_hurt(str(hit), dmg)["left"])
+		lines.append("%s **%d** and %s → **%d %s damage**%s" % ["You roll" if str(hit) == "pc" else _named(combatant(str(hit))) + " rolls", int(sv["total"]),
+			("save" if bool(sv["saved"]) else "fail") + ("" if str(hit) == "pc" else "s"), dmg, a["type"], left])
+	out["msg"] = "\n".join(lines) + "*"
+	return out
+
+
+func _plan_blow(id: String) -> Dictionary:
 	var here := cell_of(id)
 	var speed := int(body(combatant(id))["speed"])
 	if has_cond(id, "routed"):
@@ -2017,6 +2328,8 @@ func plan(id: String) -> Dictionary:
 	if not wake.is_empty():
 		return wake
 	var foes := hostiles(id)
+	if foes.any(func(t): return not has_cond(str(t["id"]), "turned")):      # let the rat be a rat
+		foes = foes.filter(func(t): return not has_cond(str(t["id"]), "turned"))
 	if told == "mine" and foes.any(func(t): return str(t["id"]) == str(data().get("mark", ""))):
 		foes = foes.filter(func(t): return str(t["id"]) == str(data()["mark"]))
 	if told == "close":
@@ -2168,7 +2481,7 @@ func rouse(by: String, id: String) -> String:
 ## whose reach the path leaves, once a round each. Breaking away denies them all.
 func provokers(id: String, path: Array) -> Array:
 	var out: Array = []
-	if path.size() < 2 or (id == "pc" and bool(data().get("_stance", {}).get("disengage", false))):
+	if path.size() < 2 or has_cond(id, "invisible") or (id == "pc" and bool(data().get("_stance", {}).get("disengage", false))):
 		return out
 	var span := int(body(combatant(id))["span"])
 	for h in hostiles(id):
@@ -2290,6 +2603,8 @@ func maneuver(kind: String) -> Dictionary:
 	if not MANEUVERS.has(kind) or str(current(c).get("id", "")) != "pc":
 		return {"msg": "", "spent": false}
 	var b := _budget(c)
+	if _incapable(combatant("pc")):
+		return {"msg": "You are too worn out to do anything this turn.", "spent": false}
 	var nimble: bool = kind in ["dash", "disengage"] and not bool(b.get("bonusUsed", false)) \
 		and GameState.sheet().get("features", []).any(func(f): return str(f).begins_with("Cunning Action"))
 	if kind == "sprint":
@@ -3090,7 +3405,7 @@ func ensure_positions() -> Dictionary:
 		+ order(c).filter(func(m): return str(m.get("id", "")) != "pc")
 	for m in roster:
 		var id := str(m.get("id", ""))
-		if pos.has(id) or m.has("gone"):
+		if pos.has(id) or m.has("gone") or m.has("was_at"):
 			continue
 		if home.is_empty() and pos.has("pc"):
 			save_positions_quietly(pos)

@@ -116,6 +116,47 @@ Ray of Frost slows, Dissonant Whispers and Fear frighten, a shove knocks down.
 A foe or companion that can reach a sleeping or entranced friend without being struck for
 it spends its turn shaking it awake (`_sleeper_for`). The hero cannot yet.
 
+## Haste, vanishing, banishing, new shapes
+Rough: simulated and looked at, not played. All four need keeping up.
+
+| Spell | Condition | What it means |
+|---|---|---|
+| Haste, 30 ft, you or a friend | `haste` | twice the walk (from this moment, if it is you), +2 AC, one more weapon attack a turn. When it ends, `weary`: a turn lost |
+| Greater Invisibility, you or by touch | `invisible` | you strike with advantage, they at disadvantage, no parting blows. The figure is see-through |
+| Banishment, CHA, 60 ft | `banished` | off the board (`was_at` remembers the square) until you let go, then back beside whoever stands there. With only banished foes left you may leave |
+| Polymorph on a foe, WIS, 60 ft | `turned` | a rat: no turn, until anything hurts it. Friends leave it alone while there is another target |
+| Polymorph on a friend (`friend` in `spells.json`) | `beast` | a wolf: 10 + 4 a level of hit points before their own, fast, 2d8 jaws that knock down. Never yourself |
+
+One save when it is cast and none after, for `banished` and `turned`. What ends is told to
+`Combat._over`, whether time, pain or another spell ended it.
+
+A level 7 wizard and two companions against an ogre and 2 bandits, 18 to 44 fights a row:
+cantrips 15%, Haste 24% (on yourself 27%), Greater Invisibility on a friend 21%, on
+yourself 67%, Banishment 61%, Polymorph on the ogre 66%, on a friend 45%.
+
+## Foes that cast
+Rough, as above. Some foes have one thing besides their blow, a word of `Combat.CASTS`:
+
+| Word | What it does | Who |
+|---|---|---|
+| `breath` | a cone, 15 ft or 30 ft from a large one: twice its blow, DEX for half | Young Dragon, Hellhound, Chimera, Ankheg |
+| `burst` | a 10 ft ball within 60 ft: its blow and a die, DEX for half | Demon, Deathless Scholar, Spider Tank, mages |
+| `bind` | `restrained` until a STR save, or until whoever cast it falls | Night Hag, Dryad, Net Phantom, witches, druids |
+| `mend` | a blow's worth of hit points to a friend at half or less | Cultist, priests, shamans, medics |
+
+- `casts` in `bestiary.json` says which; anyone else, a forged world's creatures too, is read
+  from their name, and a breath from their story (`_casts_of`).
+- Used once, it comes back on a 5 or 6 as its turn begins (`recharge`). The card says which.
+- `_cast_for` weighs it in hit points against the blow it would strike instead, and counts a
+  friend caught in it one and a half times against. A bind is worth more with friends beside you.
+- **Counterspell** asks when a foe within 60 ft that you can see begins: your reaction and its
+  mana, and the spell is spent. Not against a breath or a machine.
+
+A level 5 to 9 fighter and two companions, 57 to 200 fights, share won and health left with
+their magic and without: hellhound 100% / 72% and 100% / 98%, young dragon 80% / 39% and
+98% / 95%, scholar and 2 skeletons 66% / 45% and 94% / 81%, 2 cultists and an ogre 24% / 59%
+and 38% / 60%.
+
 ## Mana
 One pool per character, on that character's sheet (`mana`). Its size is worked out, never
 stored: `Rules.mana_max(sheet)` = caster level × (caster level + 6) / 2, so 4, 28 and 80 at

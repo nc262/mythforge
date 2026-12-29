@@ -569,12 +569,15 @@ func stand(who: Array) -> void:
 		var id := str(w["id"])
 		seen[id] = true
 		var mini: Node3D = _minis.get(id)
-		var look := "%s|%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"], w.get("flat", false)] + str(w.get("as", ""))
+		var look := "%s|%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"], w.get("flat", false)] + str(w.get("as", "")) + str(w.has("ghost"))
 		if mini == null or str(mini.get_meta("look")) != look:
 			if mini != null:
 				mini.queue_free()
 			mini = _mini(w)
 			mini.set_meta("look", look)
+			if w.has("ghost"):
+				for part in mini.find_children("*", "GeometryInstance3D", true, false):
+					part.transparency = 0.6
 			_minis[id] = mini
 		# `at` is where it shows on the page; the higher it stands, the nearer it is to do so.
 		mini.position = Vector3(w["at"].x, w["lift"], w["at"].y + w["lift"] * LIFT / TILT)
