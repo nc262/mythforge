@@ -213,6 +213,7 @@ func _fight_it_out() -> void:
 	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
 	await _run_for_it(asked)
 	await _up_the_hill(asked)
+	await _down_and_out(asked)
 	GameState.set_sheet(was)
 	if _fails.size() == fails_before:
 		print("  fight: won in %d rounds; %d previews kept their word; %d reactions, every other one closed with Escape; began %s against %d" % [
@@ -253,6 +254,88 @@ func _up_the_hill(asked: Array) -> void:
 	Combat.finish()
 	Mode.enter("Exploration")
 	print("  high ground: %d of %d squares raised, every one where it is drawn" % [tall, n.x * n.y])
+
+
+## Beaten with a friend beside you, all the way: saves, the waking, the road to the
+## rite, the fight at it, and both of you alive again.
+func _down_and_out(asked: Array) -> void:
+	var was := GameState.sheet().duplicate(true)
+	GameState.state["sheet"].merge({"hp": 1, "gold": 900, "companions": [{"name": "Brenna", "role": "guard", "cls": "Fighter", "level": 1, "ac": 1, "hpMax": 1, "hp": 1}]}, true)
+	GameState.state["world"].erase("fallen")
+	_game._start_combat("Ogre")
+	await _pump(asked)
+	for m in Combat.data()["combatants"]:
+		if m["side"] == "enemy":
+			m["hp"] = 900
+		else:      # both on the ground, and as good as gone
+			m["hp"] = 0
+			m["ds"] = {"s": 0, "f": 2 if m["id"] == "pc" else 3, "dead": m["id"] != "pc"}
+	GameState.apply_hp(-99)
+	_game._render_combat()
+	_ck(Mode.state == "Death" and _game._roll_bar.visible, "death: down and alone, and no save asked for (mode %s)" % Mode.state)
+	var rolls := 0
+	while Mode.state == "Death" and rolls < 12:
+		rolls += 1
+		seed(rolls)
+		var ds: Dictionary = Combat.pc_down().get("ds", {})
+		if not ds.is_empty():
+			ds["s"] = 0
+		await _game._roll_pending()
+		await _pump(asked)
+		if int(Combat.combatant("pc").get("hp", 0)) > 0:      # a 20: down again
+			Combat.combatant("pc").merge({"hp": 0, "ds": {"s": 0, "f": 2}}, true)
+			GameState.apply_hp(-99)
+			_game._render_combat()
+	_ck(not Combat.active() and Mode.state == "Exploration", "death: the fight is lost and still on (mode %s)" % Mode.state)
+	_ck(GameState.on_loan() and int(GameState.sheet()["hp"]) == ceili(int(GameState.sheet()["hpMax"]) / 2.0), "death: you did not wake on borrowed time")
+	_ck(GameState.fallen().has("Brenna") and GameState.sheet()["companions"].is_empty(), "death: she is not among the dead")
+	for nm in ["Brenna", "pc"]:
+		_game._render_suggestions()
+		await get_tree().process_frame
+		var place := str(GameState.fallen()[nm]["place"])
+		if GameState.here() != place:
+			_ck(_death_button("Go to %s" % place) != null, "death: no button for the road to %s" % place)
+			GameState.state["world"]["here"] = place
+			_game._render_suggestions()
+			await get_tree().process_frame
+		var b := _death_button("for your own life" if nm == "pc" else "for Brenna:")
+		_ck(b != null and b.text.begins_with("Hold"), "death: the rite for %s cannot be started" % nm)
+		if b == null:
+			continue
+		b.pressed.emit()
+		await _pump(asked)
+		_ck(Combat.active() and Mode.state == "Combat", "death: the rite for %s brought no fight" % nm)
+		for m in Combat.data()["combatants"]:
+			if m["side"] == "enemy":
+				m["hp"] = 0
+		_game._end_combat()
+		_ck(not GameState.fallen().has(nm), "death: the rite was won and %s is still dead" % nm)
+	_ck(GameState.sheet()["companions"].size() == 1 and not GameState.on_loan(), "death: not everybody came back")
+	# Dead for good while a friend wins the fight: the tale still ends.
+	for last in [false, true]:
+		_game._start_combat("Orc")
+		await _pump(asked)
+		for m in Combat.data()["combatants"]:
+			if m["side"] == "enemy":
+				m["hp"] = 0
+			elif m["id"] == "pc":
+				m.merge({"hp": 0, "ds": {"s": 0, "f": 3, "dead": true}}, true)
+		if last:
+			GameState.fallen()["pc"]["until"] = int(GameState.clock().get("day", 1))
+		_game._end_combat()
+		_ck(Mode.state == ("GameOver" if last else "Exploration") and GameState.on_loan() != last, "death: %s, and the mode is %s" % ["out of days" if last else "your friend won", Mode.state])
+	print("  death: both fell, both came back; %d saves rolled" % rolls)
+	randomize()
+	GameState.state["world"].erase("fallen")
+	GameState.set_sheet(was)
+	Mode.enter("Exploration")
+
+
+func _death_button(says: String) -> Button:
+	for b in _game._suggest.get_children():
+		if not b.is_queued_for_deletion() and b.text.contains(says):
+			return b
+	return null
 
 
 func _run_for_it(asked: Array) -> void:

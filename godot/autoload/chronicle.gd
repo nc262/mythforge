@@ -341,7 +341,7 @@ func merge_quests(current: Array, from_model: Array) -> Array:
 	# carrying the same title is the model restating one.
 	var engine_titles: Array = []
 	for q in current:
-		if q is Dictionary and q.has("trouble"):
+		if q is Dictionary and (q.has("trouble") or q.has("fallen")):
 			out.append(q)
 			engine_titles.append(str(q.get("title", "")).to_lower())
 	for q in from_model:

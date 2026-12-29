@@ -798,6 +798,16 @@
    ]
   }
  },
+ "rites": {
+  "fantasy": {"keeper": "a priest of the old faith", "rite": "the rite of return", "guards": ["Wight", "Vampire Spawn"]},
+  "cyber": {"keeper": "a ripperdoc who keeps old backups", "rite": "the restore", "guards": ["Net Phantom", "Black Ice Construct"]},
+  "everyday": {"keeper": "a healer nobody talks about", "rite": "the long night", "guards": ["Specter", "Deathless Scholar"]},
+  "space": {"keeper": "a surgeon with a cold-sleep bay", "rite": "the thaw", "guards": ["Combat Drone", "Rogue Warden AI"]},
+  "steam": {"keeper": "a galvanist with a storm engine", "rite": "the rekindling", "guards": ["Animated Armor", "Flesh Golem"]},
+  "pirate": {"keeper": "a tide-witch", "rite": "the calling back", "guards": ["Specter", "Vampire Spawn"]},
+  "horror": {"keeper": "a sexton who digs both ways", "rite": "the unburial", "guards": ["Ghoul", "Vampire Spawn"]},
+  "norse": {"keeper": "a seeress", "rite": "the ride back from Hel", "guards": ["Wight", "Deathless Scholar"]}
+ },
  "condition_fx": {
   "poisoned": {
    "attack": "dis",

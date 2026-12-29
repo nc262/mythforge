@@ -457,7 +457,7 @@ func enter(enemy: String) -> String:
 	var i := 0
 	for cmp in s.get("companions", []):
 		var chp := int(cmp.get("hp", cmp.get("hpMax", 1)))
-		combatants.append({"id": "cmp%d" % i, "name": str(cmp.get("name", "Ally")), "hp": maxi(0, chp),
+		combatants.append({"id": "cmp%d" % i, "name": str(cmp.get("name", "Ally")), "hp": maxi(1, chp),
 			"hpMax": int(cmp.get("hpMax", maxi(chp, 1))), "ac": int(cmp.get("ac", 12)),
 			"init": randi_range(1, 20), "side": "ally", "conditions": [], "cls": str(cmp.get("cls", "Fighter"))})
 		i += 1
@@ -908,6 +908,8 @@ func aid_why(nm: String, id: String) -> String:
 	var be := "are" if id == "pc" else "is"
 	if m.get("side") != "ally":
 		return "%s is for your own side." % nm
+	if is_dead(m):
+		return "%s is dead. That takes more than %s." % [who, nm]
 	if does(nm) == "heal" and int(m["hp"]) >= int(m["hpMax"]):
 		return "%s %s not hurt." % [who, be]
 	if does(nm) == "bless" and has_cond(id, "bless"):
@@ -977,21 +979,23 @@ func _mend(id: String, n: int) -> String:
 	var c := data()
 	var m := combatant(id)
 	var was := int(m["hp"])
+	if was <= 0:   # somebody may be standing where they fell
+		var pos := positions()
+		var lay: Array = pos.get(id, [0, 0])
+		pos.erase(id)
+		var up := {}
+		for k in pos:
+			if int(combatant(str(k)).get("hp", 0)) > 0:
+				up[k] = pos[k]
+		pos[id] = _free_seat(lay, up)
+		save_positions(pos)
 	if id == "pc":
 		was = int(GameState.sheet()["hp"])
 		m["hp"] = int(GameState.apply_hp(n)["hp"])
 	else:
-		if was <= 0:   # somebody may be standing where they fell
-			var pos := positions()
-			var lay: Array = pos.get(id, [0, 0])
-			pos.erase(id)
-			var up := {}
-			for k in pos:
-				if int(combatant(str(k)).get("hp", 0)) > 0:
-					up[k] = pos[k]
-			pos[id] = _free_seat(lay, up)
-			save_positions(pos)
 		m["hp"] = mini(int(m["hpMax"]), was + n)
+	if int(m["hp"]) > 0:
+		m.erase("ds")
 	save(c)
 	return "%s **%d HP** back (%d/%d)%s" % ["you get" if id == "pc" else str(m["name"]) + " gets", int(m["hp"]) - was, int(m["hp"]), int(m["hpMax"]),
 		" and stands up again" if was <= 0 else ""]
@@ -1826,7 +1830,7 @@ func plan(id: String) -> Dictionary:
 	if told == "hold":
 		speed = 0
 	var fl := _flood(here, speed, id)
-	var wake := _sleeper_for(id, fl)
+	var wake := _friend_for(id, fl)
 	if not wake.is_empty():
 		return wake
 	var foes := hostiles(id)
@@ -1937,13 +1941,14 @@ func _open_doors(path: Array) -> void:
 			set_edge(path[i - 1], path[i], "door_open")
 
 
-## A friend asleep or entranced that `id` can get to without being struck for it: a
-## shake is worth its turn. → a plan, or {}
-func _sleeper_for(id: String, fl: Dictionary) -> Dictionary:
+## A friend dying, asleep or entranced that `id` can get to without being struck for it:
+## worth its turn, the dying first. → a plan with `tend` or `wake` in it, or {}
+func _friend_for(id: String, fl: Dictionary) -> Dictionary:
+	var out := {}
 	var me := combatant(id)
 	var span := int(body(me)["span"])
 	for m in data()["combatants"]:
-		if m["id"] == id or m.get("side") != me.get("side") or int(m.get("hp", 0)) <= 0 or not _fx(m).any(func(e): return e.has("wakes")):
+		if m["id"] == id or m.get("side") != me.get("side") or not (dying(m) or (int(m.get("hp", 0)) > 0 and out.is_empty() and _fx(m).any(func(e): return e.has("wakes")))):
 			continue
 		var best := []
 		var least := 999
@@ -1952,8 +1957,10 @@ func _sleeper_for(id: String, fl: Dictionary) -> Dictionary:
 				least = int(fl["cost"][sq])
 				best = _path(fl, sq)
 		if not best.is_empty() and provokers(id, best).is_empty():
-			return {"target": "", "path": best, "wake": str(m["id"])}
-	return {}
+			out = {"target": "", "path": best, ("tend" if dying(m) else "wake"): str(m["id"])}
+			if out.has("tend"):
+				return out
+	return out
 
 
 ## → what to say
@@ -2106,61 +2113,102 @@ func maneuver(kind: String) -> Dictionary:
 	return {"msg": "%s — %s." % [MANEUVERS[kind][0], MANEUVERS[kind][1]], "spent": true}
 
 
-## Death saves at 0 HP (port of _rollDeathSave): 10+ succeeds, nat 20 revives
-## at 1 HP, nat 1 counts double; 3 successes stabilize, 3 failures kill.
+# ── Dying ───────────────────────────────────────────────────────────────────
+## Anyone on your side who falls is dying, not dead: a save each time their turn comes.
+## 10+ succeeds, 3 steady them, 3 failures kill, a 1 counts twice, a 20 gets them up on
+## 1 HP. A friend beside them can steady them (`steady`), and healing gets them up.
+const STEADY_DC := 10
+
+
+func dying(m: Dictionary) -> bool:
+	var ds: Dictionary = m.get("ds", {})
+	return m.get("side") == "ally" and int(m.get("hp", 1)) <= 0 and not bool(ds.get("stable", false)) and not bool(ds.get("dead", false))
+
+
+func is_dead(m: Dictionary) -> bool:
+	return bool(m.get("ds", {}).get("dead", false))
+
+
+## How somebody on the ground is doing, in a few words.
+func down_word(m: Dictionary) -> String:
+	if not dying(m):
+		return "dead" if is_dead(m) else "out, but steady"
+	return "dying: %d saved, %d failed" % [int(m.get("ds", {}).get("s", 0)), int(m.get("ds", {}).get("f", 0))]
+
+
 ## → {msg, dead, stable, revived} or {} when no save is due.
-func death_save() -> Dictionary:
-	var c := data()
-	var pc := {}
-	for x in c["combatants"]:
-		if str(x.get("id", "")) == "pc":
-			pc = x
-			break
-	if pc.is_empty():
+func death_save(id := "pc") -> Dictionary:
+	var m := combatant(id)
+	if m.is_empty() or not dying(m):
 		return {}
-	if not (pc.get("ds") is Dictionary):
-		pc["ds"] = {"s": 0, "f": 0}
-	var ds: Dictionary = pc["ds"]
-	if bool(ds.get("stable", false)) or bool(ds.get("dead", false)):
-		return {}
+	var you := id == "pc"
+	var ds: Dictionary = m.get("ds", {"s": 0, "f": 0})
+	m["ds"] = ds
 	var roll := randi_range(1, 20)
-	var msg: String
+	var msg := "*%s → " % ("death save" if you else "%s, death save" % str(m["name"]))
 	if roll == 20:
-		pc["hp"] = 1
-		pc["ds"] = {"s": 0, "f": 0}
-		GameState.apply_hp(1)
-		msg = "*death save → natural 20! You gasp back to life at 1 HP.*"
+		_mend(id, 1)
+		msg += "natural 20! %s back to life at 1 HP.*" % ("You gasp" if you else "They gasp")
 	elif roll == 1:
 		ds["f"] = int(ds["f"]) + 2
-		msg = "*death save → natural 1 — two failures (%d/3).*" % mini(3, int(ds["f"]))
+		msg += "natural 1 — two failures (%d/3).*" % mini(3, int(ds["f"]))
 	elif roll >= 10:
 		ds["s"] = int(ds["s"]) + 1
-		msg = "*death save → %d, a success (%d/3).*" % [roll, mini(3, int(ds["s"]))]
+		msg += "%d, a success (%d/3).*" % [roll, mini(3, int(ds["s"]))]
 	else:
 		ds["f"] = int(ds["f"]) + 1
-		msg = "*death save → %d, a failure (%d/3).*" % [roll, mini(3, int(ds["f"]))]
-	if int(ds.get("s", 0)) >= 3:
+		msg += "%d, a failure (%d/3).*" % [roll, mini(3, int(ds["f"]))]
+	if int(ds["s"]) >= 3:
 		ds["stable"] = true
-		msg += " **You stabilize**, clinging to life."
-	if int(ds.get("f", 0)) >= 3:
+		msg += " **%s**, clinging to life." % ("You stabilize" if you else "%s is steady" % m["name"])
+	if int(ds["f"]) >= 3:
 		ds["dead"] = true
-		msg += " **You have fallen.**"
-	save(c)
-	return {"msg": msg, "dead": bool(ds.get("dead", false)),
-		"stable": bool(ds.get("stable", false)), "revived": roll == 20}
+		msg += " **%s.**" % ("You have fallen" if you else "%s is dead" % m["name"])
+	save(data())
+	return {"msg": msg, "dead": is_dead(m), "stable": bool(ds.get("stable", false)), "revived": roll == 20}
 
 
 ## The hero needs a death save this beat?
 func pc_down() -> Dictionary:
-	var c := data()
-	if not bool(c.get("active", false)):
-		return {}
-	for x in c["combatants"]:
-		if str(x.get("id", "")) == "pc" and int(x.get("hp", 1)) <= 0:
-			var ds: Dictionary = x.get("ds", {})
-			if not bool(ds.get("stable", false)) and not bool(ds.get("dead", false)):
-				return x
-	return {}
+	var m := combatant("pc") if active() else {}
+	return m if not m.is_empty() and dying(m) else {}
+
+
+## Is anybody on your side still on their feet?
+func standing() -> bool:
+	return data().get("combatants", []).any(func(m): return m.get("side") == "ally" and int(m.get("hp", 0)) > 0)
+
+
+func _steady_mod(by: String) -> int:
+	return Rules.check_mod(GameState.sheet(), {"skill": "Medicine", "ability": "WIS"}) if by == "pc" else 2
+
+
+## In percent.
+func steady_odds(by: String) -> int:
+	return clampi(21 - STEADY_DC + _steady_mod(by), 0, 20) * 5
+
+
+## `by` works on a dying friend: the hero's own knack for it, or +2 for a companion. It
+## takes an action. → what to say; "" when it cannot be tried
+func steady(by: String, id: String) -> String:
+	var m := combatant(id)
+	if m.is_empty() or not dying(m) or not touches(cells_of(by), cells_of(id), 1):
+		return ""
+	if by == "pc":
+		var c := data()
+		var b := _budget(c)
+		if int(b["attacksLeft"]) < int(b["attacksMax"]):
+			return ""
+		b["attacksLeft"] = 0
+		save(c)
+	var roll := randi_range(1, 20) + _steady_mod(by)
+	var held := roll >= STEADY_DC
+	if held:
+		m["ds"] = {"s": 3, "f": 0, "stable": true}
+	save(data())
+	var whom := "you" if id == "pc" else str(m["name"])
+	return "*%s %s over %s — **%d** vs %d → %s.*" % ["You" if by == "pc" else str(combatant(by)["name"]), "kneel" if by == "pc" else "kneels", whom, roll, STEADY_DC,
+		("%s %s steady" % [whom, "are" if id == "pc" else "is"]) if held else "the bleeding does not stop"]
 
 
 # ── The battle grid (bmap kind): positions matter — 5 ft per cell ───────────
@@ -3085,9 +3133,18 @@ func next_turn() -> void:
 	save(c)
 
 
-## End the fight: XP for the slain, companion wounds persist. → {note, xp}
-func finish() -> Dictionary:
+## End the fight: XP for the slain, companion wounds persist. `tended`: somebody has time
+## for the dying. Otherwise they lie where they fell, and their saves decide it.
+## → {note, xp, died: [names]}
+func finish(tended := false) -> Dictionary:
 	var c := data()
+	tended = tended or won()
+	var died: Array = []
+	for m in c.get("combatants", []):
+		while str(m["id"]) != "pc" and dying(m) and not tended:
+			death_save(str(m["id"]))
+		if str(m["id"]).begins_with("cmp") and is_dead(m):
+			died.append(str(m["name"]))
 	var slain: Array = c.get("combatants", []).filter(func(m): return m.get("side") == "enemy" and int(m.get("hp", 1)) <= 0)
 	var xp := 0
 	for m in slain:
@@ -3101,13 +3158,17 @@ func finish() -> Dictionary:
 		if str(m.get("id", "")).begins_with("cmp"):
 			for cmp in comps:
 				if str(cmp.get("name", "")) == str(m.get("name", "")):
-					cmp["hp"] = maxi(1, int(m.get("hp", 0)))   # beaten down, not dead
+					cmp["hp"] = maxi(1, int(m.get("hp", 0)))   # beaten down; the dead leave the party below
 	if not comps.is_empty():
 		s["companions"] = comps
 		GameState.set_sheet(s)
+	for nm in died:
+		GameState.lay_low(nm)
+	if int(GameState.sheet()["hp"]) <= 0 and not combatant("pc").is_empty() and not is_dead(combatant("pc")):
+		GameState.apply_hp(1)      # you come round when it is over
 	save({"active": false, "round": 1, "turn": 0, "combatants": []})
 	save_positions({})  # the board clears with the field
 	var note := ""
 	if xp > 0:
 		note = str(GameState.award_xp(xp, "%d foe%s %s" % [slain.size(), "" if slain.size() == 1 else "s", "beaten or driven off" if slain.any(func(m): return m.has("gone")) else "defeated"])["note"])
-	return {"note": note, "xp": xp}
+	return {"note": note, "xp": xp, "died": died}

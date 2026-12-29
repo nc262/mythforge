@@ -593,6 +593,8 @@ func spend_stamina(what: String) -> bool:
 
 
 func set_sheet(s: Dictionary) -> void:
+	if on_loan():
+		s["hp"] = mini(int(s.get("hp", 0)), ceili(int(s.get("hpMax", 1)) / 2.0))      # half a life is all you have
 	save_kind("sheet", s)
 
 
@@ -1079,6 +1081,8 @@ func add_companion(nm: String, role := "") -> String:
 	for c in comps:
 		if str(c.get("name", "")).nocasecmp_to(nm) == 0:
 			return ""
+	if _fallen_key(nm) != "":
+		return ""      # the narrator cannot talk the dead back into the party
 	var level := int(s.get("level", 1))
 	var kit := infer_companion_kit(role)
 	var hp_max := 8 + int(kit["hpb"]) * level
@@ -1321,6 +1325,7 @@ func advance_time(steps := 1) -> Dictionary:
 		# rollover already exists and already fires `world_tick`, so the trouble
 		# creeps on the same heartbeat as everything else off-screen.
 		_creep_troubles(prev_day)
+		_creep_fallen()
 		day_changed.emit(int(c["day"]),
 			TIMES[clampi(int(c.get("ti", 0)), 0, TIMES.size() - 1)])
 	# Timed sheet conditions wane as in-world time passes.
@@ -1971,7 +1976,7 @@ func quest_threads() -> Array[String]:
 		out.append(tale)
 	for q in (state.get("quests") if state.get("quests") is Array else []):
 		if q is Dictionary and str(q.get("status", "active")) == "active" and str(q.get("title", "")) != "" \
-				and not q.has("trouble"):
+				and not q.has("trouble") and not q.has("fallen"):
 			out.append(str(q["title"]))
 	return out
 
@@ -2225,6 +2230,212 @@ func running_troubles() -> Array:
 	out.sort_custom(func(a, b):
 		return float(a["filled"]) / maxf(float(a["size"]), 1.0) > float(b["filled"]) / maxf(float(b["size"]), 1.0))
 	return out
+
+
+# ── The dead, and earning them back ─────────────────────────────────────────
+## Anyone can die. The dead stay dead until the party earns their return, by one road
+## the engine owns: DAYS_TO_RETURN days, a named place to reach, a price in gold, and a
+## fight with whatever is holding on to them. `rites` in tables.json words it per world.
+##
+## You too: you wake on borrowed time, half your health at most, with the same quest for
+## your own life. Falling again costs LOAN_FALL days of it. When the days run out the dead
+## are gone for good, and if that is you, so is the tale. A permadeath table has no way back.
+##
+## `world.fallen` = {name or "pc": {status: waiting | back | lost, died, until, place,
+## price, was: the companion as they were}}.
+const DAYS_TO_RETURN := 7
+const LOAN_FALL := 2
+
+
+func _fallen_book() -> Dictionary:
+	var w = state.get("world")
+	return w["fallen"] if w is Dictionary and w.get("fallen") is Dictionary else {}
+
+
+## Who by this name is dead now, waiting or gone.
+func _fallen_key(nm: String) -> String:
+	for k in _fallen_book():
+		if str(k).nocasecmp_to(nm.strip_edges()) == 0 and str(_fallen_book()[k]["status"]) != "back":
+			return str(k)
+	return ""
+
+
+## Those who can still be brought back, by name.
+func fallen() -> Dictionary:
+	var out := {}
+	for k in _fallen_book():
+		if str(_fallen_book()[k]["status"]) == "waiting":
+			out[k] = _fallen_book()[k]
+	return out
+
+
+func on_loan() -> bool:
+	return str(_fallen_book().get("pc", {}).get("status", "")) == "waiting"
+
+
+func tale_over() -> bool:
+	return str(_fallen_book().get("pc", {}).get("status", "")) == "lost"
+
+
+func rite() -> Dictionary:
+	var all: Dictionary = Rules.tables.get("rites", {})
+	return all.get(WorldSkin.family_for_id(world_id()), all.get("fantasy", {}))
+
+
+## Somebody has died: a companion by name, or "pc". They leave the party, and the road
+## back is filed as a quest.
+func lay_low(nm: String) -> void:
+	var s := sheet()
+	var today := int(clock().get("day", 1))
+	var rec := {"status": "waiting", "died": today, "until": today + DAYS_TO_RETURN, "place": _rite_place(),
+		"price": 40 * int(s.get("level", 1)), "was": {}}
+	if nm != "pc":
+		var comps: Array = s.get("companions", [])
+		for c in comps:
+			if str(c.get("name", "")) == nm:
+				rec["was"] = c
+		s["companions"] = comps.filter(func(c): return str(c.get("name", "")) != nm)
+		set_sheet(s)
+	if bool(rule("permadeath", false)):
+		rec["status"] = "lost"
+	var w: Dictionary = state["world"] if state.get("world") is Dictionary else {}
+	w["fallen"] = _fallen_book().merged({nm: rec}, true)
+	save_kind("world", w)
+	if rec["status"] == "waiting":
+		_file_fallen(nm)
+		trouble_news.emit("%s %s in %s can hold %s: %d %s, before day %d is out." % ["You are dead, and walking on borrowed time." if nm == "pc" else "%s is dead. It need not be the end." % nm,
+			str(rite()["keeper"]).left(1).to_upper() + str(rite()["keeper"]).substr(1), rec["place"], rite()["rite"], rec["price"], currency(), rec["until"]])
+
+
+## Somewhere else that can be reached: one of the three nearest. Those who fell today
+## are all brought back in one place.
+func _rite_place() -> String:
+	for rec in fallen().values():
+		if int(rec["died"]) == int(clock().get("day", 1)):
+			return str(rec["place"])
+	var near: Array = places().map(func(p): return str(p.get("name", ""))).filter(func(n): return n != "" and n != here() and travel_blocked(n) == "")
+	near.sort_custom(func(a, b): return travel_cost(a) < travel_cost(b))
+	return str(near[randi() % mini(3, near.size())]) if not near.is_empty() else here()
+
+
+func _file_fallen(nm: String, status := "active", how := "") -> void:
+	var quests: Array = state["quests"] if state.get("quests") is Array else []
+	var rec: Dictionary = _fallen_book()[nm]
+	var q := {}
+	for x in quests:
+		if x is Dictionary and str(x.get("fallen", "")) == nm and str(x.get("status", "")) == "active":
+			q = x
+	if q.is_empty():
+		q = {"fallen": nm}
+		quests.append(q)
+	q["title"] = "Earn your life back" if nm == "pc" else "Bring %s back" % nm
+	q["status"] = status
+	q["desc"] = how if how != "" else ("%s in %s can hold %s for %d %s. Something there will fight to keep %s. It must be done by the end of day %d." % [rite()["keeper"], rec["place"], rite()["rite"],
+		rec["price"], currency(), "you" if nm == "pc" else "them", rec["until"]]).left(240)
+	q["desc"] = str(q["desc"]).left(1).to_upper() + str(q["desc"]).substr(1)
+	save_kind("quests", quests)
+
+
+## Whose rite could be held where the party stands. Someone who knows Raise Dead can
+## hold it anywhere, and Revivify does it on the day they died.
+func rite_here() -> Array:
+	var knows: Array = sheet().get("spells", []).map(func(sp): return str(sp.get("name", "")))
+	var today := int(clock().get("day", 1))
+	return _fallen_book().keys().filter(func(k):
+		var rec: Dictionary = _fallen_book()[k]
+		return str(rec["status"]) == "waiting" and ("Raise Dead" in knows or ("Revivify" in knows and int(rec["died"]) == today) or str(rec["place"]).nocasecmp_to(here()) == 0))
+
+
+## Pay for the rite and call up what is holding on to them. → {why} or {foes, line}
+func begin_rite(nm: String) -> Dictionary:
+	if not nm in rite_here():
+		return {"why": "It cannot be done here."}
+	var rec: Dictionary = _fallen_book()[nm]
+	if int(sheet().get("gold", 0)) < int(rec["price"]):
+		return {"why": "The rite costs %d %s, and you have %d." % [rec["price"], currency(), int(sheet().get("gold", 0))]}
+	add_gold(-int(rec["price"]))
+	rec["open"] = true
+	save_kind("world", state["world"])
+	var foes := rite_guard(int(sheet().get("level", 1)), 1 + sheet().get("companions", []).size())
+	return {"foes": foes, "line": "%s begins %s. What is holding on to %s will not let go: %s." % [str(rite()["keeper"]).left(1).to_upper() + str(rite()["keeper"]).substr(1), rite()["rite"],
+		"you" if nm == "pc" else nm, foes]}
+
+
+## What guards the dead, for `many` people of this level. Measured: a fighter wins 83-100%
+## of these, and 55-91% on the half health of borrowed time. The strong one alone beat a lone level 3 in 99 fights of 100, and after a
+## death a party is short-handed by definition, so it only comes for two or more.
+func rite_guard(level: int, many: int) -> String:
+	var g: Array = rite()["guards"]
+	var n := maxi(1, many - 1 + int(level >= 3) + int(level >= 5))
+	if level >= 5 and many > 1:
+		return str(g[1]) + ("" if many == 2 else ", %s x%d" % [g[0], many - 2])
+	return "%s x%d" % [g[0], n] if n > 1 else str(g[0])
+
+
+## The fight at the rite is over. → what to say, or "" if there was no rite
+func end_rite(beaten: bool) -> String:
+	for nm in _fallen_book():
+		var rec: Dictionary = _fallen_book()[nm]
+		if not bool(rec.get("open", false)):
+			continue
+		rec.erase("open")
+		if not beaten or str(rec["status"]) != "waiting":
+			save_kind("world", state["world"])
+			return "The rite is broken, and the price with it. There is still until the end of day %d." % int(rec["until"])
+		rec["status"] = "back"
+		rec["until"] = int(clock().get("day", 1))
+		save_kind("world", state["world"])
+		_file_fallen(nm, "done", "%s back from the dead, by %s in %s." % ["You are" if nm == "pc" else "%s is" % nm, rite()["rite"], rec["place"]])
+		if nm != "pc":
+			var s := sheet()
+			var c: Dictionary = rec["was"]
+			c["hp"] = ceili(int(c.get("hpMax", 1)) / 2.0)
+			s["companions"] = s.get("companions", []) + [c]
+			set_sheet(s)
+		return "Your life is your own again." if nm == "pc" else "%s draws a breath, and is back with you." % nm
+	return ""
+
+
+## You fell again on borrowed time: it costs you days. → is there any left?
+func fall_on_loan() -> bool:
+	var rec: Dictionary = _fallen_book()["pc"]
+	rec["until"] = int(rec["until"]) - LOAN_FALL
+	rec.erase("open")
+	save_kind("world", state["world"])
+	_file_fallen("pc")
+	_creep_fallen()
+	return not tale_over()
+
+
+func _creep_fallen() -> void:
+	var today := int(clock().get("day", 1))
+	for nm in _fallen_book():
+		var rec: Dictionary = _fallen_book()[nm]
+		if str(rec["status"]) != "waiting" or bool(rec.get("open", false)):
+			continue
+		if today > int(rec["until"]):
+			rec["status"] = "lost"
+			save_kind("world", state["world"])
+			_file_fallen(nm, "failed", "The days ran out. %s gone for good." % ("You are" if nm == "pc" else "%s is" % nm))
+			trouble_news.emit("Your borrowed time is up." if nm == "pc" else "The days have run out. %s is gone for good." % nm)
+		elif today == int(rec["until"]):
+			trouble_news.emit("This is the last day %s can be brought back." % ("you" if nm == "pc" else nm))
+
+
+## For the narrator: who is dead, and that it is not theirs to undo.
+func fallen_text() -> String:
+	var out: Array[String] = []
+	for nm in _fallen_book():
+		var rec: Dictionary = _fallen_book()[nm]
+		match str(rec["status"]):
+			"back":
+				if int(rec["until"]) == int(clock().get("day", 1)):
+					out.append("%s brought back from the dead today by %s." % ["I was" if nm == "pc" else "%s was" % nm, rite()["rite"]])
+			"waiting":
+				out.append("I died on day %d and walk on borrowed time: cold, half alive, and people notice. Only %s can end that." % [rec["died"], rite()["rite"]] if nm == "pc" else "%s is DEAD since day %d and is not here: no words, no deeds, no return. Only %s can bring them back, and the game says when it does." % [nm, rec["died"], rite()["rite"]])
+			"lost":
+				out.append("My time is up: I am DEAD for good. Tell my end, and nothing after it." if nm == "pc" else "%s is DEAD for good, and can only be remembered." % nm)
+	return "THE DEAD: %s" % " ".join(out) if not out.is_empty() else ""
 
 
 ## A clock that has run out. It stays on the record — the fallout is real — but
@@ -2612,7 +2823,7 @@ func long_rest() -> Dictionary:
 	advance_time(LONG_REST_STEPS)
 	var woke: String = TIMES[clampi(int(clock().get("ti", 0)), 0, TIMES.size() - 1)]
 	var note := ("*You make camp — but something finds you in the night. You wake half-rested at %d/%d HP.*" % [int(s["hp"]), int(s["hpMax"])]) if interrupted \
-		else ("*You make camp and sleep. You wake at %s, fully restored — %d/%d HP.*" % [woke.to_lower(), int(s["hpMax"]), int(s["hpMax"])])
+		else ("*You make camp and sleep. You wake at %s, %s — %d/%d HP.*" % [woke.to_lower(), "as whole as borrowed time allows" if on_loan() else "fully restored", int(s["hp"]), int(s["hpMax"])])
 	var gm := ("[My rest is interrupted in the night — I slept %s, so run a short encounter that fits that ground.%s I woke at %d/%d HP, only half-rested. Open on the moment I startle awake.]" % [str(risk["shelter"]), here_pin(), int(s["hp"]), int(s["hpMax"])]) if interrupted \
 		else ("[I take a long rest, %s, and wake at %s fully healed.%s Narrate the waking and what has changed while I slept, then continue.]" % [str(risk["shelter"]), woke.to_lower(), here_pin()])
 	return {"note": note, "gm": gm}

@@ -814,6 +814,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_class_features()
 	_running_away()
 	_high_ground()
+	_dying_and_back()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -885,7 +886,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Mode.can("death_save") and not Mode.can("combat_action"))
 	assert(Mode.can_enter("GameOver") and Mode.can_enter("Combat"))
 	Mode.enter("GameOver")
-	assert(not Mode.can("roll") and Mode.can("rest"))  # the last dawn
+	assert(not Mode.can("roll") and not Mode.can("rest"), "a night's sleep undoes a final death")
 	for st in Mode.STATES:  # every declared exit leads to a declared state
 		for nxt in Mode.STATES[st]["to"]:
 			assert(Mode.STATES.has(nxt), "undeclared target %s from %s" % [nxt, st])
@@ -3784,6 +3785,90 @@ func _class_features() -> void:
 ## the edge of the field.
 ## Up is worth something, down is where a shove sends you; a friend behind the target;
 ## a door between you; and a companion who does as told.
+## Anyone can die, a friend can stop it, and the way back has a price and an end.
+func _dying_and_back() -> void:
+	var keep := GameState.state.duplicate(true)
+	GameState.state["sheet"].merge({"features": [], "conditions": [], "race": "Human", "feats": [], "hp": 20, "hpMax": 20, "level": 1, "gold": 100, "spells": [],
+		"companions": [{"name": "Brenna", "role": "guard", "cls": "Fighter", "level": 1, "ac": 14, "hpMax": 12, "hp": 12}]}, true)
+	GameState.state["world"] = {"here": "Nowhere"}
+	GameState.state["quests"] = []
+	var ends := {"stable": 0, "dead": 0, "revived": 0}
+	var lay := func() -> Dictionary:
+		_stage([4, 5], {"Goblin": [9, 5]})
+		Combat.data()["combatants"].append({"id": "cmp0", "name": "Brenna", "hp": 0, "hpMax": 12, "ac": 14, "init": 20, "side": "ally", "conditions": []})
+		Combat.positions()["cmp0"] = [5, 5]
+		return Combat.combatant("cmp0")
+	for i in 400:
+		var b: Dictionary = lay.call()
+		assert(Combat.dying(b) and not Combat.is_dead(b), "down is dying, not dead")
+		while Combat.dying(b):
+			var r := Combat.death_save("cmp0")
+			for k in ends:
+				ends[k] += int(r[k])
+		assert(Combat.death_save("cmp0").is_empty(), "a save after it is settled")
+	assert(ends["stable"] + ends["dead"] + ends["revived"] == 400 and ends["dead"] > 120 and ends["dead"] < 205, "left alone, about four in ten die: %s" % ends)
+	# Steadied by hand: it costs the action, and only from beside them.
+	var held := 0
+	for i in 200:
+		var b: Dictionary = lay.call()
+		assert(Combat.steady("pc", "cmp0") != "", "beside her, and it cannot be tried")
+		held += int(bool(b.get("ds", {}).get("stable", false)))
+		assert(Combat.steady("pc", "cmp0") == "", "twice in one turn")
+	assert(absi(held * 100 / 200 - Combat.steady_odds("pc")) < 14, "said %d%%, was %d of 200" % [Combat.steady_odds("pc"), held])
+	lay.call()
+	Combat.positions()["cmp0"] = [8, 9]
+	assert(Combat.steady("pc", "cmp0") == "", "steadied from across the room")
+	# Healing gets up the dying, never the dead.
+	var b: Dictionary = lay.call()
+	b["ds"] = {"s": 0, "f": 2}
+	Combat._mend("cmp0", 4)
+	assert(int(b["hp"]) == 4 and not b.has("ds"), "healed, and still counting failures")
+	b["hp"] = 0
+	b["ds"] = {"s": 0, "f": 3, "dead": true}
+	assert(Combat.aid_why("Cure Wounds", "cmp0").contains("dead"), "a cure for death")
+	# The fight ends: she leaves the party, and a quest with an end is on the books.
+	assert(Combat.finish(true)["died"] == ["Brenna"], "nobody noticed")
+	assert(GameState.sheet()["companions"].is_empty() and GameState.fallen().has("Brenna"), "the dead walk on")
+	var q: Dictionary = GameState.state["quests"].back()
+	assert(str(q["fallen"]) == "Brenna" and str(q["status"]) == "active", "no way back was offered")
+	assert(Chronicle.merge_quests(GameState.state["quests"], []).any(func(x): return x.has("fallen")), "the narrator threw her quest away")
+	assert(GameState.fallen_text().contains("Brenna is DEAD"), "the narrator was not told")
+	GameState.add_companion("Brenna", "guard")
+	assert(GameState.sheet()["companions"].is_empty(), "the narrator talked her back to life")
+	# The rite: in the right place, paid for, and won.
+	var rec: Dictionary = GameState.fallen()["Brenna"]
+	rec["place"] = "Elsewhere"
+	assert(GameState.begin_rite("Brenna").has("why"), "held anywhere")
+	rec["place"] = "Nowhere"
+	GameState.state["sheet"]["gold"] = 10
+	assert(GameState.begin_rite("Brenna").has("why") and int(GameState.sheet()["gold"]) == 10, "held on credit")
+	GameState.state["sheet"]["gold"] = 100
+	assert(GameState.begin_rite("Brenna").has("foes") and int(GameState.sheet()["gold"]) == 60, "the price was not taken")
+	assert(GameState.end_rite(false) != "" and GameState.fallen().has("Brenna"), "a lost rite brings her back")
+	GameState.begin_rite("Brenna")
+	assert(GameState.end_rite(true) != "" and int(GameState.sheet()["companions"][0]["hp"]) == 6 and GameState.fallen().is_empty(), "won, and she is not back on half her health")
+	assert(str(GameState.state["quests"].back()["status"]) == "done" and GameState.end_rite(true) == "", "...once")
+	# Your own death: borrowed time, half a life, and it runs out.
+	GameState.lay_low("pc")
+	GameState.apply_hp(9999)
+	assert(GameState.on_loan() and int(GameState.sheet()["hp"]) == 10, "a whole life on borrowed time")
+	assert(GameState.fall_on_loan() and int(GameState.fallen()["pc"]["until"]) == int(GameState.clock().get("day", 1)) + 5, "falling again costs nothing")
+	GameState.lay_low("Brenna")
+	GameState.state["clock"] = GameState.clock().merged({"day": int(GameState.clock().get("day", 1)) + 6}, true)
+	GameState._creep_fallen()
+	assert(GameState.tale_over() and GameState.fallen().has("Brenna"), "your days ran out before hers")
+	# A permadeath table has no way back; and every world has a rite whose guards exist.
+	GameState.state["world"] = {"here": "Nowhere", "rules": {"permadeath": true}}
+	GameState.lay_low("pc")
+	assert(GameState.tale_over(), "permadeath with a second chance")
+	for fam in WorldSkin.FAMILIES:
+		for foe in Rules.tables["rites"][fam]["guards"]:
+			assert(Rules.bestiary.any(func(m): return str(m["name"]) == str(foe)), "%s: no such guard as %s" % [fam, foe])
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
+	GameState.state = keep
+	print("  dying: of 400 left alone %d died, %d steadied, %d got up; steadied by hand %d of 200" % [ends["dead"], ends["stable"], ends["revived"], held])
+
+
 func _high_ground() -> void:
 	var was := GameState.sheet().duplicate(true)
 	GameState.state["sheet"].merge({"features": [], "conditions": [], "race": "Human", "feats": []}, true)

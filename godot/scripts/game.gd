@@ -310,6 +310,8 @@ func _open_the_adventure() -> void:
 		# `can("combat_action")` is false, so every attack on the board refused
 		# until a click reached `_can_fight` and healed it. Combat → Exploration
 		# is a DECLARED transition, so nothing ever warned.
+		if GameState.tale_over():
+			Mode.enter("GameOver")
 		if not Mode.fight_owned():
 			Mode.enter("Exploration")
 		# R6 BUG-31/CUT-07 — this said "The tale of <name> continues…", which is
@@ -820,6 +822,20 @@ func _render_suggestions() -> void:
 	var world: Dictionary = GameState.state.get("world", {}) if GameState.state.get("world") is Dictionary else {}
 	var here := str(world.get("here", ""))
 	var acts: Array = []
+	var roads: Array = []
+	for nm in GameState.fallen():      # the dead come first
+		var who := "your own life" if nm == "pc" else str(nm)
+		var rec: Dictionary = GameState.fallen()[nm]
+		var ready: bool = nm in GameState.rite_here()
+		if not ready and rec["place"] in roads:
+			continue
+		roads.append(rec["place"])
+		var b := Button.new()
+		b.add_theme_font_size_override("font_size", 12)
+		b.text = "Hold %s for %s: %d %s" % [GameState.rite()["rite"], who, int(rec["price"]), GameState.currency()] if ready else "Go to %s for the dead" % rec["place"]
+		b.tooltip_text = "Until the end of day %d. %s" % [int(rec["until"]), "Something will fight to keep them: be ready first." if ready else "The rite costs %d %s." % [int(rec["price"]), GameState.currency()]]
+		b.pressed.connect(func(): _hold_rite(nm) if ready else _travel_to(str(rec["place"])))
+		_suggest.add_child(b)
 	acts.append(["Look around", "I look around, taking in the details."])
 	if here != "":
 		acts.append(["Search this place", "I search %s carefully for anything of interest." % here])
@@ -1502,14 +1518,86 @@ func _start_combat(foes: String) -> void:
 	_render_combat()
 
 
-func _end_combat() -> void:
+## `tended`: somebody has time for the dying. Not when you ran, or nobody is left up.
+func _end_combat(tended := true) -> void:
 	Mode.enter("Exploration")
-	var r: Dictionary = Combat.finish()
+	var beaten := Combat.won()
+	var fell := Combat.is_dead(Combat.combatant("pc"))
+	var again := GameState.on_loan()
+	var r: Dictionary = Combat.finish(tended)
+	var rite := GameState.end_rite(beaten)
+	if rite != "":
+		_say_system(rite, "flame")
+	if fell and not (beaten and again and not GameState.on_loan()):      # winning your life back outranks losing it
+		if again:
+			if GameState.fall_on_loan():
+				_say_system("You fall, and get up again. It cost you %d of the days you had left." % GameState.LOAN_FALL, "skull")
+		else:
+			GameState.lay_low("pc")
+	if fell and not GameState.tale_over():
+		GameState.apply_hp(9999)
 	_arm("")   # after it is over: putting a spell away redraws a fight that is still on
 	if str(r["note"]) != "":
 		_say_system(str(r["note"]).replace("*", ""))
 	_render_combat()
 	_render_sheet()
+	if GameState.tale_over():      # whoever won it
+		_epitaph()
+
+
+## You are down, and so is everyone with you: the last saves decide who wakes up.
+func _nobody_left() -> void:
+	if not Combat.pc_down().is_empty():
+		_render_combat()      # not decided yet: the next save is due
+		return
+	var died := Combat.is_dead(Combat.combatant("pc"))
+	var notes := "\n".join(_round_gm).replace("*", "")
+	_round_gm = []
+	_end_combat(false)
+	var end := "They leave me for dead, and I come round alone where I fell, barely alive."
+	var over: bool = Mode.state == "GameOver"      # asked of the mode: a permadeath table has wiped the rest
+	if over:
+		end = "I am dead, and this time it is for good. Narrate my final moment with the weight it deserves, and nothing after it."
+	elif died:
+		end = "I am dead. And then my eyes open: something let me go for a few days, and will want me back. Narrate the dying, and the waking."
+	else:
+		_say_system("They leave you for dead. You come round on 1 HP.", "skull")
+	_last_player_msg = notes
+	_stream(Composer.envelope("%s\n[The fight is lost: nobody on my side was left standing. %s%s]" % [notes, end, "" if over else GameState.here_pin()]))
+
+
+## The tale is over: what this run amounted to. A permadeath table seals the save.
+func _epitaph() -> void:
+	if Mode.state == "GameOver":
+		return
+	Mode.enter("Death")
+	Mode.enter("GameOver")
+	var s := GameState.sheet()
+	var c: Dictionary = GameState.clock()
+	var rt := _bubble("gm")
+	rt.append_text("%s [color=%s][b]HERE ENDS THE TALE OF %s[/b][/color]\nLevel %d %s %s · survived to day %d · %d XP · %d %s in the purse\n[i]The dice remember what the living forget.[/i]" % [Ui.ico("skull", 20),
+		Ui.c("danger").to_html(false), _bb(str(s.get("name", "?")).to_upper()),
+		int(s.get("level", 1)), _bb(str(s.get("race", ""))), _bb(str(s.get("cls", ""))),
+		int(c.get("day", 1)), int(s.get("xp", 0)), int(s.get("gold", 0)), GameState.currency()])
+	if bool(GameState.rule("permadeath", false)):
+		_say_system("Permadeath — this save is being sealed into the archive.", "skull")
+		GameState.wipe_adventure(GameState.cid())
+
+
+## Hold the rite for one of the dead: the price is paid, and what holds them comes.
+func _hold_rite(nm: String) -> void:
+	if not Mode.can("send_message") or Combat.active():
+		return
+	var r: Dictionary = GameState.begin_rite(nm)
+	if r.has("why"):
+		Sfx.ui("ui_deny")
+		_say_system(str(r["why"]), "skull")
+		return
+	_render_sheet()
+	_say_system(str(r["line"]), "flame")
+	_start_combat(str(r["foes"]))
+	_last_player_msg = str(r["line"])
+	_stream(Composer.envelope("[%s They are on the field already. Describe the rite and what comes in 3 sentences, and stop before the first blow.]" % r["line"]))
 
 
 # ── The level-up ceremony — extracted to scenes/ui/levelup_window.gd (A0 #4).
@@ -1621,29 +1709,13 @@ func _roll_pending() -> void:
 		await _animate_die(20, 20 if bool(dr["revived"]) else randi_range(1, 20), "death save")
 		_render_sheet()
 		_say_me(_md(str(dr["msg"])))
-		_last_player_msg = str(dr["msg"])
-		if bool(dr["revived"]) or bool(dr["stable"]):
-			Mode.enter("Combat")  # the fight goes on around you
-		if bool(dr["dead"]):
-			Mode.enter("GameOver")
-			# The epitaph: what this run amounted to.
-			var s := GameState.sheet()
-			var c: Dictionary = GameState.clock()
-			var rt := _bubble("gm")
-			rt.append_text("%s [color=%s][b]HERE ENDS THE TALE OF %s[/b][/color]\nLevel %d %s %s · survived to day %d · %d XP · %d %s in the purse\n[i]The dice remember what the living forget.[/i]" % [Ui.ico("skull", 20),
-				Ui.c("danger").to_html(false), _bb(str(s.get("name", "?")).to_upper()),
-				int(s.get("level", 1)), _bb(str(s.get("race", ""))), _bb(str(s.get("cls", ""))),
-				int(c.get("day", 1)), int(s.get("xp", 0)), int(s.get("gold", 0)), GameState.currency()])
-			if bool(GameState.rule("permadeath", false)):
-				# The table rule: the tale truly ends. The save is archived.
-				_say_system("Permadeath — this save is being sealed into the archive.", "skull")
-				# The save is a file; sealing it is a local act.
-				GameState.wipe_adventure(GameState.cid())
-			else:
-				_say_system("A long rest starts a new dawn… if the GM allows it.")
-			_stream(Composer.envelope("[Three death saves failed — I am dying, my tale at its end. Narrate my final moment with the weight it deserves.]"))
+		_round_gm.append(str(dr["msg"]))
+		if bool(dr["revived"]):
+			_render_combat()      # on your feet, and it is still your turn
+		elif Combat.standing():
+			_run_round()          # the fight goes on around you
 		else:
-			_stream(Composer.envelope(str(dr["msg"])))
+			_nobody_left()
 		return
 	if _insp_armed and str(check.get("adv", "")) == "" and check.get("type", "") != "damage":
 		check["adv"] = "adv"
@@ -2041,6 +2113,14 @@ func _on_combat_action(meta) -> void:
 			_say_system(swung)
 			_round_gm.append(swung)
 			_render_combat()
+	elif m.begins_with("aid:"):
+		var said := Combat.steady("pc", m.substr(4))
+		if said == "":
+			_say_system("You need a whole action for that, and to be beside them.")
+			return
+		_say_me(_md(said))
+		_round_gm.append(said)
+		_render_combat()
 	elif m.begins_with("ord:"):
 		Combat.next_order(m.substr(4))
 		_render_combat()
@@ -2072,7 +2152,7 @@ func _on_combat_action(meta) -> void:
 func _my_turn() -> bool:
 	var cur: Dictionary = Combat.current(Combat.data())
 	if str(cur.get("id", "")) == "pc":
-		return true
+		return int(cur["hp"]) > 0
 	_say_system(("The %s is quicker than you — let it act first." if Combat.waiting() \
 		else "It is still the %s's turn — end it to come back to yours.") % str(cur.get("name", "foe")), "hourglass")
 	return false
@@ -2144,7 +2224,7 @@ func _flee() -> void:
 	var before := "" if _round_gm.is_empty() else "\n".join(_round_gm).replace("*", "") + "\n"
 	_round_gm = []
 	_say_system("You get away. The fight is behind you, and so are they: %s." % behind, "boot")
-	_end_combat()
+	_end_combat(false)
 	_last_player_msg = "I run, and get away."
 	_stream(Composer.envelope("%s[I broke off the fight and got clear, with whoever was fighting beside me. Not beaten, and still out there: %s. Narrate the escape briefly.%s]" % [before, behind, GameState.here_pin()]))
 
@@ -2187,7 +2267,7 @@ func _sweep() -> void:
 		_say_me(_md(mine))
 		_round_gm.append(mine)
 	var guard := 0
-	while guard < 32:
+	while guard < 400:      # with you out of it, your friends may need many rounds
 		guard += 1
 		if not due:
 			Combat.next_turn()
@@ -2196,6 +2276,8 @@ func _sweep() -> void:
 		if not bool(c.get("active", false)):
 			return
 		var cur: Dictionary = Combat.current(c)
+		if str(cur.get("id", "")) == "pc" and int(cur["hp"]) <= 0 and Combat.pc_down().is_empty():
+			continue      # out of it, one way or the other: your friends fight on
 		if str(cur.get("id", "")) == "pc":
 			_render_combat()
 			if Combat.pc_down().is_empty():
@@ -2205,8 +2287,17 @@ func _sweep() -> void:
 			return
 		Combat.mark_acted()
 		if int(cur.get("hp", 0)) <= 0:
+			var ds: Dictionary = Combat.death_save(str(cur["id"]))
+			if not ds.is_empty():
+				_say_me(_md(str(ds["msg"])))
+				_round_gm.append(str(ds["msg"]))
+				_render_combat()
+				await _beat()
 			continue
 		if await _npc_acts(cur):
+			return
+		if not Combat.standing():
+			_nobody_left()
 			return
 		var tore := Combat.shake_off(str(cur["id"]))
 		if tore != "":
@@ -2255,8 +2346,8 @@ func _npc_acts(cur: Dictionary) -> bool:
 		_last_player_msg = notes
 		_stream(Composer.fight_turn(notes + "\n[The fight is over: nobody is left to fight. Narrate that, then the aftermath.]", told))
 		return true
-	if plan.has("wake"):
-		var line := Combat.rouse(id, str(plan["wake"]))
+	if plan.has("wake") or plan.has("tend"):
+		var line := Combat.rouse(id, str(plan["wake"])) if plan.has("wake") else Combat.steady(id, str(plan["tend"]))
 		_say_me(_md(line))
 		_round_gm.append(line)
 		_render_combat()
@@ -2267,9 +2358,7 @@ func _npc_acts(cur: Dictionary) -> bool:
 			_say_system("%s %s." % [Combat._named(cur), ("runs for the way out" if Combat.has_cond(id, "routed") else "backs away, afraid") if plan.has("flees") else "closes in"])
 		return false
 	if target == "pc":
-		if await _take_blow(Combat.enemy_turn(cur)):
-			_flush_round_gm()
-			return true
+		await _take_blow(Combat.enemy_turn(cur))
 		return false
 	var r: Dictionary = Combat.npc_blow(cur, target)
 	if str(r["msg"]) != "":
@@ -2541,11 +2630,16 @@ func _render_combat() -> void:
 			Sfx.music("combat")
 		else:
 			Sfx.music(WorldSkin.music_for_id(GameState.world_id()))
+	var saving: bool = not Combat.pc_down().is_empty() and (str(Combat.current(c).get("id", "")) == "pc" or not Combat.standing())
+	if not saving and _pending_check.get("type", "") == "death":
+		_set_check({})      # helped up, or it is over
 	if not fighting:
 		return
 	if not Mode.fight_owned():
 		Mode.enter("Combat")  # steel is out — whatever mode we drifted to yields
-	if not Combat.pc_down().is_empty():
+	if Mode.state == "Death" and not saving:
+		Mode.enter("Combat")
+	if saving:
 		if Mode.state == "Combat":
 			Mode.enter("Death")  # the only roll that matters now is the save
 		_pending_check = {"type": "death"}
@@ -2556,14 +2650,14 @@ func _render_combat() -> void:
 	var danger := Ui.c("danger").to_html(false)
 	var cur: Dictionary = Combat.current(c)
 	var lines: Array[String] = []
-	var mine: bool = str(cur.get("id", "")) == "pc"
-	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n[url=cnext]%s ›[/url]    %s" % [Ui.ico("sword", 18), gold, int(c.get("round", 1)),
-		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)])
+	var mine: bool = str(cur.get("id", "")) == "pc" and int(cur["hp"]) > 0
+	lines.append("%s [color=%s][b]COMBAT — Round %d[/b][/color]\n" % [Ui.ico("sword", 18), gold, int(c.get("round", 1))] + ("You are dying." if saving else "[url=cnext]%s ›[/url]    %s" % [
+		"The %s moves first" % str(cur.get("name", "foe")) if Combat.waiting() and not _sweeping else "End turn", _leaving(c, mine)]))
 	var door := Combat.door_by("pc") if mine else {}
 	var cost := Combat.OPENING if bool(door.get("shut", false)) else 1
 	if not door.is_empty() and int(Combat.move_budget(c)["left"]) >= cost:
 		lines[-1] += "\n[url=door]%s the door[/url] [color=%s]%d ft[/color]" % ["Open" if door["shut"] else "Shut", Ui.c("ink_dim").to_html(false), cost * Combat.FEET_PER_CELL]
-	var srow := _combat_spell_row(c)   # above the roster: seven fighters push it off the panel
+	var srow := _combat_spell_row(c) if not saving else ""   # above the roster: seven fighters push it off the panel
 	if srow != "":
 		lines.append(srow + "\n")
 	for m in Combat.order(c):
@@ -2577,12 +2671,16 @@ func _render_combat() -> void:
 		var color := gold if m.get("side") == "ally" else danger
 		var row := "%s[color=%s]%s[/color]  %d/%d\n   [color=%s]%s[/color][color=%s]%s[/color]" % [here, color, _bb(str(m.get("name", "?")) + (" · " + state if state != "" else "")),
 			hp, hp_max, color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(6 - bar_n)]
-		if m.get("side") == "enemy" and hp > 0:
+		if m.get("side") == "enemy" and hp > 0 and not saving:
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
 			row += "   [url=atk:%s]%s %s%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16), str(Combat.WAYS.get(Combat.way(), "attack")).to_lower(),
 				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
-		elif hp <= 0:
+		elif hp <= 0 and m.get("side") == "enemy":
 			row += "   ✝"
+		elif hp <= 0:
+			var near: bool = mine and Combat.dying(m) and Combat.touches(Combat.cells_of("pc"), Combat.cells_of(str(m["id"])), 1)
+			row = "%s[color=%s]%s[/color]  0/%d%s\n   %s" % [here, color, _bb(str(m.get("name", "?"))), hp_max,
+				"   [url=aid:%s]steady %d%%[/url]" % [str(m["id"]), Combat.steady_odds("pc")] if near else "", Combat.down_word(m)]
 		elif str(m.get("id")) != "pc":
 			row += "   " + ("[url=ord:%s]%s[/url]" if mine else "%.0s%s") % [str(m.get("id")), Combat.ORDERS.get(str(m.get("order", "")), "")]
 		lines.append(row)
@@ -3201,6 +3299,8 @@ func _open_world_map() -> void:
 ## remembering to tag it.
 func _on_day_changed(day: int, time_of_day: String) -> void:
 	_say_system("%s — day %d" % [time_of_day, day], "hourglass")
+	if GameState.tale_over() and not Combat.active():      # a fight is finished first
+		_epitaph()
 
 
 ## The light or the weather turned. Repaint where we already are — no tag, no
@@ -3638,6 +3738,9 @@ func _render_chips() -> void:
 	for cmp in GameState.sheet().get("companions", []):
 		if cmp is Dictionary:
 			var chp := int(cmp.get("hp", 0))
+			for m in Combat.data().get("combatants", []) if Combat.active() else []:      # the sheet learns of it when the fight is over
+				if m["side"] == "ally" and str(m["name"]) == str(cmp.get("name", "")):
+					chp = int(m["hp"])
 			var cmax := maxi(1, int(cmp.get("hpMax", 1)))
 			var wound := (Ui.ico("blood", 15) + " ") if chp * 3 < cmax else ""
 			bits.append("%s%s %s %d/%d" % [wound, Ui.ico("sword", 15), str(cmp.get("name", "")), chp, cmax])

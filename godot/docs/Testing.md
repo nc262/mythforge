@@ -310,7 +310,7 @@ rather than in [Backlog.md](Backlog.md).
 5. Pick a fight → tracker: attack, Next through enemy and companion turns, take
    a hit (sheet HP drops), win → XP → killing-blow narration.
 6. Buy and haggle; equip; cast a levelled spell (mana spends); short rest.
-7. Get dropped to 0 HP → death saves both directions (stabilise / die → epitaph).
+7. Get dropped to 0 HP → death saves both directions (stabilise / die → borrowed time and a quest).
 8. Quit mid-fight → relaunch → Continue: the fight resumes where it stood.
 9. Continue next day → "Previously…" shows real events; the codex has the cast;
    ask the GM to recruit an ally → the ally fights in the next combat.

@@ -66,7 +66,7 @@ func envelope(player_msg: String, beats: Array = []) -> String:
 	parts.append("[%s]" % scene_context())
 	parts.append("[%s]" % GameState.clock_text())
 	for extra in [GameState.inv_text(), GameState.spell_text(),
-			Chronicle.recall_text(beats), Chronicle.codex_text(), GameState.cast_summary(), Chronicle.quests_text(),
+			Chronicle.recall_text(beats), Chronicle.codex_text(), GameState.cast_summary(), Chronicle.quests_text(), GameState.fallen_text(),
 			gm_directive(), house_rules_text()]:
 		var t := str(extra)
 		if t == "":
@@ -108,6 +108,8 @@ func fight_text() -> String:
 		if str(m.get("id", "")) == "pc":
 			continue
 		if hp <= 0:
+			if m.get("side") == "ally":
+				who += " (my friend, %s)" % Combat.down_word(m).get_slice(":", 0)
 			(ran if m.has("gone") else down).append(who)
 			continue
 		if hp * 2 <= int(m.get("hpMax", 1)):

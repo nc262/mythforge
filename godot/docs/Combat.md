@@ -281,16 +281,40 @@ Clicking a foe walks up to it and strikes, if the preview says so. End turn runs
 Whoever beat your initiative acts before you. The narrator tells the round once,
 at the end; a killing blow is told at once.
 
-Entry is `[[combat-start foes="goblin x3, boss"]]` or the prose fallback. At 0 HP
-the roll bar becomes a death save. The last foe falling pays XP and ends it.
-Companions can be hit, are left on 1 HP rather than killed, and heal on a rest.
+Entry is `[[combat-start foes="goblin x3, boss"]]` or the prose fallback. The last foe
+falling pays XP and ends it. Companions carry their wounds until a rest.
+
+## Dying, and coming back
+At 0 HP you and your companions are dying, and roll a death save each time your turn
+comes (`Combat.death_save(id)`): three failures kill, three successes steady you, a 20
+gets you up. Beside a dying friend, "steady" in the panel costs your action and rolls
+Medicine against 10; companions do it for you and each other when they can get there
+unharmed, and healing gets anyone up who is not dead. Foes leave the fallen alone. While
+a friend stands, the fight goes on without you. Win it and the dying are seen to; run or
+lose, and their saves decide it (`finish(tended)`).
+
+The dead leave the party (`GameState.lay_low`). Until the end of the seventh day a quest
+can bring them back: go to the place it names, pay 40 gold a level, and beat what holds
+on to them. The buttons for it stand above the box you type in. They come back on half
+their health. `rites` in `tables.json` has the keeper, the rite and the guards for each
+kind of world. Raise Dead lets you hold it anywhere, Revivify on the day itself. Your own
+death is the same quest, on borrowed time: you wake on half your health and can have no
+more until it is won. Fall again and it costs two of the days. When they run out, the
+dead are gone, and if that is you the tale is over; so it is at once at a permadeath table.
+
+The dead are in every envelope (`fallen_text`) and the narrator cannot recruit them back.
+
+Measured with `Combat.plan` playing the friends: of 400 left alone 36% died. In fights a
+party should win (92-98% won) somebody died in 0-8% of them; against two ogres and a
+bandit at level 5 (40% won) in 53%. The guards are set so a fighter wins 83-100% of
+those fights on full health and 55-91% on half; a lone level 1 rogue on half wins 32%.
 
 `combat` and `bmap` kinds persist mid-round. A save from the old 16×10 field is
 laid again at the new size when it opens.
 
 ## Checks
 `self_check` → `_battle_rules` (each rule, and 84 seated fields), `_area_spells`,
-`_class_features` and `_running_away`.
-`ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first) and
-`_run_for_it`.
+`_class_features`, `_running_away`, `_high_ground` and `_dying_and_back`.
+`ui_playthrough` → `_fight_it_out` (a whole fight by clicking, a Fireball first),
+`_run_for_it`, `_up_the_hill` and `_down_and_out` (both die, both are earned back).
 Neither says how it looks or whether it is fun.
