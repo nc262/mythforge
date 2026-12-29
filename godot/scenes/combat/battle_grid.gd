@@ -553,10 +553,13 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		return {"title": nm, "ok": false, "to": id, "path": [], "rows": [[str(f["why"]), "danger"], [traits, "ink_dim"]]}
 	var a: Dictionary = f["atk"]
 	var grip := Combat.does(armed)
-	rows.push_front(["%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
+	rows.push_front(["Shove · STR save or be driven back %d ft" % (Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id).size() * Combat.FEET_PER_CELL) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
 		else ("%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
 	rows.append_array(f["notes"])
-	rows.append_array(_cost_rows(armed) if armed != "" else [])
+	if armed != "":
+		rows.append_array(_cost_rows(armed))
+	elif Combat.way() != "":
+		rows.append(["%s: costs %d of your %d %s" % [Combat.WAYS[Combat.way()], Rules.STAMINA_COST[Combat.way()], int(GameState.sheet()["stamina"]), GameState.stamina_word()], "ink_soft"])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
 

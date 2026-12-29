@@ -421,12 +421,19 @@ func player_attack(target_id: String) -> Dictionary:
 	var b := _budget(c)
 	if int(b.get("attacksLeft", 0)) <= 0:
 		return {"msg": "*Your action is spent — end your turn.*", "fell": false, "won": false, "spent": false}
+	var how := way()
+	if how != "" and not GameState.spend_stamina(how):
+		set_way("")
+		return {"msg": "*You are too spent for that.*", "fell": false, "won": false, "spent": false}
 	b["attacksLeft"] = int(b["attacksLeft"]) - 1
 	save(c)
+	set_way("" if how == "shove" else how)   # a hard blow stays chosen while you can pay for the next
+	if how == "shove":
+		return _shove(target_id, f)
 	var a: Dictionary = f["atk"]
 	var r := _roll(f)
 	var vs_ac := (" vs AC %d%s" % [int(f["ac"]), _cover_tag(f)]) if foe.get("ac") != null else ""
-	var head := "You attack the %s with your %s — %s %+d = **%d**%s" % [foe["name"], a["name"], r["text"], int(a["mod"]), int(r["total"]), vs_ac]
+	var head := "You %s the %s with your %s — %s %+d = **%d**%s" % ["strike hard at" if how == "hard" else "attack", foe["name"], a["name"], r["text"], int(a["mod"]), int(r["total"]), vs_ac]
 	var out := {"fell": false, "won": false, "spent": true, "roll": int(r["roll"]), "caption": "Attack — %s" % a["name"]}
 	if not bool(r["hit"]):
 		out["msg"] = "*%s%s → a miss.*" % [head, " — a FUMBLE" if int(r["roll"]) == 1 else ""]
@@ -616,6 +623,56 @@ func set_power(n: int) -> void:
 	if not combatant("pc").is_empty():
 		combatant("pc")["power"] = n
 		save(c)
+
+
+# ── Effort: what stamina buys ───────────────────────────────────────────────
+## Ways to swing besides plainly. The one you chose sits on the combatant, as `power`
+## does, so the card, the dice and the bill agree. It lasts until your turn ends.
+const WAYS := {"hard": "Hard blow", "shove": "Shove"}
+
+
+func way() -> String:
+	return str(combatant("pc").get("way", ""))
+
+
+## "" is a plain swing, and so is anything you cannot pay for.
+func set_way(w: String) -> void:
+	var c := data()
+	if not combatant("pc").is_empty():
+		combatant("pc")["way"] = w if w != "" and int(GameState.sheet()["stamina"]) >= int(Rules.STAMINA_COST[w]) else ""
+		save(c)
+
+
+## The squares `id` is driven back through by someone at `from`: two, or as far as
+## the ground, the walls and the people behind it allow.
+func pushed(from: Array, id: String) -> Array:
+	var span := int(body(combatant(id))["span"])
+	var at := cell_of(id)
+	var off := Vector2(at[0], at[1]) + Vector2.ONE * (span - 1) / 2.0 - Vector2(from[0], from[1])
+	var d := Vector2i((off / maxf(1.0, maxf(absf(off.x), absf(off.y)))).round())
+	var taken := _taken(id)
+	var out: Array = []
+	for i in 2:
+		var to := [int(at[0]) + d.x, int(at[1]) + d.y]
+		if d == Vector2i.ZERO or not can_step(at, to, span) or footprint(to, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
+			break
+		out.append(to)
+		at = to
+	return out
+
+
+## → the same shape as player_attack.
+func _shove(id: String, f: Dictionary) -> Dictionary:
+	var m := combatant(id)
+	var sv := _save(f)
+	var head := "You shove %s — STR save %s %+d = **%d** vs %d" % [_named(m).replace("The ", "the "), sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
+	if bool(sv["saved"]):
+		return {"msg": "*%s → it holds its ground.*" % head, "fell": false, "won": false, "spent": true}
+	var path := pushed(cell_of("pc"), id)
+	var pos := positions()
+	pos[id] = path.back()
+	save_positions(pos)
+	return {"msg": "*%s → driven back **%d ft**.*" % [head, path.size() * FEET_PER_CELL], "fell": false, "won": false, "spent": true}
 
 
 ## How much stronger `nm` could be cast right now: 0 when it has no dice to add to,
@@ -1064,6 +1121,12 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 			"crit": 19 if str(s.get("subclass", "")) == "Champion" else 20}, true)
 		if not props["ranged"] and s.get("conditions", []).any(func(cd): return _cond_name(cd).matchn("*raging*")):
 			a["plus"] = int(a["plus"]) + 2
+		match str(m.get("way", "")):
+			"hard":
+				a["n"] = int(a["n"]) + 1
+			"shove":
+				a.merge({"name": "shove", "n": 0, "plus": 0, "range": 0, "long": 0, "reach": 1, "ranged": false, "type": "", "heavy": false,
+					"save": "STR", "dc": 8 + Rules.prof_bonus(s) + strn, "dice": false}, true)
 		return a
 	a["range"] = int(b["range"])
 	a["long"] = int(b["range"]) * 2
@@ -1128,6 +1191,13 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 	if spell != "" and str(a["shape"]) == "" and does(spell) != "" and has_cond(tgt_id, does(spell)):
 		f["why"] = "The %s is already %s." % [who, _shown_word(does(spell))]
 		return f
+	if str(a["name"]) == "shove":
+		if int(body(tgt)["span"]) > 2:
+			f["why"] = "The %s is far too big to shove." % who
+			return f
+		if pushed(from[0], tgt_id).is_empty():
+			f["why"] = "The %s has nowhere to be shoved to." % who
+			return f
 	f["ok"] = true
 	var saves: bool = str(a["save"]) != ""
 	var helped := false
@@ -1182,7 +1252,7 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 		if str(a["save"]) == "DEX":
 			save_mod += cover_ac
 		f["save_mod"] = save_mod
-		f["dc"] = Rules.spell_save_dc(GameState.sheet())
+		f["dc"] = int(a.get("dc", Rules.spell_save_dc(GameState.sheet())))
 		f["chance"] = _over_bless(f, func(b):
 			var p := clampf(float(int(f["dc"]) - 1 - save_mod - b) / 20.0, 0.0, 1.0)
 			return p if str(f["mode"]) == "" else 1.0 - (1.0 - p) * (1.0 - p))
@@ -1448,25 +1518,32 @@ const MANEUVERS := {
 	"dash": ["Dash", "move again this turn"],
 	"disengage": ["Break away", "leave a foe's reach without being struck"],
 	"dodge": ["Guard", "attacks against you are at disadvantage until your next turn"],
+	"sprint": ["Sprint", "move again and keep your action"],
 }
 
 
 ## Costs the whole action — or, with Cunning Action, the bonus action for the two
-## that are about footwork. → {msg, spent}
+## that are about footwork. A sprint costs stamina instead, once a turn. → {msg, spent}
 func maneuver(kind: String) -> Dictionary:
 	var c := data()
 	if not MANEUVERS.has(kind) or str(current(c).get("id", "")) != "pc":
 		return {"msg": "", "spent": false}
 	var b := _budget(c)
-	var nimble: bool = kind != "dodge" and not bool(b.get("bonusUsed", false)) \
+	var nimble: bool = kind in ["dash", "disengage"] and not bool(b.get("bonusUsed", false)) \
 		and GameState.sheet().get("features", []).any(func(f): return str(f).begins_with("Cunning Action"))
-	if nimble:
+	if kind == "sprint":
+		if bool(b.get("sprinted", false)):
+			return {"msg": "You have already sprinted this turn.", "spent": false}
+		if pc_move_cells() == 0 or not GameState.spend_stamina("sprint"):
+			return {"msg": "You cannot sprint now.", "spent": false}
+		b["sprinted"] = true
+	elif nimble:
 		b["bonusUsed"] = true
 	elif int(b.get("attacksLeft", 0)) < int(b.get("attacksMax", 1)):
 		return {"msg": "Your action is already spent this turn.", "spent": false}
 	else:
 		b["attacksLeft"] = 0
-	if kind == "dash":
+	if kind in ["dash", "sprint"]:
 		var mv := move_budget(c)
 		mv["left"] = int(mv["left"]) + pc_move_cells()
 	else:
@@ -2409,6 +2486,7 @@ func next_turn() -> void:
 	var n := order(c).size()
 	if n == 0:
 		return
+	set_way("")
 	c["turn"] = (int(c.get("turn", 0)) + 1) % n
 	if int(c["turn"]) == 0:
 		c["round"] = int(c.get("round", 1)) + 1

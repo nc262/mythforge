@@ -13,7 +13,7 @@ extends Node
 ## Guard stay mouse-only. Spells are on the shoulder buttons.
 
 const ACTIONS := {
-	"mf_roll": JOY_BUTTON_Y,       # the dice moment / roll bar; a spell in hand: cast it stronger
+	"mf_roll": JOY_BUTTON_Y,       # the dice moment / roll bar; in a fight: a stronger spell, or another way to swing
 	"mf_end_turn": JOY_BUTTON_X,   # combat: end the turn
 	"mf_menu": JOY_BUTTON_START,   # focus the message box
 	"mf_spell_next": JOY_BUTTON_RIGHT_SHOULDER,   # combat: the next spell you can cast

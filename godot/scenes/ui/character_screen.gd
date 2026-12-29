@@ -464,6 +464,13 @@ func _page_powers() -> Control:
 	# text below them share one measure instead of drifting apart.
 	var v := _column()
 	page.add_child(_last_column_wrap)
+	v.add_child(MythHeader.new(GameState.stamina_word().capitalize()))
+	var effort := Label.new()
+	effort.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	effort.add_theme_color_override("font_color", Ui.c("ember"))
+	effort.text = "%d of %d" % [int(s["stamina"]), Rules.stamina_max(s)]
+	v.add_child(effort)
+	v.add_child(_body("  An hour's rest fills it. A hard blow costs %d, a shove %d, a sprint %d." % [Rules.STAMINA_COST["hard"], Rules.STAMINA_COST["shove"], Rules.STAMINA_COST["sprint"]], "ink_dim"))
 	var spells: Array = s.get("spells", [])
 	if not spells.is_empty():
 		v.add_child(MythHeader.new(GameState.mana_word().capitalize()))

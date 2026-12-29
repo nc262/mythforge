@@ -236,6 +236,7 @@ func _mend_and_hold(asked: Array) -> void:
 	_game._on_grid_token("pc")
 	_ck(int(GameState.sheet()["hp"]) > hp and board.armed == "", "aid: Healing Word did not mend you (%d, was %d)" % [int(GameState.sheet()["hp"]), hp])
 	_check_stronger(board)
+	_check_effort(board)
 	# The same from a pad: the shoulder button takes it up with the cursor on you, A gives it.
 	Combat._hurt_pc(20)
 	hp = int(GameState.sheet()["hp"])
@@ -329,6 +330,34 @@ func _check_stronger(board: Control) -> void:
 	_ck(Combat.power() == 0, "stronger: put away, the next spell starts plain")
 	GameState.set_sheet(was)
 	print("  stronger: %d step(s) above plain" % top)
+
+
+## The ways to swing: the panel offers them with a price, Y goes through them, the card
+## says what one does, and a spell in hand puts them away.
+func _check_effort(board: Control) -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	GameState.set_sheet(GameState.sheet().merged({"stamina": 9, "features": ["Second Wind (…)"]}, true))
+	_game._render_combat()
+	var panel := str(_game._combat_panel.text)
+	for link in ["way:hard", "way:shove", "man:sprint", "feat:Second"]:
+		_ck(panel.contains("[url=" + link), "effort: the panel does not offer %s" % link)
+	_press("mf_roll")
+	_ck(Combat.way() == "hard" and str(_game._combat_panel.text).contains("hard blow"), "effort: Y did not choose a hard blow")
+	var foe := str(Combat.hostiles("pc")[0]["id"])
+	var card := str(board._preview_body(foe, true))
+	_ck(card.contains("costs 2 of your 9") or not card.contains("%"), "effort: the card does not say what it costs: %s" % card)
+	_press("mf_roll")
+	_ck(Combat.way() == "shove", "effort: Y did not go on to a shove")
+	_press("mf_roll")
+	_ck(Combat.way() == "", "effort: it does not come back round to a plain blow")
+	_game._on_combat_action("way:shove")
+	_game._arm("Healing Word")
+	_ck(Combat.way() == "", "effort: a spell in hand and a shove as well")
+	_game._arm("")
+	_game._on_combat_action("man:sprint")
+	_ck(int(GameState.sheet()["stamina"]) == 6, "effort: the sprint was not paid for")
+	GameState.set_sheet(was)
+	print("  effort: hard blow, shove, sprint, and back to plain")
 
 
 func _next_round(asked: Array) -> void:

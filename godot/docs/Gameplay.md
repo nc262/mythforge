@@ -22,7 +22,7 @@ background, and the world's art repaints as you travel.
 ## Player verbs (today)
 Say anything · roll anything (🎲 menu, real modifiers) · attack / next-turn /
 end-combat · equip / sell / buy / haggle · cast (mana enforced) · use class
-features (per-rest pips) · short/long rest · ask the GM to learn a spell or
+features (stamina, or uses per rest) · short/long rest · ask the GM to learn a spell or
 recruit an ally · conjure scene art · retell the last GM reply · death saves.
 
 ## Difficulty & fairness doctrine

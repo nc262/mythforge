@@ -1907,8 +1907,13 @@ func _on_sheet_action(meta) -> void:
 			note = GameState.sell_item(parts[1])
 			tell_gm = true
 		"feat":
-			note = GameState.use_feature(parts[1].uri_decode())
-			tell_gm = note != ""
+			var key := parts[1].uri_decode()
+			if Combat.active() and Rules.STAMINA_COST.has(key):
+				_on_combat_action(str(meta))
+				return
+			var why := GameState.feature_why(key)
+			note = GameState.use_feature(key) if why == "" else "✋ " + why
+			tell_gm = why == ""
 		"portrait":
 			_conjure_portrait(parts[1].uri_decode())
 			return
@@ -2021,6 +2026,19 @@ func _on_combat_action(meta) -> void:
 		_cast_in_combat(m.substr(4).uri_decode())
 	elif m == "pow":
 		_stronger()
+	elif m.begins_with("way:"):
+		_choose_way(m.substr(4))
+	elif m.begins_with("feat:"):
+		var key := m.substr(5).uri_decode()
+		var why := GameState.feature_why(key)
+		if why != "":
+			_say_system(why)
+			return
+		var did_it := GameState.use_feature(key)
+		_say_me(_md(did_it))
+		_round_gm.append(did_it)     # told with the round, like every blow
+		_render_sheet()
+		_render_combat()
 	elif m.begins_with("man:"):
 		var did: Dictionary = Combat.maneuver(m.substr(4))
 		if str(did["msg"]) != "":
@@ -2238,13 +2256,28 @@ func _arm(nm: String) -> void:
 	if Combat.power() != 0:
 		Combat.set_power(0)
 	_battle_grid.armed = nm
+	if nm != "" and Combat.way() != "":
+		Combat.set_way("")
 	if Combat.active():
 		_render_combat()
 
 
+## Choose how to swing; choosing it again goes back to a plain blow.
+func _choose_way(w: String) -> void:
+	if _armed_spell != "":
+		_arm("")
+	Combat.set_way("" if Combat.way() == w else w)
+	_battle_grid._look()
+	_render_combat()
+
+
 ## Put more into the spell in your hand; past what you can pay it is back to plain.
+## With nothing in hand it goes through the ways to swing.
 func _stronger() -> void:
 	if _armed_spell == "":
+		if _can_fight() and _my_turn():
+			var all: Array = [""] + Combat.WAYS.keys().filter(func(w): return int(GameState.sheet()["stamina"]) >= int(Rules.STAMINA_COST[w]))
+			_choose_way(all[(all.find(Combat.way()) + 1) % all.size()])
 		return
 	Combat.set_power(0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1)
 	_battle_grid._look()
@@ -2444,7 +2477,7 @@ func _render_combat() -> void:
 			hp, hp_max, color, "▰".repeat(bar_n), Ui.c("ink_dim").to_html(false), "▱".repeat(6 - bar_n)]
 		if m.get("side") == "enemy" and hp > 0:
 			var odds: Dictionary = Combat.forecast("pc", str(m.get("id"))) if mine else {}
-			row += "   [url=atk:%s]%s attack%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16),
+			row += "   [url=atk:%s]%s %s%s[/url]" % [str(m.get("id")), Ui.ico("sword", 16), str(Combat.WAYS.get(Combat.way(), "attack")).to_lower(),
 				" %d%%" % roundi(float(odds["chance"]) * 100.0) if bool(odds.get("ok", false)) else ""]
 		elif hp <= 0:
 			row += "   ✝"
@@ -2534,10 +2567,8 @@ func _combat_spell_row(c: Dictionary) -> String:
 	var bits: Array[String] = []
 	if not parts.is_empty():
 		bits.append("   ".join(parts))
-	var top := Rules.mana_max(s)
-	if top > 0:
-		var full := clampi(ceili(12.0 * int(s["mana"]) / top), 0, 12)
-		bits.push_front("[color=%s]%s %d/%d  %s[/color][color=%s]%s[/color]\n" % [Ui.c("amethyst").to_html(false), _bb(GameState.mana_word().capitalize()), int(s["mana"]), top, "▰".repeat(full), dim, "▱".repeat(12 - full)])
+	if Rules.mana_max(s) > 0:
+		bits.push_front(_pool_bar(GameState.mana_word(), int(s["mana"]), Rules.mana_max(s), "amethyst"))
 	if _armed_spell != "" and (Combat.powers(_armed_spell) > 0 or Combat.power() > 0):
 		var base := int(Rules.spell_named(_armed_spell).get("level", 0))
 		var next := 0 if Combat.power() >= Combat.powers(_armed_spell) else Combat.power() + 1
@@ -2546,10 +2577,35 @@ func _combat_spell_row(c: Dictionary) -> String:
 	if Combat.holding() != "":
 		bits.append("\n[color=%s]Keeping up %s[/color]\n" % [Ui.c("gold").to_html(false), _bb(Combat.holding())])
 	if str(Combat.current(c).get("id", "")) == "pc":
-		var verbs: Array = Combat.MANEUVERS.keys().map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
+		bits.append("\n" + _effort_row(s))
+		var verbs: Array = Combat.MANEUVERS.keys().filter(func(k): return k != "sprint").map(func(k): return "[url=man:%s]%s[/url]" % [k, Combat.MANEUVERS[k][0]])
 		bits.append("\n" + "    ".join(verbs) + "\n")
 		bits.append("[color=%s]%s %d ft left[/color]" % [dim, Ui.ico("boot", 16), int(Combat.move_budget(c).get("left", 0)) * Combat.FEET_PER_CELL])
 	return "    ".join(bits)
+
+
+func _pool_bar(word: String, have: int, top: int, ink: String) -> String:
+	var full := clampi(ceili(12.0 * have / maxi(1, top)), 0, 12)
+	return "[color=%s]%s %d/%d  %s[/color][color=%s]%s[/color]\n" % [Ui.c(ink).to_html(false), _bb(word.capitalize()), have, top, "▰".repeat(full), Ui.c("ink_dim").to_html(false), "▱".repeat(12 - full)]
+
+
+## Your stamina and everything it buys, with prices. What you cannot afford is dim.
+func _effort_row(s: Dictionary) -> String:
+	var dim := Ui.c("ink_dim").to_html(false)
+	var buys: Array = Combat.WAYS.keys().map(func(w): return ["way:" + w, Combat.WAYS[w], w])
+	buys.append(["man:sprint", Combat.MANEUVERS["sprint"][0], "sprint"])
+	for f in s.get("features", []):
+		var key := GameState.feature_action_key(str(f))
+		if key != "Combat Maneuver" and Rules.STAMINA_COST.has(key):   # a maneuver is a parry here, and asks when the blow comes
+			buys.append(["feat:" + key.uri_encode(), key, key])
+	return _pool_bar(GameState.stamina_word(), int(s["stamina"]), Rules.stamina_max(s), "ember") + "   ".join(buys.map(func(b):
+		var cost := int(Rules.STAMINA_COST[b[2]])
+		var nm := str(b[1]).replace(" ", "\u00a0")
+		if int(s["stamina"]) < cost:
+			return "[color=%s]%s\u00a0%d[/color]" % [dim, nm, cost]
+		if Combat.way() == str(b[2]):
+			nm = "[color=%s]▸\u00a0%s[/color]" % [Ui.c("gold").to_html(false), nm]
+		return "[url=%s]%s[/url]\u00a0[color=%s]%d[/color]" % [b[0], nm, dim, cost])) + "\n"
 
 
 ## A BG3-style gilded section header for the sheet panel.
@@ -2739,6 +2795,7 @@ func _render_sheet() -> void:
 	if not conds.is_empty():
 		lines.append("[color=%s]%s[/color]" % [Ui.c("danger").to_html(false),
 			_bb(", ".join(conds.map(func(c): return str(c.get("name", c)) if c is Dictionary else str(c))))])
+	lines.append("%s %d/%d" % [_bb(GameState.stamina_word().capitalize()), int(s["stamina"]), Rules.stamina_max(s)])
 	var spells: Array = s.get("spells", [])
 	if not spells.is_empty():
 		lines.append("")
@@ -2761,7 +2818,8 @@ func _render_sheet() -> void:
 			lines.append(_hdr("ACTIONS"))
 		var left := GameState.feature_uses_left(key)
 		lines.append("  %s  %s" % [_bb(str(f)),
-			"[url=feat:%s]◆ use (%d/%d)[/url]" % [key.uri_encode(), left, int(GameState.FEATURE_ACTIONS[key]["uses"])] if left > 0
+			"[url=feat:%s]◆ use (%s)[/url]" % [key.uri_encode(), "%d %s" % [Rules.STAMINA_COST[key], _bb(GameState.stamina_word())] if Rules.STAMINA_COST.has(key) \
+				else "%d/%d" % [left, int(GameState.FEATURE_ACTIONS[key]["uses"])]] if left > 0
 			else "[color=%s]◇ spent[/color]" % Ui.c("ink_dim").to_html(false)])
 	lines.append("")
 	lines.append("[center][url=record]Open the Record ›[/url][/center]")

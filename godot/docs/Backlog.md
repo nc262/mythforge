@@ -24,15 +24,14 @@ shortcuts ([TechnicalDebt.md](TechnicalDebt.md)), someday ideas
 
 ## Next
 
-BT-4 to BT-10 are the rest of the battle overhaul, in order; the rules so far are in
+BT-5 to BT-10 are the rest of the battle overhaul, in order; the rules so far are in
 [Combat.md](Combat.md).
 
 | # | What the player gets | Kind | E |
 |---|---|---|---|
 | AT-24 | **Every foe a sculpted figure.** Twenty-two of 84 are done, all for fantasy worlds; the rest stand as painted cards. For each: describe it in `scripts/paint_foe.py` (no holes, no long shaggy fur, nothing hanging from the belt: they sculpt badly), paint, count its legs and heads at full size, `scripts/sculpt.py`, then look at it from four sides. About 7 minutes of GPU each. Foes a story or a forged world invents need it too, or the nearest one that exists | feature | L |
 | AT-25 | **The hero and companions as good as the foes.** A hero in cloth, leather, mail or plate is a sculpt now, man or woman, with their own skin, hair colour, weapon and shield. Left: helmets, hair styles, horns, tails and dragonborn; companions, who are still cards; the other worlds | feature | L |
-| BT-4 | **Stamina.** One pool for each fighter, back on a short rest, replaces the separate use counters on martial features and pays for shoves, power attacks and a second Dash. Built like mana (on the character's own sheet, size worked out, a word per world); mana is done, see [Combat.md](Combat.md#mana) | feature | M |
-| BT-5 | **Being hurt changes what you can do.** Prone, slowed and frightened join held, asleep and tangled in `condition_fx`, on the hero too, plus a shove that puts foes there, or off a ledge. Foes should wake a sleeping friend | feature | M |
+| BT-5 | **Being hurt changes what you can do.** Prone, slowed and frightened join held, asleep and tangled in `condition_fx`, on the hero too, and a shove (it only drives foes back today) puts them there, or off a ledge. Foes should wake a sleeping friend | feature | M |
 | BT-6 | **Class features that do what they say.** Sneak Attack, Rage's resistance, Reckless Attack, Arcane Ward, Cutting Words and Wild Shape do nothing in a fight today | bug | M |
 | BT-7 | **Fights that end other ways.** Foes break and run when the fight turns; you flee by reaching the edge, which replaces the free "End combat" link | feature | M |
 | BT-8 | **Height and flanking.** High ground and a foe with an enemy behind it are worth something; doors open and shut; companions take a simple order | feature | L |

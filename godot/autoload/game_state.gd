@@ -557,17 +557,39 @@ func sheet() -> Dictionary:
 		s["mana"] = Rules.mana_from_slots(s)
 		s["features"] = s.get("features", []).map(func(f): return str(f).replace("slots return", "spell power returns").replace("regain slots", "regain spell power"))
 	s.erase("slots")
+	if not s.has("stamina"):   # a save from before it opens rested
+		s["stamina"] = Rules.stamina_max(s)
+		s["features"] = s.get("features", []).map(func(f): return str(f).replace("level HP, once per rest", "level HP, for stamina").replace("extra action, once per rest", "extra action, for stamina").replace("on STR — 2/rest", "on STR, for stamina"))
 	return s
 
 
 ## What this world calls the power its spells cost.
 func mana_word() -> String:
+	return _world_word("slots", "mana")
+
+
+func stamina_word() -> String:
+	return _world_word("stamina", "stamina")
+
+
+func _world_word(key: String, plain: String) -> String:
 	var made: Dictionary = Rules.tables.get("class_reskins", {}).get(world_id(), {})
 	for w in global_get("cworlds"):
 		if w is Dictionary and str(w.get("id", "")) == world_id() and w.get("reskins") is Dictionary:
 			made = w["reskins"]
-	var word := str(made.get("slots", "")).strip_edges()
-	return word if word != "" else "mana"
+	var word := str(made.get(key, "")).strip_edges()
+	return word if word != "" else plain
+
+
+## Pay for an effort. → false, and nothing taken, when there is too little left.
+func spend_stamina(what: String) -> bool:
+	var s := sheet()
+	var cost: int = Rules.STAMINA_COST[what]
+	if int(s["stamina"]) < cost:
+		return false
+	s["stamina"] = int(s["stamina"]) - cost
+	set_sheet(s)
+	return true
 
 
 func set_sheet(s: Dictionary) -> void:
@@ -829,6 +851,7 @@ func award_xp(amount: int, reason := "") -> Dictionary:
 			have.append_array(gained)
 			s["features"] = have
 		s["mana"] = Rules.mana_max(s)   # by COMBINED caster level; half-casters count half
+		s["stamina"] = Rules.stamina_max(s)
 		note += "\n*LEVEL UP — you are now level %d! HP restored to %d.%s*" % [after, int(s["hpMax"]),
 			(" New: " + ", ".join(gained)) if not gained.is_empty() else ""]
 	set_sheet(s)
@@ -1004,6 +1027,7 @@ func redirect_level(to_cls: String) -> String:
 	s["hpMax"] = maxi(1, int(s["hpMax"]) + delta)
 	s["hp"] = s["hpMax"]  # the level-up full heal still stands
 	s["mana"] = Rules.mana_max(s)
+	s["stamina"] = Rules.stamina_max(s)
 	set_sheet(s)
 	return "*The road forks — you take a level of %s (%s).*" % [to_cls, Rules.class_label(s)]
 
@@ -1026,12 +1050,13 @@ func add_companion(nm: String, role := "") -> String:
 
 
 # ── Class feature actions (port of FEATURE_ACTIONS) ─────────────────────────
-## Feature name (matched by prefix against sheet.features) → per-rest uses.
+## Feature name (matched by prefix against sheet.features) → uses per rest, or
+## nothing for one that is paid for in stamina (Rules.STAMINA_COST).
 const FEATURE_ACTIONS := {
-	"Second Wind": {"rest": "short", "uses": 1},
-	"Rage": {"rest": "long", "uses": 2},
-	"Action Surge": {"rest": "short", "uses": 1},
-	"Combat Maneuver": {"rest": "short", "uses": 4},
+	"Second Wind": {},
+	"Rage": {},
+	"Action Surge": {},
+	"Combat Maneuver": {},
 	"Arcane Ward": {"rest": "long", "uses": 1},
 	"Cutting Words": {"rest": "long", "uses": 3},
 	"Lay on Hands": {"rest": "long", "uses": 3},
@@ -1050,25 +1075,59 @@ func feature_action_key(feature: String) -> String:
 
 
 func feature_uses_left(key: String) -> int:
+	if Rules.STAMINA_COST.has(key):
+		@warning_ignore("integer_division")
+		return int(sheet()["stamina"]) / int(Rules.STAMINA_COST[key])
 	var meta: Dictionary = FEATURE_ACTIONS.get(key, {})
 	if meta.is_empty():
 		return 0
 	return int(meta["uses"]) - int(sheet().get("featUses", {}).get(key, 0))
 
 
-## Spend one use and apply the effect. → in-fiction note for the GM, "" if dry.
-func use_feature(key: String) -> String:
+## Why a feature cannot be used now, or "". One pool pays for several of these, so
+## what keeps you from doing it four times in a breath is the turn, not a counter.
+func feature_why(key: String) -> String:
 	if feature_uses_left(key) <= 0:
+		return "Not enough %s for %s: it costs %d and you have %d. An hour's rest restores it." % [stamina_word(), key, Rules.STAMINA_COST[key], int(sheet()["stamina"])] \
+			if Rules.STAMINA_COST.has(key) else "%s is spent until you rest." % key
+	if not key in ["Second Wind", "Rage", "Action Surge"]:
 		return ""
 	var s := sheet()
-	var used: Dictionary = s.get("featUses", {})
-	used[key] = int(used.get(key, 0)) + 1
-	s["featUses"] = used
+	if key == "Rage" and s.get("conditions", []).any(func(cd): return Combat._cond_name(cd).begins_with("raging")):
+		return "You are already raging."
+	if not Combat.active():      # or an hour's rest would be worth several of them
+		return "" if key == "Rage" else "%s is for the thick of a fight." % key
+	if str(Combat.current(Combat.data()).get("id", "")) != "pc" or int(s["hp"]) <= 0:
+		return "It is not your turn."
+	var b := Combat._budget(Combat.data())
+	if key == "Action Surge":
+		return "You can surge once a turn." if bool(b.get("surged", false)) else ""
+	if bool(b.get("bonusUsed", false)):
+		return "Your bonus action is spent this turn."
+	return "You are not hurt." if key == "Second Wind" and int(s["hp"]) >= int(s["hpMax"]) else ""
+
+
+## Pay for it and apply the effect. → in-fiction note for the GM, "" if it cannot be used.
+func use_feature(key: String) -> String:
+	if feature_why(key) != "":
+		return ""
+	var s := sheet()
+	if Rules.STAMINA_COST.has(key):
+		s["stamina"] = int(s["stamina"]) - int(Rules.STAMINA_COST[key])
+	else:
+		var used: Dictionary = s.get("featUses", {})
+		used[key] = int(used.get(key, 0)) + 1
+		s["featUses"] = used
+	if Combat.active() and key in ["Second Wind", "Rage"]:
+		var fight := Combat.data()
+		Combat._budget(fight)["bonusUsed"] = true
+		Combat.save(fight)
 	var note := ""
 	match key:
 		"Second Wind":
 			var heal := randi_range(1, 10) + int(s.get("level", 1))
 			s["hp"] = mini(int(s["hpMax"]), int(s.get("hp", 0)) + heal)
+			Combat.combatant("pc")["hp"] = s["hp"]
 			note = "*Second Wind — you steady yourself and recover **%d HP** (now %d/%d).*" % [heal, int(s["hp"]), int(s["hpMax"])]
 		"Rage":
 			s["conditions"] = s.get("conditions", []) + [{"name": "raging (+2 melee damage, resist physical)", "rounds": 10}]
@@ -1076,11 +1135,12 @@ func use_feature(key: String) -> String:
 		"Action Surge":
 			var c: Dictionary = Combat.data()
 			if bool(c.get("active", false)) and c.get("_pcb") is Dictionary:
+				c["_pcb"]["surged"] = true
 				c["_pcb"]["attacksLeft"] = int(c["_pcb"].get("attacksLeft", 0)) + int(c["_pcb"].get("attacksMax", 1))
 				Combat.save(c)
 			note = "*Action Surge — you push past your limits and act again this turn.*"
 		"Combat Maneuver":
-			note = "*Superiority die spent — trip, disarm, riposte, or feint for **+%d** to the effect. Tell the GM which maneuver.*" % randi_range(1, 8)
+			note = "*A maneuver — trip, disarm, riposte, or feint for **+%d** to the effect. Tell the GM which maneuver.*" % randi_range(1, 8)
 		"Arcane Ward":
 			var ward := 2 * int(s.get("level", 1)) + maxi(0, Rules.ability_mod(int(s["abilities"].get("INT", 10))))
 			s["conditions"] = s.get("conditions", []) + [{"name": "arcane ward (absorbs %d damage)" % ward, "rounds": 99}]
@@ -1108,7 +1168,7 @@ func _recharge_features(rest_kind: String) -> void:
 	var s := sheet()
 	var used: Dictionary = s.get("featUses", {})
 	for k in FEATURE_ACTIONS:
-		if rest_kind == "long" or str(FEATURE_ACTIONS[k]["rest"]) == "short":
+		if rest_kind == "long" or str(FEATURE_ACTIONS[k].get("rest", "")) == "short":
 			used.erase(k)
 	s["featUses"] = used
 	set_sheet(s)
@@ -2413,6 +2473,9 @@ func short_rest() -> Dictionary:
 	if share > 0.0 and int(s["mana"]) < Rules.mana_max(s):
 		s["mana"] = mini(Rules.mana_max(s), int(s["mana"]) + ceili(Rules.mana_max(s) * share))
 		note = note.trim_suffix("*") + " Your %s: %d/%d.*" % [mana_word(), int(s["mana"]), Rules.mana_max(s)]
+	if int(s["stamina"]) < Rules.stamina_max(s):
+		s["stamina"] = Rules.stamina_max(s)
+		note = note.trim_suffix("*") + " Your %s is back.*" % stamina_word()
 	_rest_companions(s, 0.5)
 	set_sheet(s)
 	_recharge_features("short")
@@ -2454,6 +2517,7 @@ func long_rest() -> Dictionary:
 		s["concentration"] = null
 		s["hitDiceUsed"] = 0
 	s["mana"] = Rules.mana_max(s)
+	s["stamina"] = Rules.stamina_max(s)
 	if int(s.get("exhaustion", 0)) > 0:
 		s["exhaustion"] = int(s["exhaustion"]) - 1
 	_rest_companions(s, 0.5 if interrupted else 1.0)

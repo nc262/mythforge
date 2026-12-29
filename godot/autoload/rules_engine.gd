@@ -961,6 +961,22 @@ func mana_from_slots(s: Dictionary) -> int:
 	return mana_max(s) if had <= 0.0 else roundi(mana_max(s) * left / had)
 
 
+# ── Stamina ─────────────────────────────────────────────────────────────────
+## What effort costs, for anyone. Like mana it is one pool on the character's own
+## sheet, its size worked out here; unlike mana an hour's rest fills it.
+const STAMINA_COST := {"hard": 2, "shove": 1, "sprint": 3,
+	"Second Wind": 4, "Rage": 4, "Action Surge": 4, "Combat Maneuver": 2}
+
+
+## Four, a tough body's share, and a point for each level of a class that lives by
+## its body; half for the two that also cast.
+func stamina_max(s: Dictionary) -> int:
+	var lv := 0.0
+	for c in sheet_classes(s):
+		lv += int(c.get("level", 0)) * float({"Fighter": 1, "Barbarian": 1, "Rogue": 1, "Monk": 1, "Ranger": 0.5, "Paladin": 0.5}.get(str(c.get("cls", "")), 0))
+	return 4 + maxi(0, ability_mod(int(s.get("abilities", {}).get("CON", 10)))) + floori(lv)
+
+
 func ability_mod(score: int) -> int:
 	return floori((score - 10) / 2.0)
 

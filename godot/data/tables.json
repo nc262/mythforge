@@ -329,10 +329,10 @@
  "class_features": {
   "Fighter": {
    "1": [
-    "Second Wind (bonus action: recover 1d10+level HP, once per rest)"
+    "Second Wind (bonus action: recover 1d10+level HP, for stamina)"
    ],
    "2": [
-    "Action Surge (one extra action, once per rest)"
+    "Action Surge (one extra action, for stamina)"
    ],
    "3": [
     "Martial Archetype"
@@ -346,7 +346,7 @@
   },
   "Barbarian": {
    "1": [
-    "Rage (bonus damage, resist physical, advantage on STR \u2014 2/rest)",
+    "Rage (bonus damage, resist physical, advantage on STR, for stamina)",
     "Unarmored Defense (AC = 10 + DEX + CON)"
    ],
    "2": [
@@ -952,7 +952,7 @@
    },
    {
     "name": "Battle Master",
-    "line": "Combat maneuvers \u2014 trip, disarm, riposte, feint \u2014 powered by d8 superiority dice (4 per rest)."
+    "line": "Combat maneuvers \u2014 trip, disarm, riposte, feint \u2014 each worth a d8 and paid for in stamina."
    }
   ],
   "Barbarian": [
@@ -1140,6 +1140,7 @@
   "neonspire": {
    "flavor": "Magic here is black-market augmentation: spells are cybernetic mods, casting looks like hardware firing (arm-cannon incendiaries, optic dazzlers, subdermal servos), and holy power is corporate-grade medtech.",
    "slots": "mod charges",
+   "stamina": "adrenaline",
    "names": {
     "Wizard": "Body Modder",
     "Sorcerer": "Wetware Prodigy",

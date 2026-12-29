@@ -98,6 +98,37 @@ fights won:
 Spending it all at once wins the first fight more often (level 5: 86% against 59%) and
 leaves nothing for the others, so how easily you can sleep decides what mana is worth.
 
+## Stamina
+One pool per character, on that character's sheet (`stamina`), for everybody. Size:
+`Rules.stamina_max(sheet)` = 4 + CON modifier + levels of Fighter, Barbarian, Rogue or Monk
+(half for Ranger and Paladin). An hour's rest fills it. Prices are `STAMINA_COST`.
+
+| | Costs | What it does |
+|---|---|---|
+| Hard blow | 2 | one more weapon die, paid for hit or miss; stays chosen until your turn ends |
+| Shove | 1 and an attack | STR save (8 + proficiency + your STR) or driven back 10 ft, less if something is in the way. Not a huge foe, and not one with nowhere to go |
+| Sprint | 3 | move again and keep your action, once a turn |
+| Second Wind, Rage | 4 | as before, for your bonus action |
+| Action Surge | 4 | as before, once a turn |
+| Parry (Combat Maneuver) | 2 | as before, on the foe's turn |
+
+- The way you swing is `way` on the combatant, read in `attack_of`, so the card, the dice
+  and the bill agree. The links in the fight panel, or Y on a pad with no spell in hand.
+- `GameState.feature_why` says why a feature cannot be used. Second Wind works only in a
+  fight, or an hour's rest would be worth several of them.
+- **Its name** is the world's own if its reskins have a `stamina` word (Neon Spire:
+  adrenaline). Forged worlds do not write one yet, so there it is "stamina".
+- **Old saves** open with a full pool.
+
+A fighter, 80 to 174 simulated fights a row, an hour's rest before each. Share won:
+
+| Fighter | Old use counters | All on hard blows | Surge first |
+|---|---|---|---|
+| Level 2 alone, orc and bandit | 35% | 46% | 31% |
+| Level 5 alone, ogre and bandit | 43% | 47% | 42% |
+| Level 5 and a friend, 2 ogres and a bandit | 88% | 95% | 90% |
+| Level 9 and a friend, troll and 2 ogres | 66% | 73% | 64% |
+
 ## Cantrips and whole fights
 A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.
 

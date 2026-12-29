@@ -808,6 +808,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_battle_rules()
 	_sculpts()
 	_mana()
+	_stamina()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -3427,6 +3428,88 @@ func _mana() -> void:
 	GameState.global_all()["cworlds"] = [{"id": GameState.world_id(), "reskins": {"slots": "Echoes"}}]
 	assert(GameState.mana_word() == "Echoes", "the world's own word for it is lost")
 	GameState.global_all()["cworlds"] = [] if worlds == null else worlds
+	GameState.state["sheet"] = was
+
+
+## Stamina: what it buys, that the board and the dice agree on it, and that nothing
+## you were refused is charged for.
+func _stamina() -> void:
+	var was: Dictionary = GameState.sheet().duplicate(true)
+	var con := {"CON": 14}
+	assert(Rules.stamina_max({"cls": "Fighter", "level": 5, "abilities": con}) == 11 and Rules.stamina_max({"cls": "Wizard", "level": 5, "abilities": con}) == 6 \
+		and Rules.stamina_max({"cls": "Paladin", "level": 5, "abilities": con}) == 8, "a pool is the wrong size")
+	var old := was.duplicate(true)
+	old.erase("stamina")
+	old.merge({"cls": "Fighter", "classes": [], "level": 5, "hp": 24, "hpMax": 60, "conditions": [], "race": "Human", "abilities": {"STR": 16, "DEX": 10, "CON": 14, "INT": 10, "WIS": 10, "CHA": 10},
+		"featUses": {"Second Wind": 1}, "features": ["Second Wind (bonus action: recover 1d10+level HP, once per rest)", "Action Surge (one extra action, once per rest)", "Rage (bonus damage, resist physical, advantage on STR — 2/rest)"]}, true)
+	GameState.state["sheet"] = old
+	assert(int(GameState.sheet()["stamina"]) == 11 and not str(GameState.sheet()["features"]).contains("rest"), "an old save opens as %s, %s" % [GameState.sheet()["stamina"], GameState.sheet()["features"]])
+	for cls in Rules.tables["class_features"]:
+		for lv in Rules.tables["class_features"][cls]:
+			for f in Rules.tables["class_features"][cls][lv]:
+				assert(not (Rules.STAMINA_COST.has(GameState.feature_action_key(str(f))) and str(f).contains("rest)")), "%s says it is counted by rests and is paid for in stamina" % f)
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
+	assert(GameState.feature_why("Second Wind") != "" and GameState.use_feature("Second Wind") == "" and int(GameState.sheet()["stamina"]) == 11, "free healing between fights")
+	var pool := func(n: int):
+		var s := GameState.sheet()
+		s["stamina"] = n
+		GameState.set_sheet(s)
+	# A hard blow: one more die on the card, and in the dice, and paid for even when it misses.
+	_stage([4, 5], {"Goblin": [5, 5]})
+	var plain := Combat.forecast("pc", "Goblin")
+	Combat.set_way("hard")
+	var hard := Combat.forecast("pc", "Goblin")
+	assert(int(hard["hi"]) == int(plain["hi"]) + 10 and is_equal_approx(float(hard["chance"]), float(plain["chance"])), "a hard blow is not one more die")
+	assert(int(Combat.forecast("Goblin", "pc")["hi"]) == int(Combat.attack_of(Combat.combatant("Goblin"))["n"]) * int(Combat.attack_of(Combat.combatant("Goblin"))["sides"]) + int(Combat.attack_of(Combat.combatant("Goblin"))["plus"]), "your effort is yours alone")
+	assert(bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9 and Combat.way() == "hard", "a hard blow costs two and stays chosen")
+	assert(not bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9, "a blow you had no action for was charged")
+	Combat.next_turn()
+	assert(Combat.way() == "", "a hard blow left on for the foe's turn")
+	# A shove: two squares, stopped by walls and bodies, refused when there is nowhere to go.
+	pool.call(200)
+	var sent := 0
+	for i in 200:
+		_stage([4, 5], {"Goblin": [5, 5]})
+		Combat.set_way("shove")
+		var f := Combat.forecast("pc", "Goblin")
+		assert(int(f["dc"]) == 14 and int(f["lo"]) <= 1, "a shove of STR +3 at level 5 is against 14, not %s" % f["dc"])
+		Combat.player_attack("Goblin")
+		assert(Combat.cell_of("Goblin") in [[5, 5], [7, 5]] and int(Combat.combatant("Goblin")["hp"]) == 200, "shoved to %s" % [Combat.cell_of("Goblin")])
+		sent += int(Combat.cell_of("Goblin") == [7, 5])
+		if i == 0:
+			plain = f
+	assert(absf(sent / 200.0 - float(plain["chance"])) < 0.12, "the card says %.2f and %d in 200 went" % [plain["chance"], sent])
+	assert(int(GameState.sheet()["stamina"]) == 0 and Combat.way() == "", "200 shoves cost 200")
+	pool.call(9)
+	_stage([4, 5], {"Goblin": [5, 5], "Wolf": [7, 5]})
+	assert(Combat.pushed([4, 5], "Goblin") == [[6, 5]], "through the one behind")
+	_stage([4, 5], {"Goblin": [5, 5], "Wolf": [6, 5]})
+	Combat.set_way("shove")
+	assert(not bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9, "a shove into a wall of bodies is refused and free")
+	_stage([4, 5], {"Ogre": [5, 5]})
+	assert(Combat.pushed([4, 5], "Ogre") == [[6, 5], [7, 5]], "a big one goes straight back: %s" % [Combat.pushed([4, 5], "Ogre")])
+	# A sprint is more ground and keeps the action, once.
+	_stage([4, 5], {"Goblin": [12, 5]})
+	var ground := int(Combat.move_budget(Combat.data())["left"])
+	assert(bool(Combat.maneuver("sprint")["spent"]) and int(Combat.move_budget(Combat.data())["left"]) == ground * 2 and not Combat.spent(""), "a sprint")
+	assert(not bool(Combat.maneuver("sprint")["spent"]) and int(GameState.sheet()["stamina"]) == 6, "...once a turn")
+	# The class features draw on the same pool, one bonus action between them.
+	pool.call(20)
+	assert(GameState.use_feature("Second Wind") != "" and GameState.use_feature("Second Wind") == "" and GameState.use_feature("Rage") == "", "one bonus action a turn")
+	assert(int(Combat.combatant("pc")["hp"]) == int(GameState.sheet()["hp"]), "the board missed the healing")
+	var swings := int(Combat._budget(Combat.data())["attacksLeft"])
+	assert(GameState.use_feature("Action Surge") != "" and GameState.use_feature("Action Surge") == "" and int(Combat._budget(Combat.data())["attacksLeft"]) == swings * 2, "a surge, once a turn")
+	assert(int(GameState.sheet()["stamina"]) == 12, "wind and surge cost 8, and what was refused nothing")
+	Combat.next_turn()
+	assert(GameState.use_feature("Rage") == "", "on the foe's turn")
+	Combat.next_turn()
+	assert(GameState.use_feature("Rage") != "" and GameState.feature_why("Rage").contains("already"), "rage, and not twice")
+	pool.call(1)
+	Combat.set_way("hard")
+	assert(Combat.way() == "" and not bool(Combat.maneuver("sprint")["spent"]) and int(GameState.sheet()["stamina"]) == 1, "what you cannot pay for")
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
+	GameState.short_rest()
+	assert(int(GameState.sheet()["stamina"]) == 11, "an hour fills it")
 	GameState.state["sheet"] = was
 
 

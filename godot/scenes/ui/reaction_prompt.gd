@@ -44,7 +44,7 @@ func _ready() -> void:
 		b2.pressed.connect(func(): resolve.call(ceili(int(pend["dmg"]) / 2.0), "you twist away at the last instant"))
 		box.add_child(b2)
 	if reactions.has("parry"):
-		var b3 := _ico_button("medal", "Parry — superiority die + mod off the damage")
+		var b3 := _ico_button("medal", "Parry — 1d8 and your best of STR or DEX off the damage, costs %d %s" % [Rules.STAMINA_COST["Combat Maneuver"], GameState.stamina_word()])
 		b3.pressed.connect(func():
 			GameState.use_feature("Combat Maneuver")
 			var s := GameState.sheet()
