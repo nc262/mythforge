@@ -270,6 +270,7 @@ func compose_world_gm(world: Dictionary, story: Dictionary = {}) -> String:
 		"You are the Game Master of %s — %s. %s" % [str(world.get("name", "a world")), str(world.get("kind", "")), str(world.get("lore", ""))],
 		"Key places: %s." % "; ".join(locs) if not locs.is_empty() else "",
 		"Named cast to weave in: %s." % "; ".join(cast) if not cast.is_empty() else "",
+		powers_text(world),
 	]
 	if not story.is_empty():
 		parts.append("THE CAMPAIGN: %s — %s Open on this scene: %s" % [str(story.get("title", "")), str(story.get("premise", "")), str(story.get("hook", ""))])
@@ -289,6 +290,18 @@ func compose_world_gm(world: Dictionary, story: Dictionary = {}) -> String:
 		str(st.get("dialogue", "evocative prose")), str(st.get("lore_tone", "grand"))])
 	parts.append("LANGUAGE: Always write in English unless the campaign explicitly sets another language. Never switch languages mid-story.")
 	return "\n".join(parts.filter(func(p): return str(p) != ""))
+
+
+## How magic looks in this world and what its people call each calling, or "".
+func powers_text(world: Dictionary) -> String:
+	var made: Dictionary = world["reskins"] if world.get("reskins") is Dictionary else GameState.reskin(str(world.get("id", "")))
+	var names: Dictionary = made["names"] if made.get("names") is Dictionary else {}
+	var out := ""
+	if str(made.get("flavor", "")) != "":
+		out = "HOW POWER LOOKS HERE: %s" % str(made["flavor"])
+	if not names.is_empty():
+		out += " Nobody here uses the old class names. They say: %s." % ", ".join(names.keys().map(func(c): return "%s for a %s" % [names[c], str(c).to_lower()]))
+	return out.strip_edges()
 
 
 ## The same persona prompt, resolved for the adventure being played.

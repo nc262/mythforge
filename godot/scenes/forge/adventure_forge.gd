@@ -131,7 +131,7 @@ func _stage_hero() -> void:
 		var card := Card.new({"glyph": "banner",
 			"art": Art.texture_for(GameState.hero_portrait_key(hd)),
 			"title": str(hd.get("name", "The legend")),
-			"body": "%s %s" % [str(hd.get("race", "")), str(hd.get("cls", ""))], "foot": "your roster"})
+			"body": "%s %s" % [str(hd.get("race", "")), GameState.class_title(str(hd.get("cls", "")), false, str(_camp_world.get("id", "")))], "foot": "your roster"})
 		card.set_selected(_hero_selected(hd))
 		card.pressed.connect(func():
 			draft["hero"] = hd
@@ -389,7 +389,7 @@ func _stage_preview() -> void:
 	var hero_line := "forged at the campfire when the story opens"
 	if draft["hero"] is Dictionary:
 		var h: Dictionary = draft["hero"]
-		hero_line = "%s — %s %s" % [str(h.get("name", "")), str(h.get("race", "")), str(h.get("cls", ""))]
+		hero_line = "%s — %s %s" % [str(h.get("name", "")), str(h.get("race", "")), GameState.class_title(str(h.get("cls", "")), false, str(_camp_world.get("id", "")))]
 	var diff_name := "Adventurer"
 	for d in DIFFICULTIES:
 		if float(d["mult"]) == float(draft["difficulty"]):

@@ -75,3 +75,18 @@ palettes, skin-driven theme/currency/art/music/flavor, `material_sb` role remap
 - **LLM-refined palette (future):** the worldsmith may emit a `skin` block
   (palette hexes + art style); merge it over the derived family, then
   contrast-clamp. The deterministic family remains the always-valid floor.
+
+## A world's words for the classes
+
+A world may carry `reskins`: `{flavor, slots, stamina, names}`. The Worldsmith writes them
+for a forged world, `class_reskins` in `tables.json` holds them for Neon Spire and Everyday,
+and a world without any uses the plain words. **Only words change:** the sheet keeps the
+plain class, and every rule goes by that.
+
+- `GameState.class_title(cls, both)` is the one way to show a class. Never print
+  `sheet["cls"]`. Pass `both` where the player has to choose: "Chrome Ascetic (Monk)".
+- The narrator gets the titles in the world's page (`Composer.powers_text`), and `flavor`
+  beside the spell list (`GameState.spell_text`). The place matters: over 12 casts in Neon
+  Spire, technology showed in 7 with the line only in the world's page and in 12 with it
+  beside the spells, and old magic words in 10 and then 3.
+- A hero forged from the main menu belongs to no world yet, so that forge says "Monk".

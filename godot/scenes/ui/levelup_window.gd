@@ -17,6 +17,7 @@ func _ready() -> void:
 	# PY-12 — dressed like every other dialog. Three of five never were, and
 	# Session Zero was the worst of them: an unstyled grey box over a skinned screen.
 	Ui.dress_dialog(self)
+	get_theme_stylebox("panel").set_content_margin_all(20)
 	var s := GameState.sheet()
 	var cls := str(s.get("cls", ""))
 	title = "Level %d — %s grows" % [to_level, str(s.get("name", "the hero"))]
@@ -65,13 +66,13 @@ func _ready() -> void:
 		mc_l.theme_type_variation = "HintLabel"
 		mc_l.text = "Where does this growth go?"
 		mc_in = OptionButton.new()
-		mc_in.add_item("Deeper into the %s's road" % primary)
+		mc_in.add_item("Deeper into the %s's road" % GameState.class_title(primary))
 		var all_cls: Array = Rules.tables.get("class_presets", {}).keys()
 		all_cls.sort()
 		for other in all_cls:
 			if str(other) == primary:
 				continue
-			mc_in.add_item("A level of %s (needs %s 13+)" % [other, Rules.class_prime(str(other))])
+			mc_in.add_item("A level of %s, needs %s 13+" % [GameState.class_title(str(other), true), Rules.class_prime(str(other))])
 			mc_in.set_item_disabled(mc_in.item_count - 1, not Rules.can_multiclass_into(s, str(other)))
 			mc_options.append(str(other))
 		box.add_child(mc_l)

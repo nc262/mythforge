@@ -56,6 +56,11 @@ func _init(p: Dictionary = {}) -> void:
 	title_l.theme_type_variation = "HeaderLabel"
 	title_l.text = str(p.get("title", ""))
 	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# A world names its own classes, up to 40 letters: a long one takes a second line.
+	if Ui.display != null and Ui.display.get_string_size(title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > 165.0:
+		title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title_l.custom_minimum_size = Vector2(184, 0)
+		custom_minimum_size.y += Ui.display.get_multiline_string_size(title_l.text, HORIZONTAL_ALIGNMENT_CENTER, 184, 16).y - Ui.display.get_height(16)
 	box.add_child(title_l)
 	if str(p.get("body", "")) != "":
 		var body := Label.new()

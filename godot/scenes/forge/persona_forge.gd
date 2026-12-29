@@ -56,7 +56,7 @@ func _stage_face() -> void:
 	role_in.custom_minimum_size = Vector2(420, 0)
 	var update_kit := func():
 		var kit := GameState.infer_companion_kit(str(draft["role"]))
-		kit_hint.text = ("They'd fight as a %s — AC %d." % [str(kit["cls"]), int(kit["ac"])]) if str(draft["role"]) != "" else ""
+		kit_hint.text = ("They'd fight as a %s — AC %d." % [GameState.class_title(str(kit["cls"])), int(kit["ac"])]) if str(draft["role"]) != "" else ""
 	name_in.text_changed.connect(func(t): draft["name"] = t)
 	role_in.text_changed.connect(func(t):
 		draft["role"] = t

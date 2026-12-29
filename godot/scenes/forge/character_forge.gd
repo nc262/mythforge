@@ -333,6 +333,11 @@ func _on_quench_art(k: String) -> void:
 		_restrike.text = "Re-strike the portrait"
 
 
+## The world this hero is for, or "" when forged at the main menu for any world.
+func _world() -> String:
+	return "" if menu_mode and str(GameState.character.get("id", "")) != "forge-draft" else GameState.world_id()
+
+
 func _stage_class() -> void:
 	_title_label("Choose Your Class")
 	var entries: Array = []
@@ -341,11 +346,12 @@ func _stage_class() -> void:
 	names.sort()
 	for nm in names:
 		var l: Dictionary = lore.get(nm, {}) if lore is Dictionary else {}
-		entries.append({"glyph": str(l.get("icon", "⚔")), "title": str(nm),
+		var word := GameState.class_title(str(nm), false, _world())
+		entries.append({"glyph": str(l.get("icon", "⚔")), "title": word, "cls": str(nm),
 			"body": Ui.trim(str(l.get("blurb", "")), 90),
-			"foot": "d%d" % int(Rules.tables["class_presets"][nm].get("hitDie", 8)),
+			"foot": ("" if word == str(nm) else str(nm) + " · ") + "d%d" % int(Rules.tables["class_presets"][nm].get("hitDie", 8)),
 			"art_key": Art.class_key(str(nm)), "art_prompt": Art.class_prompt(str(nm), l)})
-	_card_grid(entries, 4, str(draft["cls"]), func(e): draft["cls"] = str(e["title"]))
+	_card_grid(entries, 4, GameState.class_title(str(draft["cls"]), false, _world()), func(e): draft["cls"] = str(e["cls"]))
 	var story := _story_fold("Make this path your own (optional)",
 		"Why did you take up this class? A mentor, a curse, a debt, a calling — the GM weaves it into whatever world you're dropped into.",
 		"cls_story")
@@ -774,7 +780,7 @@ func _stage_quenching() -> void:
 		shown.append({"name": str(k), "type": Rules.item_type(str(k))})
 	for gap in Rules.kit_gaps(shown, WorldSkin.family_for_id(GameState.world_id())):
 		kit_names.append(str(gap))
-	epithet.text = "%s %s · %s · %s · kit: %s" % [str(draft["race"]), str(draft["cls"]), str(draft["bg"]), nature,
+	epithet.text = "%s %s · %s · %s · kit: %s" % [str(draft["race"]), GameState.class_title(str(draft["cls"]), true, _world()), str(draft["bg"]), nature,
 		", ".join(kit_names)]
 	epithet.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	epithet.custom_minimum_size = Vector2(620, 0)

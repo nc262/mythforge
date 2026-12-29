@@ -225,7 +225,7 @@ func _hero_panel() -> Control:
 	ep.theme_type_variation = "HintLabel"
 	ep.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ep.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ep.text = "Level %d %s %s%s" % [int(s.get("level", 1)), str(s.get("race", "")), str(s.get("cls", "")),
+	ep.text = "Level %d %s %s%s" % [int(s.get("level", 1)), str(s.get("race", "")), GameState.class_title(str(s.get("cls", "")), true),
 		("   ·   " + world_nm) if world_nm != "" else ""]
 	col.add_child(ep)
 	var lvl := int(s.get("level", 1))

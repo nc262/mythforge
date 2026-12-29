@@ -650,12 +650,12 @@ func _create_hero(nm: String, race: String, cls: String, rolled: Array[int], bac
 	# thing. An arrival line should say who arrived; the numbers have their own
 	# home. (Its earlier fix was to make the CURRENCY match the chip; the real
 	# problem was saying it twice at all.)
-	_say_system("%s the %s %s steps into the tale." % [nm, race, cls], "anvil")
+	_say_system("%s the %s %s steps into the tale." % [nm, race, GameState.class_title(cls)], "anvil")
 	if extra.has("heir_of"):
 		Mode.enter("Exploration")
 		GameState.remember_adventure()
 		_last_player_msg = "I arrive."
-		_stream(Composer.envelope("[%s, the hero of this tale, is dead for good, and people here remember them. I am somebody else: %s, a level 1 %s %s%s. I arrive as a stranger. Open on somebody here grieving for %s; they tell me what was left unfinished, and ask whether I will take it up.%s]" % [extra["heir_of"], nm, race, cls,
+		_stream(Composer.envelope("[%s, the hero of this tale, is dead for good, and people here remember them. I am somebody else: %s, a level 1 %s %s%s. I arrive as a stranger. Open on somebody here grieving for %s; they tell me what was left unfinished, and ask whether I will take it up.%s]" % [extra["heir_of"], nm, race, GameState.class_title(cls),
 			(", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else "", extra["heir_of"], GameState.here_pin()]))
 		return
 	# The Campaign Forge already chose the GM's voice? Skip Session Zero and
@@ -664,7 +664,7 @@ func _create_hero(nm: String, race: String, cls: String, rolled: Array[int], bac
 		Mode.enter("Exploration")
 		_say_system("The GM speaks in the voice chosen at the forge: %s." % str(GameState.state["gm"].get("style", "as tuned")), "crown")
 		_last_player_msg = "I arrive."
-		_stream(Composer.envelope("[Session zero: I am %s, a level 1 %s %s%s. Open the adventure — set the very first scene, introduce where I am and why today is different, and end on a choice.]" % [nm, race, cls, (", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else ""]))
+		_stream(Composer.envelope("[Session zero: I am %s, a level 1 %s %s%s. Open the adventure — set the very first scene, introduce where I am and why today is different, and end on a choice.]" % [nm, race, GameState.class_title(cls), (", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else ""]))
 		return
 	_session_zero(nm, race, cls, background)
 
@@ -677,7 +677,7 @@ func _session_zero(nm: String, race: String, cls: String, background := "") -> v
 	tuner.tuned.connect(func(_knobs: Dictionary):
 		Mode.enter("Exploration")
 		_last_player_msg = "I arrive."
-		_stream(Composer.envelope("[Session zero: I am %s, a level 1 %s %s%s. Open the adventure — set the very first scene, introduce where I am and why today is different, and end on a choice.]" % [nm, race, cls, (", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else ""])))
+		_stream(Composer.envelope("[Session zero: I am %s, a level 1 %s %s%s. Open the adventure — set the very first scene, introduce where I am and why today is different, and end on a choice.]" % [nm, race, GameState.class_title(cls), (", " + str(Rules.tables.get("backgrounds", {}).get(background, {}).get("line", ""))) if background != "" else ""])))
 	add_child(tuner)
 	tuner.popup_centered()
 
@@ -1644,7 +1644,7 @@ func _epitaph() -> void:
 	var rt := _bubble("gm")
 	rt.append_text("%s [color=%s][b]HERE ENDS THE TALE OF %s[/b][/color]\nLevel %d %s %s · survived to day %d · %d XP · %d %s in the purse\n[i]The dice remember what the living forget.[/i]" % [Ui.ico("skull", 20),
 		Ui.c("danger").to_html(false), _bb(str(s.get("name", "?")).to_upper()),
-		int(s.get("level", 1)), _bb(str(s.get("race", ""))), _bb(str(s.get("cls", ""))),
+		int(s.get("level", 1)), _bb(str(s.get("race", ""))), _bb(GameState.class_title(str(s.get("cls", "")))),
 		int(c.get("day", 1)), int(s.get("xp", 0)), int(s.get("gold", 0)), GameState.currency()])
 	if bool(GameState.rule("permadeath", false)):
 		_say_system("Permadeath — this save is being sealed into the archive.", "skull")

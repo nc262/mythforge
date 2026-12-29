@@ -49,7 +49,7 @@ func _build() -> void:
 	# Milestones are monuments on the spine itself.
 	var subclass := str(s.get("subclass", ""))
 	_nodes.append({"kind": "milestone", "lv": 3, "label": subclass if subclass != "" else "Your path awaits",
-		"desc": "The level where your %s chooses its tradition." % cls, "side": 0, "rank": 0})
+		"desc": "The level where your %s chooses its tradition." % GameState.class_title(cls), "side": 0, "rank": 0})
 	# UI-2 — five monuments all named "Gift of Growth" is five monuments the
 	# player cannot tell apart. In 5e these levels genuinely grant the same
 	# choice, so the honest differentiator is WHEN, not what.
@@ -58,7 +58,7 @@ func _build() -> void:
 			"desc": "Level %d: a feat, or +2 to an ability — the ceremony asks when you arrive." % al,
 			"side": 0, "rank": 0})
 	_nodes.append({"kind": "milestone", "lv": 20, "label": "Apotheosis",
-		"desc": "The summit of the %s's road." % cls, "side": 0, "rank": 0})
+		"desc": "The summit of the %s's road." % GameState.class_title(cls), "side": 0, "rank": 0})
 	# Feature stars branch from their level.
 	var side := 1
 	var feats_map: Dictionary = Rules.tables.get("class_features", {}).get(cls, {})

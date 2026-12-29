@@ -800,7 +800,7 @@ func sheet_classes(s: Dictionary) -> Array:
 func class_label(s: Dictionary) -> String:
 	var bits: Array[String] = []
 	for c in sheet_classes(s):
-		bits.append("%s %d" % [str(c.get("cls", "?")), int(c.get("level", 1))])
+		bits.append("%s %d" % [GameState.class_title(str(c.get("cls", "?"))), int(c.get("level", 1))])
 	return " / ".join(bits)
 
 

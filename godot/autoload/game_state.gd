@@ -573,12 +573,27 @@ func stamina_word() -> String:
 
 
 func _world_word(key: String, plain: String) -> String:
-	var made: Dictionary = Rules.tables.get("class_reskins", {}).get(world_id(), {})
-	for w in global_get("cworlds"):
-		if w is Dictionary and str(w.get("id", "")) == world_id() and w.get("reskins") is Dictionary:
-			made = w["reskins"]
-	var word := str(made.get(key, "")).strip_edges()
+	var word := str(reskin(world_id()).get(key, "")).strip_edges()
 	return word if word != "" else plain
+
+
+## A world's own words: {flavor, slots, stamina, names{class → title}}, or {}. Only words:
+## every rule still goes by the plain class on the sheet.
+func reskin(wid: String) -> Dictionary:
+	for w in global_get("cworlds"):
+		if w is Dictionary and str(w.get("id", "")) == wid and w.get("reskins") is Dictionary:
+			return w["reskins"]
+	return Rules.tables.get("class_reskins", {}).get(wid, {})
+
+
+## "Chrome Ascetic", where a monk is called that; "Monk" where nobody says otherwise.
+## `both` for where somebody has to choose: "Chrome Ascetic (Monk)".
+func class_title(cls: String, both := false, wid := world_id()) -> String:
+	var names = reskin(wid).get("names")
+	var made := str(names.get(cls, "")).strip_edges() if names is Dictionary else ""
+	if made == "" or made == cls:
+		return cls
+	return "%s (%s)" % [made, cls] if both else made
 
 
 ## Pay for an effort. → false, and nothing taken, when there is too little left.
@@ -923,6 +938,9 @@ func spell_text() -> String:
 	for sp in spells:
 		known.append(str(sp.get("name", "")) + ((" (lvl %d)" % int(sp["level"])) if int(sp.get("level", 0)) > 0 else " (cantrip)"))
 	var t := "The player knows these spells: %s." % ", ".join(known)
+	var looks := str(reskin(world_id()).get("flavor", ""))
+	if looks != "":      # beside the spells, not only in the world's page: far from them it was read past
+		t += " Those are only their names in the rules. Show each one the way this world does it: %s" % looks
 	if Rules.mana_max(s) > 0:
 		t += " They have %d of %d %s left. Don't let them cast a spell that costs more than that: %s." % [int(s["mana"]), Rules.mana_max(s), mana_word(),
 			", ".join(range(1, Rules.top_circle(s) + 1).map(func(l): return "level %d costs %d" % [l, Rules.mana_cost(l)]))]
@@ -1071,7 +1089,7 @@ func redirect_level(to_cls: String) -> String:
 	s["mana"] = Rules.mana_max(s)
 	s["stamina"] = Rules.stamina_max(s)
 	set_sheet(s)
-	return "*The road forks — you take a level of %s (%s).*" % [to_cls, Rules.class_label(s)]
+	return "*The road forks — you take a level of %s (%s).*" % [class_title(to_cls), Rules.class_label(s)]
 
 
 ## An NPC joins the party (port of _toggleCompanion's recruit half).
@@ -1090,7 +1108,7 @@ func add_companion(nm: String, role := "") -> String:
 		"ac": int(kit["ac"]), "hpMax": hp_max, "hp": hp_max})
 	s["companions"] = comps
 	set_sheet(s)
-	return "*%s joins your party — a level %d %s!*" % [nm, level, str(kit["cls"]).to_lower()]
+	return "*%s joins your party — a level %d %s!*" % [nm, level, class_title(str(kit["cls"])).to_lower()]
 
 
 # ── Class feature actions (port of FEATURE_ACTIONS) ─────────────────────────

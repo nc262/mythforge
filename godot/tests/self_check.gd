@@ -1740,6 +1740,15 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# later tidy-up deletes as redundant, so it is pinned.
 	assert(sysp.contains("OPEN ON WHAT CHANGED"),
 		"the GM is told to open on what changed, not on the weather")
+	# A world's own word for a class is read wherever a class is named, and the rules
+	# still go by the plain one. A world without any says "Monk", and says nothing more.
+	GameState.character["world_id"] = "embervale"
+	assert(GameState.class_title("Monk", true) == "Monk" and Composer.powers_text({"id": "embervale"}) == "" and not Composer.system_prompt().contains("HOW POWER"))
+	GameState.character["world_id"] = "neonspire"
+	assert(GameState.class_title("Monk") == "Chrome Ascetic" and GameState.class_title("Monk", true) == "Chrome Ascetic (Monk)" and GameState.class_title("Adventurer") == "Adventurer")
+	assert(Rules.class_label({"cls": "Monk", "level": 5}) == "Chrome Ascetic 5" and not Rules.class_features_upto("Monk", 5).is_empty())
+	assert(Composer.system_prompt().contains("Chrome Ascetic for a monk") and Composer.system_prompt().contains("HOW POWER LOOKS HERE"))
+	assert(Composer.powers_text({"id": "new", "reskins": {"flavor": "Salt.", "names": {"Bard": "Tidecaller"}}}).contains("Tidecaller for a bard"), "a world still on the anvil brings its own")
 	GameState.character["world_id"] = keep_world
 
 	# The Worldsmith's class reskins are PARSED out of prose rather than extracted
