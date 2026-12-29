@@ -809,6 +809,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	_sculpts()
 	_mana()
 	_stamina()
+	_brought_low()
 	_aid_and_control()
 	_area_spells()
 	_board_objects()
@@ -3465,8 +3466,8 @@ func _stamina() -> void:
 	assert(not bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9, "a blow you had no action for was charged")
 	Combat.next_turn()
 	assert(Combat.way() == "", "a hard blow left on for the foe's turn")
-	# A shove: two squares, stopped by walls and bodies, refused when there is nowhere to go.
-	pool.call(200)
+	# A shove: two squares and down, stopped short by walls and bodies.
+	pool.call(400)
 	var sent := 0
 	for i in 200:
 		_stage([4, 5], {"Goblin": [5, 5]})
@@ -3479,15 +3480,18 @@ func _stamina() -> void:
 		if i == 0:
 			plain = f
 	assert(absf(sent / 200.0 - float(plain["chance"])) < 0.12, "the card says %.2f and %d in 200 went" % [plain["chance"], sent])
-	assert(int(GameState.sheet()["stamina"]) == 0 and Combat.way() == "", "200 shoves cost 200")
+	assert(int(GameState.sheet()["stamina"]) == 0 and Combat.way() == "", "200 shoves cost 400")
+	assert(not Combat.spent(""), "a shove took the action, not the bonus action")
+	pool.call(9)
+	Combat.set_way("shove")
+	assert(not bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9, "two bonus actions in a turn")
 	pool.call(9)
 	_stage([4, 5], {"Goblin": [5, 5], "Wolf": [7, 5]})
-	assert(Combat.pushed([4, 5], "Goblin") == [[6, 5]], "through the one behind")
+	assert(Combat.pushed([4, 5], "Goblin")["path"] == [[6, 5]], "through the one behind")
 	_stage([4, 5], {"Goblin": [5, 5], "Wolf": [6, 5]})
-	Combat.set_way("shove")
-	assert(not bool(Combat.player_attack("Goblin")["spent"]) and int(GameState.sheet()["stamina"]) == 9, "a shove into a wall of bodies is refused and free")
+	assert(Combat.pushed([4, 5], "Goblin")["path"].is_empty() and bool(Combat.forecast("pc", "Goblin")["ok"]), "with nowhere to go it can still be put down")
 	_stage([4, 5], {"Ogre": [5, 5]})
-	assert(Combat.pushed([4, 5], "Ogre") == [[6, 5], [7, 5]], "a big one goes straight back: %s" % [Combat.pushed([4, 5], "Ogre")])
+	assert(Combat.pushed([4, 5], "Ogre")["path"] == [[6, 5], [7, 5]], "a big one goes straight back: %s" % [Combat.pushed([4, 5], "Ogre")])
 	# A sprint is more ground and keeps the action, once.
 	_stage([4, 5], {"Goblin": [12, 5]})
 	var ground := int(Combat.move_budget(Combat.data())["left"])
@@ -3510,6 +3514,99 @@ func _stamina() -> void:
 	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
 	GameState.short_rest()
 	assert(int(GameState.sheet()["stamina"]) == 11, "an hour fills it")
+	GameState.state["sheet"] = was
+
+
+## Down, slowed, afraid: what each does to the odds and the legs, how it is got, how it
+## ends, on a foe and on the hero alike.
+func _brought_low() -> void:
+	var was := GameState.sheet().duplicate(true)
+	var s := GameState.sheet()
+	s.merge({"cls": "Fighter", "level": 5, "race": "Human", "conditions": [], "features": [], "feats": [], "spells": [], "stamina": 9,
+		"hp": 400, "hpMax": 400, "abilities": {"STR": 16, "DEX": 10, "CON": 12, "INT": 10, "WIS": 10, "CHA": 10}}, true)
+	GameState.set_sheet(s)
+	for nm in Combat.LEAVES:
+		assert(Rules.tables["condition_fx"].has(nm) and Rules.tables["condition_desc"].has(nm), "%s is in no table" % nm)
+	for e in Rules.bestiary:
+		assert(not e.has("leaves") or Combat.LEAVES.has(e["leaves"]), "%s leaves something that is no condition" % e["slug"])
+	# Down: easy to hit from beside it, hard from afar, and up again for half its walk.
+	_stage([4, 5], {"Goblin": [5, 5]})
+	var even := float(Combat.forecast("pc", "Goblin")["chance"])
+	var legs := int(Combat.body(Combat.combatant("Goblin"))["speed"])
+	Combat._lay_on("Goblin", {"name": "prone"})
+	assert(str(Combat.forecast("pc", "Goblin")["mode"]) == "adv" and float(Combat.forecast("pc", "Goblin")["chance"]) > even, "a foe on its back is no easier to hit")
+	assert(str(Combat.forecast("Goblin", "pc")["mode"]) == "dis", "it fights as well lying down")
+	assert(int(Combat.body(Combat.combatant("Goblin"))["speed"]) == legs / 2, "getting up is free")
+	Combat.positions()["Goblin"] = [9, 5]
+	assert(str(Combat.forecast("pc", "Goblin", "Fire Bolt")["mode"]) == "dis", "lying down hides it from nobody")
+	assert(str(Combat.walk("Goblin", [[9, 5]])["lines"]).contains("gets up") and not Combat.has_cond("Goblin", "prone") and int(Combat.body(Combat.combatant("Goblin"))["speed"]) == legs, "it never got up")
+	# Off a ledge, into a fire, or just over: the card and the push ask the same thing.
+	_stage([4, 5], {"Goblin": [5, 5]})
+	Combat.set_edge([5, 5], [6, 5], "cliff")
+	assert(Combat.pushed([4, 5], "Goblin") == {"path": [[6, 5]], "into": "cliff"}, "the ledge: %s" % [Combat.pushed([4, 5], "Goblin")])
+	_stage([4, 5], {"Goblin": [5, 5]})
+	Combat.data()["cells"]["6,5"] = "firepit"
+	Combat._grid_stale = true
+	assert(Combat.pushed([4, 5], "Goblin") == {"path": [], "into": "firepit"}, "the fire: %s" % [Combat.pushed([4, 5], "Goblin")])
+	var burnt := 0
+	for i in 30:
+		Combat._shove("Goblin", {"save_mod": 0, "dc": 99, "mode": "", "bless": 0})
+	burnt = 200 - int(Combat.combatant("Goblin")["hp"])
+	assert(burnt >= 30 and burnt <= 180 and Combat.cell_of("Goblin") == [5, 5], "30 shoves into the fire did %d" % burnt)
+	assert(Combat.combatant("Goblin")["conditions"].size() == 1, "down thirty times over")
+	# A foe's blow puts you there; you get up when your turn comes, and pay for it.
+	_stage([4, 5], {"Wolf": [5, 5]})
+	var wolf := Combat.combatant("Wolf")
+	assert(str(Combat.attack_of(wolf)["leaves"]) == "prone", "a wolf drags nobody down")
+	assert(str(Combat.traits_of("Street Thug")["leaves"]) == "", "dangerous in numbers is not a numbing touch")
+	for i in 60:
+		if not Combat.has_cond("pc", "prone"):
+			Combat._leave_mark(wolf, "pc")
+	assert(Combat.has_cond("pc", "prone") and str(Combat.forecast("Wolf", "pc")["mode"]) == "adv", "60 bites and still standing")
+	var full := 6
+	while str(Combat.current(Combat.data())["id"]) == "pc":
+		Combat.next_turn()
+	while str(Combat.current(Combat.data())["id"]) != "pc":
+		Combat.next_turn()
+	assert(not Combat.has_cond("pc", "prone") and int(Combat.move_budget(Combat.data())["left"]) == full / 2 and Combat.pc_move_cells() == full, "you stood up with %d of %d" % [int(Combat.move_budget(Combat.data())["left"]), full])
+	Combat._lay_on("pc", {"name": "prone"})
+	Combat.move_budget(Combat.data())["left"] = 0
+	assert(bool(Combat.maneuver("sprint")["spent"]) and int(Combat.move_budget(Combat.data())["left"]) == full / 2 and not Combat.has_cond("pc", "prone"), "scrambling up on a sprint")
+	# Slowed: half your walk, for one turn of yours.
+	Combat._lay_on("pc", {"name": "slowed", "by": "", "from": "Wolf", "save": "", "dc": 12, "left": 1})
+	assert(Combat.pc_move_cells() == full / 2, "slowed, and as quick as ever")
+	assert(Combat.shake_off("pc") == "" and Combat.pc_move_cells() == full, "still slowed after the turn it cost")
+	# Afraid: a shaky arm, no step nearer, and once shaken off it stays off.
+	_stage([4, 5], {"Demon": [9, 5]})
+	var demon := Combat.combatant("Demon")
+	for i in 60:
+		if not Combat.has_cond("pc", "frightened"):
+			Combat._leave_mark(demon, "pc")
+	assert(Combat.dreads("pc") == ["Demon"] and str(Combat.forecast("pc", "Demon", "Fire Bolt")["mode"]) == "dis", "afraid of %s" % [Combat.dreads("pc")])
+	var gap0 := Combat.gap(Combat.cells_of("pc"), Combat.cells_of("Demon"))
+	var ways := Combat.reachable(Combat.cell_of("pc"), 6)
+	assert(ways.size() > 5, "too afraid to move at all")
+	for k in ways:
+		assert(Combat.gap([[int(k.get_slice(",", 0)), int(k.get_slice(",", 1))]], Combat.cells_of("Demon")) >= gap0, "you walked toward it: %s" % k)
+	for i in 4:
+		Combat.shake_off("pc")
+	assert(not Combat.has_cond("pc", "frightened"), "afraid for ever")
+	for i in 60:
+		Combat._leave_mark(demon, "pc")
+	assert(not Combat.has_cond("pc", "frightened"), "afraid again of what you had faced down")
+	# A frightened foe with nobody in reach backs off, and a spell can do it.
+	_stage([4, 5], {"Goblin": [7, 5]})
+	Combat._inflict("Goblin", "frightened", "Fear")
+	var run := Combat.plan("Goblin")
+	assert(run.has("flees") and int(run["path"].back()[0]) > 7, "a frightened goblin: %s" % [run])
+	# A foe wakes a sleeping friend it can walk to, and nobody else's.
+	_stage([4, 5], {"Goblin": [14, 5], "Wolf": [16, 5]})
+	Combat._inflict("Wolf", "unconscious", "Sleep")
+	var kind := Combat.plan("Goblin")
+	assert(str(kind.get("wake", "")) == "Wolf", "left asleep: %s" % [kind])
+	Combat.rouse("Goblin", "Wolf")
+	assert(not Combat._incapable(Combat.combatant("Wolf")) and not Combat.plan("Goblin").has("wake"), "shaken and still asleep")
+	Combat.save({"active": false, "round": 1, "turn": 0, "combatants": []})
 	GameState.state["sheet"] = was
 
 

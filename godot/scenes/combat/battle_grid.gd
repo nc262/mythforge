@@ -534,10 +534,14 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		traits += "\nIt is %s and cannot act" % state
 	elif m.get("side") == "enemy":
 		traits += "\nRed: where it can %s next turn" % ("walk" if int(b["range"]) > 0 else "strike")
+		var mark := str(b["leaves"])
+		if mark != "":
+			traits += "\nIts blow can %s: %s save %d" % [{"prone": "knock you down", "slowed": "slow you", "frightened": "frighten you"}[mark],
+				Combat.LEAVES[mark], 8 + int(Combat.attack_of(m)["mod"])]
 	if m.get("side") != "enemy" or not mine:
 		return {"title": nm, "rows": [[traits, "ink_dim"]]}
 	if Combat.spent(armed):
-		return {"title": nm, "rows": [["Your action is spent this turn", "ink_soft"], [traits, "ink_dim"]]}
+		return {"title": nm, "rows": [["Your %s is spent this turn" % ("bonus action" if armed == "" and Combat.way() == "shove" else "action"), "ink_soft"], [traits, "ink_dim"]]}
 	var f := Combat.forecast("pc", id, armed)
 	var path: Array = []
 	var rows: Array = []
@@ -553,15 +557,27 @@ func _preview_body(id: String, mine: bool) -> Dictionary:
 		return {"title": nm, "ok": false, "to": id, "path": [], "rows": [[str(f["why"]), "danger"], [traits, "ink_dim"]]}
 	var a: Dictionary = f["atk"]
 	var grip := Combat.does(armed)
-	rows.push_front(["Shove · STR save or be driven back %d ft" % (Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id).size() * Combat.FEET_PER_CELL) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
+	rows.push_front([_shove_word(Combat.pushed(path.back() if not path.is_empty() else Combat.cell_of("pc"), id)) if str(a["name"]) == "shove" else "%s · %s" % [str(a["name"]), ("%d–%d damage" % [int(f["lo"]), int(f["hi"])]) if bool(a.get("dice", true)) \
 		else ("%s save or be %s" % [a["save"], Combat._shown_word(grip)] if grip != "" else "no damage")], "ink"])
+	if str(a["leaves"]) != "":
+		rows.append(["Leaves it %s" % Combat._shown_word(str(a["leaves"])), "gold"])
 	rows.append_array(f["notes"])
 	if armed != "":
 		rows.append_array(_cost_rows(armed))
 	elif Combat.way() != "":
-		rows.append(["%s: costs %d of your %d %s" % [Combat.WAYS[Combat.way()], Rules.STAMINA_COST[Combat.way()], int(GameState.sheet()["stamina"]), GameState.stamina_word()], "ink_soft"])
+		rows.append(["%s: costs %d of your %d %s%s" % [Combat.WAYS[Combat.way()], Rules.STAMINA_COST[Combat.way()], int(GameState.sheet()["stamina"]), GameState.stamina_word(),
+			", and your bonus action" if Combat.way() == "shove" else ""], "ink_soft"])
 	rows.append([traits, "ink_dim"])
 	return {"title": "%s   %d%%" % [nm, roundi(float(f["chance"]) * 100.0)], "ok": true, "to": id, "path": path, "rows": rows}
+
+
+func _shove_word(p: Dictionary) -> String:
+	var how: Array[String] = []
+	if not p["path"].is_empty():
+		how.append("driven back %d ft" % (p["path"].size() * Combat.FEET_PER_CELL))
+	if str(p["into"]) != "":
+		how.append("%s, 1–6 damage" % Combat.HAZARDS[p["into"]])
+	return "Shove · STR save or be %s and knocked down" % " ".join(how) if not how.is_empty() else "Shove · STR save or be knocked down"
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -642,7 +658,7 @@ func _set_table(c: Dictionary, laid: Dictionary, reach: Dictionary, ink: Color, 
 		var bod := Combat.body(m)
 		var w := {"id": id, "name": str(m.get("name", "?")), "span": int(bod["span"]), "small": str(bod["size"]) == "small",
 			"at": (Vector2(_disp.get(id, _seat(id))) + (_lunge_off if id == _lunge_id else Vector2.ZERO)) / cs,
-			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "now": id == str(Combat.current(c).get("id", "")),
+			"ally": m.get("side") == "ally", "up": int(m.get("hp", 0)) > 0, "flat": Combat.has_cond(id, "prone"), "now": id == str(Combat.current(c).get("id", "")),
 			"face": _facing(m), "art": Art.combatant_tex(m)}
 		who.append(w)
 		sig += str(w)

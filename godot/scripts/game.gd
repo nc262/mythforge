@@ -2061,7 +2061,7 @@ func _my_turn() -> bool:
 func _strike(id: String) -> void:
 	if not bool(Combat.forecast("pc", id)["ok"]):
 		var st: Dictionary = Combat.best_stance("pc", id, int(Combat.move_budget(Combat.data())["left"]))
-		if not st.is_empty() and int(Combat._budget(Combat.data()).get("attacksLeft", 0)) > 0:
+		if not st.is_empty() and not Combat.spent(""):
 			if not await _walk_pc(st["path"]):
 				return
 			await _beat()
@@ -2076,7 +2076,8 @@ func _strike(id: String) -> void:
 
 
 ## Walk the hero down a path. Anyone whose reach it leaves strikes first, and you
-## may answer each blow. → false if the hero never arrived.
+## may answer each blow. One that knocks you down stops you there, until your next
+## turn or a dash. → false if the hero never arrived.
 func _walk_pc(path: Array) -> bool:
 	_sweeping = true
 	for h in Combat.provokers("pc", path):
@@ -2084,6 +2085,14 @@ func _walk_pc(path: Array) -> bool:
 		if await _take_blow(Combat.enemy_turn(Combat.combatant(h), true)):
 			_sweeping = false
 			_flush_round_gm()
+			return false
+		if Combat.has_cond("pc", "prone"):
+			_sweeping = false
+			var c: Dictionary = Combat.data()
+			Combat.move_budget(c)["left"] = 0
+			Combat.save(c)
+			_say_system("You are down, and go no further.")
+			_render_combat()
 			return false
 	_sweeping = false
 	return Combat.move_pc(path.back())
@@ -2122,6 +2131,10 @@ func _run_round() -> void:
 func _sweep() -> void:
 	# A foe that beat your initiative has not acted yet: it goes first.
 	var due: bool = Combat.waiting()
+	var mine := "" if due else Combat.shake_off("pc")
+	if mine != "":
+		_say_me(_md(mine))
+		_round_gm.append(mine)
 	var guard := 0
 	while guard < 32:
 		guard += 1
@@ -2135,7 +2148,8 @@ func _sweep() -> void:
 		if str(cur.get("id", "")) == "pc":
 			_render_combat()
 			if Combat.pc_down().is_empty():
-				_say_system("Round %d — your turn: move on the board, attack, or cast." % int(c.get("round", 1)), "sword")
+				_say_system("Round %d — your turn: %s." % [int(c.get("round", 1)),
+					"you get to your feet, with %d ft of movement left" % (int(Combat.move_budget(c)["left"]) * Combat.FEET_PER_CELL) if bool(c.get("_rose", false)) else "move on the board, attack, or cast"], "sword")
 			_flush_round_gm()
 			return
 		Combat.mark_acted()
@@ -2171,10 +2185,16 @@ func _npc_acts(cur: Dictionary) -> bool:
 		return false
 	if int(w["moved"]) > 0:
 		await _beat()
+	if plan.has("wake"):
+		var line := Combat.rouse(id, str(plan["wake"]))
+		_say_me(_md(line))
+		_round_gm.append(line)
+		_render_combat()
+		return false
 	var target := str(plan["target"])
 	if target == "":
 		if int(w["moved"]) > 0:
-			_say_system("%s closes in." % Combat._named(cur))
+			_say_system("%s %s." % [Combat._named(cur), "backs away, afraid" if plan.has("flees") else "closes in"])
 		return false
 	if target == "pc":
 		if await _take_blow(Combat.enemy_turn(cur)):
@@ -2340,7 +2360,8 @@ func _on_grid_move(cell: Array) -> void:
 	else:
 		# A wall on the border refuses a square that looks open, so this can no
 		# longer claim "too far" and be sure of it.
-		_say_system("No way through from here — blocked, taken, or out of reach.")
+		_say_system("No way through from here — blocked, taken, or out of reach." if Combat.dreads("pc").is_empty() \
+			else "You are afraid of the %s and will not go nearer, or the way is blocked or too far." % Combat.combatant(Combat.dreads("pc")[0])["name"])
 
 
 ## Click a foe's token: cast what is armed, or attack, walking up if need be.

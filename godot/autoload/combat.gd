@@ -94,6 +94,11 @@ var _shoots_re := RegEx.create_from_string("(?i)\\bshoots?\\b|volley|\\bspits?\\
 ## Looked up once a fight: an enemy choosing a square asks hundreds of times, and
 ## each ask scanned the whole bestiary. Emptied whenever someone joins a fight, so
 ## a world still being forged is never remembered half-made.
+var _trips_re := RegEx.create_from_string("(?i)\\bpounc|\\btrampl|\\bbowls? (you|them) over|\\bdrags? (you|them|prey) down|\\bgores?\\b|\\bknocks? (you|them) (down|flat)")
+var _slows_re := RegEx.create_from_string("(?i)paraly[sz]|\\bnumb(s|ing|ed)?\\b|\\bwebs?\\b|\\bsticky|adhesive|\\bfreez|\\bfrost|\\btaser|\\bstuns?\\b")
+var _scares_re := RegEx.create_from_string("(?i)\\bterrif|\\bdread|\\bnightmare|\\bhorrif")
+## What a blow can leave behind, and the save that shrugs it off.
+const LEAVES := {"prone": "STR", "slowed": "CON", "frightened": "WIS"}
 var _traits := {}
 var _beasts := {}
 var _props := {}
@@ -121,8 +126,11 @@ func traits_of(nm: String) -> Dictionary:
 	var shoots: bool = _shooter_re.search(nm + " " + str(e.get("name", ""))) != null or _shoots_re.search(acts) != null
 	@warning_ignore("integer_division")
 	var rng := int(e.get("range", 60 if shoots else 0)) / FEET_PER_CELL
+	var leaves := str(e.get("leaves", ""))
+	if not e.has("leaves") and not shoots:
+		leaves = "prone" if _trips_re.search(acts) else ("slowed" if _slows_re.search(acts) else ("frightened" if _scares_re.search(acts) else ""))
 	_traits[ck] = {"size": size, "span": int(SIZES[size]), "speed": int(SPEEDS[pace]),
-		"range": rng, "reach": 2 if size == "huge" else 1}
+		"range": rng, "reach": 2 if size == "huge" else 1, "leaves": leaves if LEAVES.has(leaves) else ""}
 	return _traits[ck]
 
 
@@ -135,10 +143,21 @@ func body(m: Dictionary) -> Dictionary:
 			"speed": pc_move_cells(), "range": int(a["range"]), "reach": int(a["reach"])}
 	if id.begins_with("cmp"):
 		var cls := str(m.get("cls", "Fighter"))
-		return {"size": "medium", "span": 1, "speed": 0 if _fx(m).any(func(e): return e.has("still")) else 6,
+		return {"size": "medium", "span": 1, "speed": _pace(m, 6),
 			"range": 16 if cls == "Ranger" else (12 if cls in CASTERS else 0), "reach": 1}
 	var t := traits_of(str(m.get("name", "")))
-	return t.merged({"speed": 0}, true) if _fx(m).any(func(e): return e.has("still")) else t
+	return t.merged({"speed": _pace(m, int(t["speed"]))}, true)
+
+
+## `cells` of movement, after what its conditions take away.
+func _pace(m: Dictionary, cells: int) -> int:
+	for e in _fx(m, true):
+		if e.has("still"):
+			return 0
+		if e.has("half"):
+			@warning_ignore("integer_division")
+			cells = maxi(1, cells / 2)
+	return cells
 
 
 func combatant(id: String) -> Dictionary:
@@ -157,8 +176,9 @@ func _cond_name(cd) -> String:
 
 
 ## What this fighter's conditions do, out of the closed list in `condition_fx`:
-## attack / against / save ("adv", "dis"), crit (a blow from beside it is critical),
-## still (cannot move), wakes (ends when hurt), bless (a die on rolls and saves).
+## attack / against / save ("adv", "dis"; against "near" helps from beside it and
+## hinders from further off), crit (a blow from beside it is critical), still (cannot
+## move), half (half its speed), wakes (ends when hurt), bless (a die on rolls and saves).
 ## `shown` is the word on the board. A spell's grip sits on the combatant, so it
 ## ends with the fight; the hero's lasting ones are on the sheet.
 func _fx(m: Dictionary, sheet_too := false) -> Array:
@@ -181,10 +201,63 @@ func has_cond(id: String, word: String) -> bool:
 
 
 func _inflict(id: String, word: String, nm: String) -> void:
+	if word == "" or has_cond(id, word):
+		return
+	_lay_on(id, {"name": word, "by": nm, "from": "pc", "save": "WIS" if word == "frightened" else str(attack_of(combatant("pc"), nm)["save"]), "left": 1 if word == "slowed" else 10})
+
+
+func _lay_on(id: String, cd: Dictionary) -> void:
 	var c := data()
-	var cd := {"name": word, "by": nm, "save": str(attack_of(combatant("pc"), nm)["save"]), "left": 10}
 	combatant(id)["conditions"] = combatant(id).get("conditions", []) + [cd]
 	save(c)
+
+
+func _save_mod(id: String, ability: String) -> int:
+	return Rules.check_mod(GameState.sheet(), {"skill": "saving throw", "ability": ability}) if id == "pc" else _foe_save(combatant(id))
+
+
+## A blow that landed may leave its mark: a save, or down, slowed, or afraid of it.
+## Whoever has shaken a foe's fear off is not afraid of that one again. → what to say
+func _leave_mark(att: Dictionary, id: String) -> String:
+	var a := attack_of(att)
+	var word := str(a["leaves"])
+	var m := combatant(id)
+	var from := str(att.get("id", ""))
+	if word == "" or int(m.get("hp", 0)) <= 0 or has_cond(id, word) or (word == "frightened" and m.get("braved", []).has(from)):
+		return ""
+	var f := {"mode": "", "save_mod": _save_mod(id, LEAVES[word]), "dc": 8 + int(a["mod"]), "bless": 4 if has_cond(id, "bless") else 0}
+	if id == "pc" and word == "frightened" and GameState.sheet().get("features", []).any(func(t): return str(t).begins_with("Brave ")):
+		f["mode"] = "adv"
+	elif LEAVES[word] == "STR" and _fx(m, true).any(func(e): return str(e.get("save", "")) == "dis"):
+		f["mode"] = "dis"
+	var sv := _save(f)
+	var head := "\n*%s — %s save %s %+d = **%d** vs %d → " % [_named(m), LEAVES[word], sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
+	if bool(sv["saved"]):
+		return head + {"prone": "keeps their feet.*", "slowed": "shakes it off.*", "frightened": "holds their nerve.*"}[word]
+	_lay_on(id, {"name": "prone"} if word == "prone" else {"name": word, "by": "the fear" if word == "frightened" else "", "from": from,
+		"save": LEAVES[word] if word == "frightened" else "", "dc": int(f["dc"]), "left": 3 if word == "frightened" else 1})
+	return head + {"prone": "**knocked down**.*", "slowed": "**slowed**.*", "frightened": "**frightened** of %s.*" % _named(att).replace("The ", "the ")}[word]
+
+
+## Back on its feet, if it was down and can move at all. → true if it was
+func _get_up(id: String) -> bool:
+	var m := combatant(id)
+	var down := func(cd): return _cond_name(cd).to_lower().get_slice(" ", 0) == "prone"
+	var s := GameState.sheet() if id == "pc" else {}
+	if int(m.get("hp", 0)) <= 0 or not (m.get("conditions", []) + s.get("conditions", [])).any(down) or int(body(m)["speed"]) <= 0:
+		return false
+	m["conditions"] = m.get("conditions", []).filter(func(cd): return not down.call(cd))
+	if id == "pc" and s.get("conditions", []).any(down):
+		s["conditions"] = s["conditions"].filter(func(cd): return not down.call(cd))
+		GameState.set_sheet(s)
+	save(data())
+	return true
+
+
+## Whoever `id` is afraid of and will not go nearer to.
+func dreads(id: String) -> Array:
+	return combatant(id).get("conditions", []).filter(func(cd):
+		return cd is Dictionary and _cond_name(cd) == "frightened" and int(combatant(str(cd.get("from", ""))).get("hp", 0)) > 0).map(func(cd): return str(cd["from"]))
 
 
 ## Whoever a spell has hold of tries to tear free at the end of its own turn. → what to say
@@ -200,14 +273,16 @@ func shake_off(id: String) -> String:
 			cd["left"] = int(cd.get("left", 10)) - 1
 			var free: bool = int(cd["left"]) <= 0
 			if str(cd.get("save", "")) != "":
-				var f := {"mode": "", "save_mod": _foe_save(m), "dc": Rules.spell_save_dc(GameState.sheet()), "bless": 4 if has_cond(id, "bless") else 0}
+				var f := {"mode": "", "save_mod": _save_mod(id, str(cd["save"])), "dc": int(cd.get("dc", Rules.spell_save_dc(GameState.sheet()))), "bless": 4 if has_cond(id, "bless") else 0}
 				var sv := _save(f)
 				free = free or bool(sv["saved"])
 				out.append("*%s fights %s — %s %+d = **%d** vs DC %d → %s.*" % [_named(m), cd["by"], sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"]),
 					"no longer %s" % word if free else "still %s" % word])
-			elif free:
+			elif free and _cond_name(cd) != "slowed":   # that one is over with the turn it slowed
 				out.append("*%s is no longer %s.*" % [_named(m), word])
 			if free:
+				if _cond_name(cd) == "frightened":
+					m["braved"] = m.get("braved", []) + [cd.get("from", "")]
 				continue
 		kept.append(cd)
 	m["conditions"] = kept
@@ -419,13 +494,16 @@ func player_attack(target_id: String) -> Dictionary:
 	if not bool(f["ok"]):
 		return {"msg": "*%s*" % f["why"], "fell": false, "won": false, "spent": false}
 	var b := _budget(c)
-	if int(b.get("attacksLeft", 0)) <= 0:
-		return {"msg": "*Your action is spent — end your turn.*", "fell": false, "won": false, "spent": false}
+	if spent(""):
+		return {"msg": "*Your %s is spent this turn.*" % ("bonus action" if way() == "shove" else "action"), "fell": false, "won": false, "spent": false}
 	var how := way()
 	if how != "" and not GameState.spend_stamina(how):
 		set_way("")
 		return {"msg": "*You are too spent for that.*", "fell": false, "won": false, "spent": false}
-	b["attacksLeft"] = int(b["attacksLeft"]) - 1
+	if how == "shove":
+		b["bonusUsed"] = true
+	else:
+		b["attacksLeft"] = int(b["attacksLeft"]) - 1
 	save(c)
 	set_way("" if how == "shove" else how)   # a hard blow stays chosen while you can pay for the next
 	if how == "shove":
@@ -567,6 +645,8 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 		var grip := does(nm)
 		if grip != "" and not saved:
 			_inflict(target_id, grip, nm)
+		if not saved and str(a["leaves"]) != "":
+			_inflict(target_id, str(a["leaves"]), nm)
 		if not bool(a["dice"]):
 			return {"msg": head + ("resists.*" if saved else ("**%s**.*" % _shown_word(grip) if grip != "" else "is caught in it.*")) + ended, "fell": false, "won": false, "spent": true}
 		var dmg := _damage(a)
@@ -581,7 +661,10 @@ func player_spell(target_id: String, nm: String) -> Dictionary:
 	if not bool(r["hit"]):
 		return {"msg": "✦ *You cast **%s** at the %s — %s → the spell goes wide.*" % [nm, foe["name"], how] + ended, "fell": false, "won": false, "spent": true}
 	var h := _hurt(target_id, int(r["dmg"]))
-	return {"msg": "✦ *You cast **%s** at the %s — %s → **%d %s damage**%s%s.*" % [nm, foe["name"], how, int(r["dmg"]), a["type"], _type_tag(a), h["left"]] + ended,
+	if not bool(h["fell"]):
+		_inflict(target_id, str(a["leaves"]), nm)
+	return {"msg": "✦ *You cast **%s** at the %s — %s → **%d %s damage**%s%s%s.*" % [nm, foe["name"], how, int(r["dmg"]), a["type"], _type_tag(a), h["left"],
+			", and it is **%s**" % _shown_word(str(a["leaves"])) if str(a["leaves"]) != "" and not bool(h["fell"]) else ""] + ended,
 		"fell": h["fell"], "won": h["won"], "spent": true}
 
 
@@ -643,22 +726,42 @@ func set_way(w: String) -> void:
 		save(c)
 
 
-## The squares `id` is driven back through by someone at `from`: two, or as far as
-## the ground, the walls and the people behind it allow.
-func pushed(from: Array, id: String) -> Array:
+## What is there to be shoved into, a d6 each.
+const HAZARDS := {"cliff": "off the ledge", "firepit": "into the fire", "brazier": "into the fire"}
+
+
+## Where `id` is driven back to by someone at `from`: two squares, or as far as the
+## ground, the walls and the people behind it allow, and what it falls off or into.
+## → {path, into: "" or a word of HAZARDS}
+func pushed(from: Array, id: String) -> Dictionary:
 	var span := int(body(combatant(id))["span"])
 	var at := cell_of(id)
 	var off := Vector2(at[0], at[1]) + Vector2.ONE * (span - 1) / 2.0 - Vector2(from[0], from[1])
 	var d := Vector2i((off / maxf(1.0, maxf(absf(off.x), absf(off.y)))).round())
 	var taken := _taken(id)
-	var out: Array = []
+	var out := {"path": [], "into": ""}
 	for i in 2:
 		var to := [int(at[0]) + d.x, int(at[1]) + d.y]
-		if d == Vector2i.ZERO or not can_step(at, to, span) or footprint(to, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
+		for c in footprint(to, span):
+			if HAZARDS.has(role_at(c)):
+				out["into"] = role_at(c)
+		if d == Vector2i.ZERO or out["into"] != "" or not can_step(at, to, span) or footprint(to, span).any(func(c): return taken.has(Vector2i(c[0], c[1]))):
 			break
-		out.append(to)
+		out["path"].append(to)
+		if footprint(at, span).any(func(c): return _over_ledge(c, d)):
+			out["into"] = "cliff"
+			break
 		at = to
 	return out
+
+
+## Stepping off `c` that way crosses a ledge, whichever way round the corner you go.
+func _over_ledge(c: Array, d: Vector2i) -> bool:
+	var to := [int(c[0]) + d.x, int(c[1]) + d.y]
+	var by := func(mid: Array): return edge_between(c, mid) == "cliff" or edge_between(mid, to) == "cliff"
+	if d.x == 0 or d.y == 0:
+		return edge_between(c, to) == "cliff"
+	return by.call([to[0], c[1]]) and by.call([c[0], to[1]])
 
 
 ## → the same shape as player_attack.
@@ -668,11 +771,21 @@ func _shove(id: String, f: Dictionary) -> Dictionary:
 	var head := "You shove %s — STR save %s %+d = **%d** vs %d" % [_named(m).replace("The ", "the "), sv["text"], int(f["save_mod"]), int(sv["total"]), int(f["dc"])]
 	if bool(sv["saved"]):
 		return {"msg": "*%s → it holds its ground.*" % head, "fell": false, "won": false, "spent": true}
-	var path := pushed(cell_of("pc"), id)
-	var pos := positions()
-	pos[id] = path.back()
-	save_positions(pos)
-	return {"msg": "*%s → driven back **%d ft**.*" % [head, path.size() * FEET_PER_CELL], "fell": false, "won": false, "spent": true}
+	var p := pushed(cell_of("pc"), id)
+	if not p["path"].is_empty():
+		var pos := positions()
+		pos[id] = p["path"].back()
+		save_positions(pos)
+	var said := "%s → driven back **%d ft**" % [head, p["path"].size() * FEET_PER_CELL] if not p["path"].is_empty() else head + " → "
+	var h := {"fell": false, "won": false, "left": ""}
+	if str(p["into"]) != "":
+		var dmg := randi_range(1, 6)
+		h = _hurt(id, dmg)
+		said += "%s%s for **%d damage**%s" % ["" if said.ends_with(" ") else " ", HAZARDS[p["into"]], dmg, h["left"]]
+	if not bool(h["fell"]) and not has_cond(id, "prone"):
+		_lay_on(id, {"name": "prone"})
+		said += "%s**knocked down**" % ("" if said.ends_with(" ") else " and ")
+	return {"msg": "*%s.*" % said, "fell": h["fell"], "won": h["won"], "spent": true}
 
 
 ## How much stronger `nm` could be cast right now: 0 when it has no dice to add to,
@@ -692,10 +805,11 @@ func _bonus(nm: String) -> bool:
 	return bool(Rules.spell_named(nm).get("bonus", false))
 
 
-## Nothing left this turn to do it with. "" asks about your weapon.
+## Nothing left this turn to do it with. "" asks about your weapon, or the shove you
+## have chosen instead: that takes your bonus action.
 func spent(nm: String) -> bool:
 	var b := _budget(data())
-	return bool(b.get("bonusUsed", false)) if _bonus(nm) else int(b.get("attacksLeft", 0)) <= 0
+	return bool(b.get("bonusUsed", false)) if _bonus(nm) or (nm == "" and way() == "shove") else int(b.get("attacksLeft", 0)) <= 0
 
 
 ## You can keep up only one spell that needs it: what casting this one costs you.
@@ -1037,12 +1151,13 @@ func resolve_enemy_hit(enemy: Dictionary, dmg: int, crit: bool, note: String) ->
 			"gm": "[The %s's blow was turned aside — no damage. Narrate it briefly.]" % enemy["name"], "down": false}
 	var after := _hurt_pc(dmg)
 	var down := int(after["hp"]) <= 0
+	var mark := "" if down else _leave_mark(enemy, "pc")
 	return {"msg": "*The %s hits you%s%s for **%d damage** (%d/%d left).%s*" % [enemy["name"],
 			" — **CRIT!**" if crit else "", (" — " + note) if note != "" else "", dmg,
 			int(after["hp"]), int(after["hpMax"]),
-			" — **you go down!**" if down else ""] + str(after["lost"]),
+			" — **you go down!**" if down else ""] + str(after["lost"]) + mark,
 		"gm": "[The %s hit me for %d (%d/%d HP).%s Narrate the blow briefly.]" % [enemy["name"], dmg,
-			int(after["hp"]), int(after["hpMax"]), (" I am down and must roll death saves." if down else "") + str(after["lost"]).replace("\n", " ")],
+			int(after["hp"]), int(after["hpMax"]), (" I am down and must roll death saves." if down else "") + (str(after["lost"]) + mark).replace("\n", " ")],
 		"down": down}
 
 
@@ -1078,7 +1193,7 @@ const COVER_RANK := ["none", "half", "three_quarters", "blocked"]
 ## reach, ranged, crit, type, heavy, save, auto, pierce}
 func attack_of(m: Dictionary, spell := "") -> Dictionary:
 	var a := {"name": "blow", "mod": 0, "n": 1, "sides": 6, "plus": 0, "mult": 1.0, "range": 0, "long": 0,
-		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false, "shape": "", "size": 0}
+		"reach": 1, "ranged": false, "crit": 20, "type": "", "heavy": false, "save": "", "auto": false, "pierce": false, "shape": "", "size": 0, "leaves": ""}
 	var b := body(m)
 	if str(m.get("id", "")) == "pc":
 		var s := GameState.sheet()
@@ -1090,7 +1205,7 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 			var cells := maxi(1, int(sp.get("range", 5 if desc.to_lower().begins_with("touch") else 60)) / FEET_PER_CELL)
 			a.merge({"name": spell, "mod": Rules.spell_attack(s), "n": de["n"], "sides": de["sides"], "plus": de["mod"],
 				"range": cells, "long": cells, "ranged": cells > 1, "type": _damage_word(desc),
-				"shape": str(sp.get("shape", "")),
+				"shape": str(sp.get("shape", "")), "leaves": str(sp.get("leaves", "")),
 				"size": roundi(float(sp["size"]) / FEET_PER_CELL) if sp.has("size") else cells,
 				"auto": spell.nocasecmp_to("Magic Missile") == 0, "pierce": desc.contains("cover offers no protection"),
 				"half": RegEx.create_from_string("(?i)for half|half as much|takes half").search(desc) != null,
@@ -1138,6 +1253,7 @@ func attack_of(m: Dictionary, spell := "") -> Dictionary:
 		a.merge({"mod": 2 + hp_max / 12, "plus": hp_max / 15}, true)
 		return a
 	a["mult"] = difficulty()
+	a["leaves"] = str(b["leaves"])
 	var blk := stat_block(str(m.get("name", "")))
 	if blk.is_empty():
 		@warning_ignore("integer_division")
@@ -1195,9 +1311,6 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 		if int(body(tgt)["span"]) > 2:
 			f["why"] = "The %s is far too big to shove." % who
 			return f
-		if pushed(from[0], tgt_id).is_empty():
-			f["why"] = "The %s has nowhere to be shoved to." % who
-			return f
 	f["ok"] = true
 	var saves: bool = str(a["save"]) != ""
 	var helped := false
@@ -1227,7 +1340,10 @@ func forecast(att_id: String, tgt_id: String, spell := "", at: Array = [], free 
 		# Only what a spell in this fight did to the target: the narrator can write
 		# "paralyzed" on the hero's sheet, and that must not hand every foe a critical.
 		for e in _fx(tgt):
-			if str(e.get("against", "")) == "adv":
+			if str(e.get("against", "")) == "near" and d > 1:
+				hindered = true
+				f["notes"].append(["It is %s, and hard to hit from here — disadvantage" % e["shown"], "danger" if att.get("side") == "ally" else "gold"])
+			elif e.has("against"):
 				helped = true
 				f["sure_crit"] = f["sure_crit"] or (e.has("crit") and d <= 1)
 				f["notes"].append(["It is %s — advantage%s" % [e["shown"], ", every hit critical" if e.has("crit") and d <= 1 else ""], "gold" if att.get("side") == "ally" else "danger"])
@@ -1388,6 +1504,9 @@ func plan(id: String) -> Dictionary:
 	var here := cell_of(id)
 	var speed := int(body(combatant(id))["speed"])
 	var fl := _flood(here, speed, id)
+	var wake := _sleeper_for(id, fl)
+	if not wake.is_empty():
+		return wake
 	var best := {}
 	for t in hostiles(id):
 		var st := best_stance(id, str(t["id"]), speed, "", fl)
@@ -1395,9 +1514,16 @@ func plan(id: String) -> Dictionary:
 			best = st
 	if not best.is_empty():
 		return best
+	var span := int(body(combatant(id))["span"])
+	if not dreads(id).is_empty():      # afraid, and nobody to hit: as far away as it can get
+		var scare := cells_of(dreads(id)[0])
+		var off := Vector2i(int(here[0]), int(here[1]))
+		for sq in fl["cost"]:
+			if gap(footprint([sq.x, sq.y], span), scare) > gap(footprint([off.x, off.y], span), scare):
+				off = sq
+		return {"target": "", "path": _path(fl, off), "flees": true}
 	# Nobody in range this turn: walk toward the nearest square that would serve.
 	var a := attack_of(combatant(id))
-	var span := int(body(combatant(id))["span"])
 	var far := int(a["long"]) if bool(a["ranged"]) else int(a["reach"])
 	var wide := _flood(here, 999, id)
 	var squares: Array = wide["cost"].keys()
@@ -1419,6 +1545,33 @@ func plan(id: String) -> Dictionary:
 				near_d = d
 				near = sq
 	return {"target": "", "path": _path(fl, near)}
+
+
+## A friend asleep or entranced that `id` can get to without being struck for it: a
+## shake is worth its turn. → a plan, or {}
+func _sleeper_for(id: String, fl: Dictionary) -> Dictionary:
+	var me := combatant(id)
+	var span := int(body(me)["span"])
+	for m in data()["combatants"]:
+		if m["id"] == id or m.get("side") != me.get("side") or int(m.get("hp", 0)) <= 0 or not _fx(m).any(func(e): return e.has("wakes")):
+			continue
+		var best := []
+		var least := 999
+		for sq in fl["cost"]:
+			if int(fl["cost"][sq]) < least and touches(footprint([sq.x, sq.y], span), cells_of(str(m["id"])), 1):
+				least = int(fl["cost"][sq])
+				best = _path(fl, sq)
+		if not best.is_empty() and provokers(id, best).is_empty():
+			return {"target": "", "path": best, "wake": str(m["id"])}
+	return {}
+
+
+## → what to say
+func rouse(by: String, id: String) -> String:
+	var m := combatant(id)
+	m["conditions"] = m["conditions"].filter(func(cd): return not _fx({"conditions": [cd]})[0].has("wakes"))
+	save(data())
+	return "*%s shakes %s awake.*" % [_named(combatant(by)), _named(m).replace("The ", "the ")]
 
 
 ## Who gets a free strike if `id` walks this path: any able, melee-armed enemy
@@ -1464,6 +1617,8 @@ func spend_reaction(id: String) -> void:
 ## → {lines, moved (cells), fell, won}
 func walk(id: String, path: Array) -> Dictionary:
 	var out := {"lines": [], "moved": 0, "fell": false, "won": false}
+	if _get_up(id):       # its plan already counted the half of its speed this costs
+		out["lines"].append("*%s gets up.*" % _named(combatant(id)))
 	if path.size() < 2:
 		return out
 	for h in provokers(id, path):
@@ -1506,7 +1661,7 @@ func npc_blow(att: Dictionary, tgt_id: String, free := false) -> Dictionary:
 	if not bool(r["hit"]):
 		return {"msg": "*%s %s %s — %d vs AC %d → a miss.*" % [me, verb, them, r["total"], f["ac"]], "fell": false, "won": false}
 	var h := _hurt(tgt_id, int(r["dmg"]))
-	return {"msg": "*%s hits %s for **%d damage**%s.*" % [me, them, r["dmg"], h["left"]], "fell": h["fell"], "won": h["won"]}
+	return {"msg": "*%s hits %s for **%d damage**%s.*" % [me, them, r["dmg"], h["left"]] + _leave_mark(att, tgt_id), "fell": h["fell"], "won": h["won"]}
 
 
 func _named(m: Dictionary) -> String:
@@ -1545,12 +1700,14 @@ func maneuver(kind: String) -> Dictionary:
 		b["attacksLeft"] = 0
 	if kind in ["dash", "sprint"]:
 		var mv := move_budget(c)
-		mv["left"] = int(mv["left"]) + pc_move_cells()
+		mv["left"] = int(mv["left"]) + pc_move_cells()   # half of it, if you are getting up first
 	else:
 		var st: Dictionary = c.get("_stance", {})
 		st[kind] = true
 		c["_stance"] = st
 	save(c)
+	if kind in ["dash", "sprint"]:
+		_get_up("pc")
 	return {"msg": "%s — %s." % [MANEUVERS[kind][0], MANEUVERS[kind][1]], "spent": true}
 
 
@@ -2329,7 +2486,7 @@ func pc_move_cells() -> int:
 	var plate := GameState.item_by_id(str(GameState.inv().get("equipped", {}).get("armor", "")))
 	if int(plate.get("acBonus", 0)) >= 6 and int(s.get("abilities", {}).get("STR", 10)) < 15:
 		speed -= 10
-	return maxi(1, speed / FEET_PER_CELL)
+	return _pace({"id": "pc", "conditions": combatant("pc").get("conditions", [])}, maxi(1, speed / FEET_PER_CELL))
 
 
 func move_budget(c: Dictionary) -> Dictionary:
@@ -2355,7 +2512,15 @@ func _taken(except := "") -> Dictionary:
 ## Obeys borders, difficult ground, bodies and its own size. → {cost, prev}, both
 ## keyed by Vector2i. Every question about movement is answered here.
 func _flood(from: Array, budget: int, id: String) -> Dictionary:
-	return _walk_from(from, budget, int(body(combatant(id)).get("span", 1)), _taken(id))
+	var no := _taken(id)
+	var me := cells_of(id)
+	for src in dreads(id):       # no nearer to what it is afraid of
+		var them := cells_of(src)
+		var far := gap(me, them) - 1
+		for x in range(int(them[0][0]) - far, int(them.back()[0]) + far + 1):
+			for y in range(int(them[0][1]) - far, int(them.back()[1]) + far + 1):
+				no[Vector2i(x, y)] = src
+	return _walk_from(from, budget, int(body(combatant(id)).get("span", 1)), no)
 
 
 func _walk_from(from: Array, budget: int, span: int, taken := {}) -> Dictionary:
@@ -2492,6 +2657,10 @@ func next_turn() -> void:
 		c["round"] = int(c.get("round", 1)) + 1
 	if str(current(c).get("id", "")) == "pc":
 		c["_stance"] = {}   # your guard, and your careful feet, last until now
+		c["_move"] = {"round": int(c["round"]), "left": pc_move_cells()}   # as you are now, on your back or not
+		c["_rose"] = false
+		save(c)
+		c["_rose"] = _get_up("pc")
 	save(c)
 
 

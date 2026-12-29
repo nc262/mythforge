@@ -62,6 +62,9 @@ costs the bonus action, `people` stops at anything bigger than one square.
 | `unconscious` | asleep | the same, until something hurts it |
 | `incapacitated` | entranced | no turn, no steps, until something hurts it |
 | `restrained` | tangled | no steps, fights and dodges at disadvantage, advantage against it |
+| `prone` | prone | easy to hit from beside it, hard from further off, fights at disadvantage; gets up at the start of its turn for half its walk |
+| `slowed` | slowed | half its walk, until the end of its next turn |
+| `frightened` | frightened | fights at disadvantage and will not step nearer to what scared it; a foe with nobody to hit backs away |
 | `bless` | blessed | +1d4 to attacks and saves |
 
 `forecast` reads both sides' conditions, so the card, the dice and the enemy agree. A
@@ -69,6 +72,17 @@ grip sits on the combatant and ends with the fight. Its victim saves at the end 
 of its turns (`shake_off`), or is free after ten. You keep up one `conc` spell at a time;
 being hurt asks a CON save for it, going down ends it. Your own grip never takes you, but
 it does take a friend.
+
+**Who does it.** A foe's blow can leave one of `Combat.LEAVES` behind: down (STR save),
+slowed (CON) or frightened (WIS), against 8 + its attack bonus. `leaves` in
+`bestiary.json` says which (wolves drag you down, spiders slow you, demons frighten you);
+a creature without the field is read from its own words, as its size and speed are. Point
+at a foe and its card says so. The hero saves against fear at the end of each turn, it
+lasts three at most, and a fear you have shaken off does not take you again that fight.
+Ray of Frost slows, Dissonant Whispers and Fear frighten, a shove knocks down.
+
+A foe or companion that can reach a sleeping or entranced friend without being struck for
+it spends its turn shaking it awake (`_sleeper_for`). The hero cannot yet.
 
 ## Mana
 One pool per character, on that character's sheet (`mana`). Its size is worked out, never
@@ -106,7 +120,7 @@ One pool per character, on that character's sheet (`stamina`), for everybody. Si
 | | Costs | What it does |
 |---|---|---|
 | Hard blow | 2 | one more weapon die, paid for hit or miss; stays chosen until your turn ends |
-| Shove | 1 and an attack | STR save (8 + proficiency + your STR) or driven back 10 ft, less if something is in the way. Not a huge foe, and not one with nowhere to go |
+| Shove | 2 and your bonus action | STR save (8 + proficiency + your STR) or driven back 10 ft, less if something is in the way, and knocked down. Over a ledge or into a fire it also takes 1d6 (`HAZARDS`). Not a huge foe |
 | Sprint | 3 | move again and keep your action, once a turn |
 | Second Wind, Rage | 4 | as before, for your bonus action |
 | Action Surge | 4 | as before, once a turn |
@@ -128,6 +142,11 @@ A fighter, 80 to 174 simulated fights a row, an hour's rest before each. Share w
 | Level 5 alone, ogre and bandit | 43% | 47% | 42% |
 | Level 5 and a friend, 2 ogres and a bandit | 88% | 95% | 90% |
 | Level 9 and a friend, troll and 2 ogres | 66% | 73% | 64% |
+
+A shove cost an attack at first, and no way of using it came near a hard blow (level 5
+alone, ogre and bandit: 7% and 40% against 46%). For a bonus action it is level with one:
+48% there, and 93% against 95% with a friend against 2 ogres and a bandit, no ledges
+counted. Which side of a ledge is the low one is not known yet, so either way is a fall.
 
 ## Cantrips and whole fights
 A cantrip gains a die at levels 5, 11 and 17, since foes gain 20% health a level.

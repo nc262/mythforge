@@ -808,7 +808,12 @@
    "check": "dis"
   },
   "prone": {
-   "attack": "dis"
+   "attack": "dis",
+   "against": "near",
+   "half": true
+  },
+  "slowed": {
+   "half": true
   },
   "restrained": {
    "shown": "tangled",
@@ -885,6 +890,7 @@
   "poisoned": "disadvantage on attacks and ability checks",
   "frightened": "disadvantage on attacks and checks while the source is in sight; can't willingly move closer to it",
   "prone": "disadvantage on attacks; melee attackers have advantage; must spend movement to stand",
+  "slowed": "moves at half speed until the end of its next turn",
   "restrained": "speed 0; disadvantage on attacks and DEX saves; attackers have advantage",
   "grappled": "speed 0; ends if the grappler is incapacitated or you break free",
   "blinded": "can't see; auto-fails sight checks; disadvantage on attacks; attackers have advantage",

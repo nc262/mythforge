@@ -403,7 +403,7 @@ func stand(who: Array) -> void:
 		var id := str(w["id"])
 		seen[id] = true
 		var mini: Node3D = _minis.get(id)
-		var look := "%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"]]
+		var look := "%s|%s|%s|%s|%s|%s" % [w["art"], w["span"], w["small"], w["ally"], w["up"], w.get("flat", false)]
 		if mini == null or str(mini.get_meta("look")) != look:
 			if mini != null:
 				mini.queue_free()
@@ -448,7 +448,7 @@ func _mini(w: Dictionary) -> Node3D:
 	figure.name = "Figure"
 	figure.position.y = 0.09
 	figure.rotation.x = LEAN
-	if not bool(w["up"]):       # knocked over, as a miniature is
+	if not bool(w["up"]) or bool(w.get("flat", false)):       # knocked over, as a miniature is
 		figure.rotation = Vector3(0, 0, PI * 0.5)      # on its side: feet first, it looks as if it sat down
 		figure.position = Vector3(0.6, 0.3, 0.1) * k
 	for m in figure.find_children("*", "GeometryInstance3D", true, false):

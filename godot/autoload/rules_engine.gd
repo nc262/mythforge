@@ -964,7 +964,7 @@ func mana_from_slots(s: Dictionary) -> int:
 # ── Stamina ─────────────────────────────────────────────────────────────────
 ## What effort costs, for anyone. Like mana it is one pool on the character's own
 ## sheet, its size worked out here; unlike mana an hour's rest fills it.
-const STAMINA_COST := {"hard": 2, "shove": 1, "sprint": 3,
+const STAMINA_COST := {"hard": 2, "shove": 2, "sprint": 3,
 	"Second Wind": 4, "Rage": 4, "Action Surge": 4, "Combat Maneuver": 2}
 
 

@@ -61,6 +61,7 @@
   },
   {
    "slug": "giant-spider",
+   "leaves": "slowed",
    "name": "Giant Spider",
    "tier": "minor",
    "worlds": [
@@ -74,6 +75,7 @@
   },
   {
    "slug": "slime",
+   "leaves": "slowed",
    "name": "Slime",
    "tier": "minor",
    "worlds": [
@@ -108,6 +110,7 @@
   },
   {
    "slug": "scav-drone",
+   "leaves": "slowed",
    "name": "Scav Drone",
    "tier": "minor",
    "worlds": [
@@ -173,6 +176,7 @@
   },
   {
    "slug": "ghoul",
+   "leaves": "slowed",
    "name": "Ghoul",
    "tier": "standard",
    "worlds": [
@@ -186,6 +190,7 @@
   },
   {
    "slug": "wolf",
+   "leaves": "prone",
    "name": "Wolf",
    "tier": "standard",
    "worlds": [
@@ -268,6 +273,7 @@
   },
   {
    "slug": "owlbear",
+   "leaves": "prone",
    "name": "Owlbear",
    "tier": "dire",
    "worlds": [
@@ -308,6 +314,7 @@
   },
   {
    "slug": "young-dragon",
+   "leaves": "frightened",
    "name": "Young Dragon",
    "tier": "dire",
    "size": "large",
@@ -327,6 +334,7 @@
   },
   {
    "slug": "demon",
+   "leaves": "frightened",
    "name": "Demon",
    "tier": "dire",
    "worlds": [
@@ -340,6 +348,7 @@
   },
   {
    "slug": "minotaur",
+   "leaves": "prone",
    "name": "Minotaur",
    "tier": "dire",
    "worlds": [
@@ -391,6 +400,7 @@
   },
   {
    "slug": "shadow",
+   "leaves": "slowed",
    "name": "Shadow",
    "tier": "minor",
    "worlds": [
@@ -422,6 +432,7 @@
   },
   {
    "slug": "giant-centipede",
+   "leaves": "slowed",
    "name": "Giant Centipede",
    "tier": "minor",
    "worlds": [
@@ -446,6 +457,7 @@
   },
   {
    "slug": "zombie-dog",
+   "leaves": "slowed",
    "name": "Zombie Hound",
    "tier": "minor",
    "speed": "fast",
@@ -491,6 +503,7 @@
   },
   {
    "slug": "taser-drone",
+   "leaves": "slowed",
    "name": "Riot Drone",
    "tier": "minor",
    "worlds": [
@@ -528,6 +541,7 @@
   },
   {
    "slug": "guard-dog",
+   "leaves": "prone",
    "name": "Guard Dog",
    "tier": "minor",
    "worlds": [
@@ -582,6 +596,7 @@
   },
   {
    "slug": "gnoll",
+   "leaves": "prone",
    "name": "Gnoll",
    "tier": "standard",
    "worlds": [
@@ -606,6 +621,7 @@
   },
   {
    "slug": "specter",
+   "leaves": "frightened",
    "name": "Specter",
    "tier": "standard",
    "worlds": [
@@ -637,6 +653,7 @@
   },
   {
    "slug": "mimic",
+   "leaves": "slowed",
    "name": "Mimic",
    "tier": "standard",
    "worlds": [
@@ -650,6 +667,7 @@
   },
   {
    "slug": "gelatinous-cube",
+   "leaves": "slowed",
    "name": "Gelatinous Cube",
    "tier": "standard",
    "size": "large",
@@ -680,6 +698,7 @@
   },
   {
    "slug": "cockatrice",
+   "leaves": "slowed",
    "name": "Cockatrice",
    "tier": "standard",
    "worlds": [
@@ -692,6 +711,7 @@
   },
   {
    "slug": "basilisk",
+   "leaves": "slowed",
    "name": "Basilisk",
    "tier": "standard",
    "worlds": [
@@ -722,6 +742,7 @@
   },
   {
    "slug": "werewolf",
+   "leaves": "prone",
    "name": "Werewolf",
    "tier": "standard",
    "worlds": [
@@ -772,6 +793,7 @@
   },
   {
    "slug": "phase-spider",
+   "leaves": "slowed",
    "name": "Phase Spider",
    "tier": "standard",
    "worlds": [
@@ -798,6 +820,7 @@
   },
   {
    "slug": "hellhound",
+   "leaves": "prone",
    "name": "Hellhound",
    "tier": "standard",
    "worlds": [
@@ -827,6 +850,7 @@
   },
   {
    "slug": "wrathful-dryad",
+   "leaves": "slowed",
    "name": "Wrathful Dryad",
    "tier": "standard",
    "worlds": [
@@ -839,6 +863,7 @@
   },
   {
    "slug": "cyber-hound",
+   "leaves": "prone",
    "name": "Cyberhound",
    "tier": "standard",
    "worlds": [
@@ -876,6 +901,7 @@
   },
   {
    "slug": "net-phantom",
+   "leaves": "frightened",
    "name": "Net Phantom",
    "tier": "standard",
    "worlds": [
@@ -888,6 +914,7 @@
   },
   {
    "slug": "chrome-zombie",
+   "leaves": "slowed",
    "name": "Chrome Zombie",
    "tier": "standard",
    "worlds": [
@@ -915,6 +942,7 @@
   },
   {
    "slug": "road-rager",
+   "leaves": "prone",
    "name": "Road Rager",
    "tier": "standard",
    "worlds": [
@@ -940,6 +968,7 @@
   },
   {
    "slug": "stalker",
+   "leaves": "frightened",
    "name": "Stalker",
    "tier": "standard",
    "worlds": [
@@ -980,6 +1009,7 @@
   },
   {
    "slug": "medusa",
+   "leaves": "slowed",
    "name": "Medusa",
    "tier": "dire",
    "range": 60,
@@ -993,6 +1023,7 @@
   },
   {
    "slug": "night-hag",
+   "leaves": "frightened",
    "name": "Night Hag",
    "tier": "dire",
    "worlds": [
@@ -1006,6 +1037,7 @@
   },
   {
    "slug": "vampire-spawn",
+   "leaves": "frightened",
    "name": "Vampire Spawn",
    "tier": "dire",
    "worlds": [
@@ -1039,6 +1071,7 @@
   },
   {
    "slug": "stone-golem",
+   "leaves": "slowed",
    "name": "Stone Golem",
    "tier": "dire",
    "worlds": [
@@ -1084,6 +1117,7 @@
   },
   {
    "slug": "frost-giant",
+   "leaves": "prone",
    "name": "Frost Giant",
    "tier": "dire",
    "size": "huge",
