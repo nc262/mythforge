@@ -884,7 +884,7 @@ func _pump(asked: Array) -> void:
 			elif ch.get_script() != null and str(ch.get_script().resource_path).ends_with("reaction_prompt.gd"):
 				asked[0] += 1
 				ch.hide()
-				if asked[0] % 2 == 1:
+				if asked[0] % 2 == 1 or not ch.reactions.has("dodge"):      # Lucky is offered too, and is not ours to spend
 					ch.canceled.emit()
 				else:
 					for b in ch.find_children("*", "Button", true, false):

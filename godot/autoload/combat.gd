@@ -3763,6 +3763,9 @@ const PLACE_WORDS := [
 	["clearing", "wood|forest|\\btrees?\\b|\\bpath|trail|grove|glade|clearing|field|meadow|wild|park\\b|garden|jungle"]]
 
 func stencil_for(place: String, kind := "", room := "") -> String:
+	var wild := WorldSkin.family_for_id(GameState.world_id()) not in ["cyber", "everyday", "steam", "space"]
+	if wild and place == "" and RegEx.create_from_string("\\broad\\b").search(room.to_lower()) != null:
+		return "clearing"      # a road out of town has no houses along it
 	for said in [room, place, kind]:
 		for pair in PLACE_WORDS:
 			if RegEx.create_from_string(str(pair[1])).search(said.to_lower()) != null:

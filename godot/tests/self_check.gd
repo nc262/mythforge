@@ -575,6 +575,13 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 		var want: String = {"I shoot an arrow at the thugs": "Thug x3", "I swing my cutlass at the nearest deckhand!": "Deckhand x2", "I kick the giant spider": "Spider", "I creep up behind the thug and stab him": "Thug x3"}.get(said, "")
 		var got := Chronicle.foes_from(Tags.plain_target(said, _yard), _yard, said)
 		assert(got == want, "'%s' opens a fight with '%s', not '%s'" % [said, got, want])
+	for many in {"Wolves": "Wolf", "dire wolves": "dire wolf", "Thieves": "Thief", "Dwarves": "Dwarf", "Guardsmen": "Guardsman", "Mercenaries": "Mercenary", "Harpies": "Harpy", "Witches": "Witch", "Zombies": "Zombie", "Orcs": "Orc", "boss": "boss", "Wolf": "Wolf", "Harpy": "Harpy"}:
+		var one := Tags.singular(many)
+		assert(one == {"Wolves": "Wolf", "dire wolves": "dire wolf", "Thieves": "Thief", "Dwarves": "Dwarf", "Guardsmen": "Guardsman", "Mercenaries": "Mercenary", "Harpies": "Harpy", "Witches": "Witch", "Zombies": "Zombie", "Orcs": "Orc"}.get(many, many), "one of the %s is a %s" % [many, one])
+		assert(one == many or Tags.how_many(one, "Three %s step out." % many) == 3, "three %s are counted as %d" % [many, Tags.how_many(one, "Three %s step out." % many)])
+	var leap := "Two wolves slip out of the ferns. The wolves attack!"
+	assert(Chronicle.foes_from(Tags.detect_combat_start(leap), leap) == "Wolf x2", "two wolves come out as %s" % Chronicle.foes_from(Tags.detect_combat_start(leap), leap))
+	assert(Tags.bodies("Three mercenaries and two harpies.") == ["mercenary", "harpy"], "mercenaries are not in the scene")
 	assert(Tags.how_many("bandit", "The bandits' tents sag. A single figure sits by the fire.") == 1 and Tags.how_many("wolf", "Wolves howl.") == 2 and Tags.how_many("guard", "Behind them, half a dozen armed guards.") == 6, "the story's own count is not the one on the board")
 	assert(not Tags.sounds_violent("How many could we kill?") and Tags.sounds_violent("I put my dagger to his throat"), "the gate before the model is wrong")
 	# PY-31: the narrator is given its own last page, right before the language pin.
@@ -599,6 +606,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	GameState.stand("Hearthwood Market", "market square", "Out into the market.")
 	assert(GameState.whereabouts() == "Hearthwood Market", "out of the tavern, the header keeps you in it")
 	GameState.stand("none of these", "muddy road", "I leave town.")
+	assert(Combat.stencil_for("", "", GameState.spot()) == "clearing" and Combat.stencil_for("Hearthwood Market", "settlement", "muddy road") == "street" and Combat.stencil_for("", "", "narrow alley") == "street", "a country road has houses along it, or a town's has none")
 	GameState.stand("none of these", "roadside inn", "I step into the inn.")
 	assert(GameState.whereabouts() == "Roadside Inn", "an inn on the road is taken for the town's")
 	GameState.stand("The Old Chapel", "nave", "I walk to the old chapel.")

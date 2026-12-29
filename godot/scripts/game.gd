@@ -1356,7 +1356,7 @@ func _on_done(_ok: bool) -> void:
 			+ "It cannot set your HP, decide a roll or declare a success — which is why the numbers on your sheet can be trusted.",
 			"scroll")
 	var parsed: Dictionary = Tags.parse(_acc)
-	_apply_world_tags(parsed["tags"])          # state — the deterministic domain
+	await _apply_world_tags(parsed["tags"])    # state — the deterministic domain
 	_apply_presentation_tags(parsed["tags"])   # presentation only — never state
 	_last_scene = str(parsed["clean"])
 	var check: Dictionary = Tags.check_from_tags(parsed["tags"])
@@ -1371,7 +1371,7 @@ func _on_done(_ok: bool) -> void:
 	if str(check.get("type", "")) == "attack" and not Combat.active() and not _told_round:
 		var foes := await _foes_of(_last_player_msg, _last_scene, true)
 		if foes != "":
-			_start_combat(foes, "", _last_player_msg)
+			await _break_out(foes, "", _last_player_msg)
 		check = {}      # and with nobody to hit there is nothing to roll
 	Chronicle.record(_last_player_msg, str(parsed["clean"]))
 	# NOTE: "\b" in a GDScript literal is a backspace char, not a regex word
@@ -1428,6 +1428,7 @@ func _apply_world_tags(tags: Array) -> void:
 	# so a [[scene]] that then moves the player finds it already known rather than
 	# creating it twice.
 	_hear_named_places()
+	var fights: Array = []      # [foes, how]: begun when every tag has had its say on where you are
 	for t in tags:
 		var a: Dictionary = t["attrs"]
 		if _told_round and str(t["name"]) in ["gold", "loot", "xp"]:
@@ -1486,7 +1487,7 @@ func _apply_world_tags(tags: Array) -> void:
 					_say_system(str(r["note"]).replace("*", ""))
 			"combat-start":
 				if not _told_round:      # telling a round may not bring more of them into it
-					_start_combat(str(a.get("foes", a.get("foe", "Enemy"))))
+					fights.append([str(a.get("foes", a.get("foe", "Enemy"))), "open"])
 			"combat-end":
 				# Yours to talk your way to. Told what the dice did, the narrator may not
 				# send home a foe that is still fighting because another one ran.
@@ -1530,12 +1531,14 @@ func _apply_world_tags(tags: Array) -> void:
 						_say_system(note.replace("*", ""))
 	# A page that tells a fight that is over may not open the next: "the thieves who
 	# attacked you" stood up as a foe called Thieves Who.
-	if not Combat.active() and not _told_round:
+	if not Combat.active() and fights.is_empty() and not _told_round:
 		var foe := Tags.detect_combat_start(Tags.parse(_acc)["clean"])
 		if foe != "":
 			if foe != "Enemy":      # as many as the page says, and never a friend of yours
 				foe = Chronicle.foes_from(foe, str(Tags.parse(_acc)["clean"]))
-			_start_combat(foe, "close")      # the page has them springing at you
+			fights.append([foe, "close"])      # the page has them springing at you
+	for f in fights:
+		await _break_out(f[0], f[1])
 	_render_sheet()
 
 
@@ -1598,6 +1601,21 @@ func _sfx_for_cue(cue: String) -> String:
 	if c in ["tension", "sting", "alarm", "danger", "dread"]:
 		return "sting"
 	return ""  # unknown cue → nothing, rather than a wrong sound
+
+
+## BT-15: a fight the page itself began. The same page may have walked you there, and the
+## ground is laid from where you stand: read that first (half a second), not after.
+func _break_out(foes: String, how := "open", said := "") -> void:
+	if not Combat.active():
+		var tale := GameState.cid()
+		Mode.busy = true
+		_send_btn.disabled = true
+		await Chronicle.read_spot(_last_player_msg, str(Tags.parse(_acc)["clean"]))
+		if not is_inside_tree() or GameState.cid() != tale:
+			return      # they left while it read
+		Mode.busy = false
+		_send_btn.disabled = false
+	_start_combat(foes, how, said)
 
 
 ## `how`: see `Combat.OPENINGS`. `said`: the player's own words, when they began it.

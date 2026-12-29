@@ -175,7 +175,7 @@ func sounds_violent(text: String) -> bool:
 	return not text.strip_edges().ends_with("?") and (_violent_re.search(text) != null or points_at_someone(text))
 
 
-const _BODIES := "bandit|thug|goblin|orc|ogre|troll|wolf|wolves|bear|boar|rat|bat|spider|snake|hound|dog|dragon|giant|skeleton|zombie|ghoul|wraith|ghost|cultist|guard|soldier|knight|captain|sergeant|mercenary|raider|pirate|sailor|smuggler|thief|thieves|robber|assassin|archer|brute|warrior|warlord|chief|leader|man|men|woman|women|boy|figure|stranger|creature|beast|monster|thing|demon|devil|imp|kobold|gnoll|hobgoblin|minotaur|golem|construct|drone|robot|enforcer|ganger|punk|scavenger|priest|witch|wizard|mage|shaman|merchant|farmer|villager|noble|lord|king|queen|figure|shape|jotun|troop|trooper|agent|officer|scout|hunter|slaver|marauder|jackal|vampire|slime|wyrm|harpy|crow|lizard|crab|shark|keeper|magistrate|gunner|sniper|brigand|outlaw|[a-z]+(?:hand|master|keeper|monger|smith|guard|walker|lord|spawn|kin)"
+const _BODIES := "bandit|thug|goblin|orc|ogre|troll|wolf|wolves|bear|boar|rat|bat|spider|snake|hound|dog|dragon|giant|skeleton|zombie|ghoul|wraith|ghost|cultist|guard|soldier|knight|captain|sergeant|mercenary|mercenaries|raider|pirate|sailor|smuggler|thief|thieves|robber|assassin|archer|brute|warrior|warlord|chief|leader|man|men|woman|women|boy|figure|stranger|creature|beast|monster|thing|demon|devil|imp|kobold|gnoll|hobgoblin|minotaur|golem|construct|drone|robot|enforcer|ganger|punk|scavenger|priest|witch|wizard|mage|shaman|merchant|farmer|villager|noble|lord|king|queen|figure|shape|jotun|troop|trooper|agent|officer|scout|hunter|slaver|marauder|jackal|vampire|slime|wyrm|harpy|harpies|crow|lizard|crab|shark|keeper|magistrate|gunner|sniper|brigand|outlaw|[a-z]+(?:hand|master|keeper|monger|smith|guard|walker|lord|spawn|kin)"
 const _NUMBERS := {"two": 2, "both": 2, "pair of": 2, "couple of": 2, "three": 3, "trio of": 3, "few": 3, "several": 3, "some": 3, "four": 4, "handful of": 4,
 	"five": 5, "six": 6, "half a dozen": 6, "dozen": 6, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6}
 var _maybe_re := RegEx.create_from_string("(?i)\\?|\\b(?:if|unless|would|could|should|how|ask|tell|say|warn|threaten|don't|do not|never|won't|pretend|want to|cast (?:a|an|my) (?:glance|look|eye))\\b")
@@ -216,7 +216,7 @@ func plain_target(text: String, scene: String) -> String:
 		return before[-1] if before.size() == 1 else ""
 	var aimed := m.get_string(2).to_lower()
 	for b in bodies(aimed):
-		if hay.contains(b):
+		if hay.contains(b) or bodies(hay).has(b):
 			return b
 	if Array(aimed.split(" ", false)).any(func(w): return (w.length() > 3 and hay.contains(w)) or w in ["one", "ones", "guy", "guys", "other", "others", "rest", "lot", "pair", "group", "gang", "bastard", "fool", "idiot"]):
 		return ""      # "the biggest one": there, but which takes reading
@@ -264,16 +264,18 @@ func most_named(who: Array, scene: String) -> String:
 
 
 func singular(nm: String) -> String:
-	for end in [["wolves", "wolf"], ["thieves", "thief"], ["men", "man"]]:
-		if nm.ends_with(end[0]):
-			return nm.trim_suffix(end[0]) + str(end[1])
+	var low := nm.to_lower()      # "Wolves" stood up as a Wolve, which the bestiary has never heard of
+	for end in [["wolves", 3, "f"], ["thieves", 3, "f"], ["elves", 3, "f"], ["dwarves", 3, "f"], ["men", 2, "an"], ["zombies", 1, ""], ["pixies", 1, ""], ["ies", 3, "y"],
+			["ches", 2, ""], ["shes", 2, ""], ["sses", 2, ""]]:
+		if low.ends_with(end[0]):
+			return nm.left(-int(end[1])) + str(end[2])
 	return nm.trim_suffix("s") if nm.length() > 3 and nm.ends_with("s") and not nm.ends_with("ss") else nm
 
 
 ## How many of them the scene says there are, six at the most. No number given is two.
 func how_many(one: String, scene: String) -> int:
-	var stem := one.trim_suffix("f").trim_suffix("man")
-	var all := stem + ("(?:ves|fs)" if one.ends_with("f") else "men" if one.ends_with("man") else "e?s")
+	var stem := one.trim_suffix("f").trim_suffix("man").trim_suffix("y")
+	var all := stem + ("(?:ves|fs)" if one.ends_with("f") else "men" if one.ends_with("man") else "(?:ies|ys)" if one.ends_with("y") else "e?s")
 	var most := 1
 	if RegEx.create_from_string("(?i)\\b(?:single|lone|solitary) (?:[a-z-]+ )?(?:figure|%s)\\b" % one).search(scene) != null:
 		return 1
