@@ -271,8 +271,9 @@ func _cell_at(p: Vector2) -> Array:
 	var cs := _cell_size()
 	var b := p - _origin()
 	# A miniature stands up over the square behind it. Its lower part answers for
-	# it; the rest of that square is still yours to walk to.
-	if not _drag_pc:
+	# it; the rest of that square is still yours to walk to. An area spell is aimed at
+	# the ground, or the squares behind an ogre could never be chosen.
+	if not _drag_pc and Combat.shape_of(armed) == "":
 		for m in Combat.data().get("combatants", []):
 			if int(m.get("hp", 0)) <= 0:
 				continue

@@ -374,6 +374,13 @@ func _burn_them(asked: Array) -> void:
 	_ck(board.armed == "", "pad: B did not put the spell away")
 	_game._on_combat_action("spl:Fireball")
 	board._look_to(Vector2(int(spots["at"][0]), int(spots["at"][1])), true)
+	# A square is a square, even with an ogre standing in front of it.
+	for m in foes:
+		for sq in Combat.cells_of(str(m["id"])):
+			for up in [0, 1]:
+				var there := [int(sq[0]), maxi(0, int(sq[1]) - up)]
+				var got: Array = board._cell_at(board._origin() + board._cell_center(there))
+				_ck(got == there, "fireball: pointed at %s and the board heard %s" % [there, got])
 	board._hover = spots["at"]
 	board._look()
 	_ck(board._pv.get("hit", []).size() == spots["n"] and board._pv["rows"].size() >= spots["n"], "fireball: the board does not say who is in it")
