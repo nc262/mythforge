@@ -85,6 +85,14 @@ pirate coast inside ONE array element. Unpacking that in code took the stage fro
 is still worth writing; it just earns its keep as a spec the code enforces rather
 than as a constraint on the sampler.
 
+**A reading call picks from a short list; it does not write names.** Asked who the
+player attacks (`Chronicle.read_foes`, 2026-12-29), a free `name` field came back
+"Bandit Grimjaw": 14 of 28 right. An `enum` of every word in the scene stopped the
+inventing but picked "Hatch" and "Gull". An `enum` of only the people and creatures
+in the scene, after one short free field saying what the player does, with counting
+and the plain sentences left to code: 64 of 74 right, 0 fights opened by mistake,
+about 0.6 s.
+
 Two calls at ~2 s each beat one call that fails at 98 s. It also sidesteps the
 "cannot combine" limitation entirely rather than fighting it.
 

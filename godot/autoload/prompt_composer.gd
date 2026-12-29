@@ -83,11 +83,23 @@ func envelope(player_msg: String, beats: Array = []) -> String:
 	var fight := fight_text()
 	if fight != "":
 		parts.append(fight)
+	parts.append(last_exchange())
 	# The language pin sits LAST before the player's line — highest recency, so
 	# a long context can't bury it (Issue 4 root cause: language was never set).
 	parts.append("[LANGUAGE: Write every word of narration and dialogue in %s. Never switch to another language for any reason.]" % GameState.language())
 	parts.append(player_msg)
 	return "\n".join(parts)
+
+
+## PY-31. Every turn is told by a narrator with no memory of the one before: it was given
+## the first 240 letters of a few past beats, and after a bare dice roll put the player
+## back in town in 4 replies of 12. With its own last page here, in none of 12.
+func last_exchange() -> String:
+	var t: Array = Chronicle.transcript
+	if t.size() < 2:
+		return ""
+	return "[THE SCENE UP TO NOW, word for word as you last told it. I said: \"%s\" You answered: \"%s\" That is where I stand and who is with me. My next move follows below: tell what it does, all of it, and if it takes me somewhere else, take me there.]" % [
+		str(t[-2]["content"]).left(300), str(t[-1]["content"]).right(1500)]
 
 
 ## Who is standing and who is down, while steel is out. Every turn reaches the model
@@ -126,7 +138,7 @@ func fight_text() -> String:
 ## The turn that tells what the dice just settled. `scene` is `fight_text` from
 ## before the last foe fell, since by now that fight is over.
 func fight_turn(notes: String, scene := "") -> String:
-	return envelope("%s[This is what just happened in the fight. Tell exactly this in 2-5 sentences, opening on the blow itself, with these foes and in this place.]\n%s" % [scene + "\n" if scene != "" else "", notes.replace("*", "")])   # it copies the stars onto the page
+	return envelope("%s[This is what just happened in the fight. Tell exactly this in 2-5 sentences, opening on the blow itself, with these foes and in this place. A blow or a spell that is not in these lines has not happened yet.]\n%s" % [scene + "\n" if scene != "" else "", notes.replace("*", "")])   # it copies the stars onto the page
 
 
 ## Non-Latin drift detector for the language guard. A drifted reply switches
@@ -163,8 +175,14 @@ func scene_context() -> String:
 		if n is Dictionary and str(n.get("name", "")) != "" and not str(n["name"]) in names:
 			names.append(str(n["name"]))
 	var loc := here if here != "" else "not yet established — establish where the player is before acting"
+	var spot := GameState.spot()
+	var away: bool = spot != "" and (here == "" or w.get("away", false))
+	if away:
+		loc = spot + (" (near %s)" % here if here != "" else "")
+	elif spot != "":
+		loc += ", " + spot
 	var near := ", ".join(names.slice(0, 6)) if not names.is_empty() else "no one named yet — establish who, if anyone, is present"
-	return "SCENE — location: %s. Cast who may be near: %s%s%s" % [loc, near, geography_context(), town_context()]
+	return "SCENE — location: %s. Cast who may be near: %s%s%s" % [loc, near, geography_context(), "" if away else town_context()]
 
 
 ## The town the party stands in, as its map drew it — see `LocalMap.brief`.

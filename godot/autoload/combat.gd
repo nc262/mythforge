@@ -3647,11 +3647,11 @@ func kin(world: String) -> String:
 const PLACE_WORDS := [
 	["dungeon", "dungeon|crypt|tomb|barrow|catacomb|vault|cellar|sewer|ruin|temple|prison|bunker|station|ship\\b|deck|lab\\b|laborator|facility|reactor|corridor|undercroft"],
 	["cave", "cave|cavern|mine\\b|mines|tunnel|grotto|lair|\\bden\\b|deep"],
-	["hall", "hall|\\binn\\b|tavern|keep|house|\\broom|chamber|lodge|mead\\b|castle|manor|mansion|office|school|library|hospital|shop|\\bbar\\b|club|home"],
+	["hall", "hall|\\binn\\b|tavern|keep|house|\\broom|chamber|lodge|mead\\b|castle|manor|mansion|office|school|chapel|church|nave\\b|library|hospital|shop|\\bbar\\b|club|home"],
 	["shore", "shore|fjord|coast|beach|dock|harbou?r|river|\\blake|marsh|quay|pier\\b|island|cove\\b"],
 	["ridge", "ridge|mountain|\\bhill|cliff|\\bpass\\b|peak|crag|moor\\b|canyon|crater"],
 	["street", "street|market|square|town|city|quarter|\\broad\\b|bridge|alley|district|plaza|block|settlement|village"],
-	["clearing", "wood|forest|grove|glade|clearing|field|meadow|wild|park\\b|garden|jungle"]]
+	["clearing", "wood|forest|\\btrees?\\b|\\bpath|trail|grove|glade|clearing|field|meadow|wild|park\\b|garden|jungle"]]
 
 func stencil_for(place: String, kind := "", room := "") -> String:
 	for said in [room, place, kind]:

@@ -278,6 +278,8 @@ func _down_and_out(asked: Array) -> void:
 	GameState.apply_hp(-99)
 	_game._render_combat()
 	_ck(Mode.state == "Death" and _game._roll_bar.visible, "death: down and alone, and no save asked for (mode %s)" % Mode.state)
+	_game._set_check({})      # what every page the narrator writes does
+	_ck(_game._roll_bar.visible, "death: a told page took the save away, and the fight is stuck")
 	var rolls := 0
 	while Mode.state == "Death" and rolls < 12:
 		rolls += 1

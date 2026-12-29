@@ -155,6 +155,88 @@ var _player_atk_re := RegEx.create_from_string(
 	"(?i)\\bI\\s+(?:\\w+\\s+){0,6}?(?:attack|strike|stab|slash|swing at|lunge at|charge|shoot|loose an arrow at|fire at)\\s+(?:at\\s+)?(?:the|a|an|my|his|her|its|their)?\\s*([a-z][a-z' -]{2,32})")
 
 
+## Might this be an attack? Wide on purpose: it only decides whether the model is asked
+## to read the turn (`Chronicle.read_foes`), and that costs half a second.
+var _violent_re := RegEx.create_from_string(
+	"(?i)\\b(?:attack|strik|stab|slash|swing|lung|charg|shoot|fir(?:e|ing)\\b|loos(?:e|ing)|hit|punch|kick|tackl|throw|hurl|cast|kill|slay|fight|ambush|cut|smash|bash|grappl|shov|slam|thrust|jab|cleav|headbutt|chok|behead|blast|club|whack|pounc|rush|hack|burn|flip|chop|bring down|torch|knife|bit(?:e|ing)|claw|draw|throat|skull|dagger|sword|blade|arrow|axe|mace|hammer|spear|staff|gun|let fly|go for|run (?:him|her|it|them) through)")
+
+
+func sounds_violent(text: String) -> bool:
+	return not text.strip_edges().ends_with("?") and _violent_re.search(text) != null
+
+
+const _BODIES := "bandit|thug|goblin|orc|ogre|troll|wolf|wolves|bear|boar|rat|bat|spider|snake|hound|dog|dragon|giant|skeleton|zombie|ghoul|wraith|ghost|cultist|guard|soldier|knight|captain|sergeant|mercenary|raider|pirate|sailor|smuggler|thief|thieves|robber|assassin|archer|brute|warrior|warlord|chief|leader|man|men|woman|women|boy|figure|stranger|creature|beast|monster|thing|demon|devil|imp|kobold|gnoll|hobgoblin|minotaur|golem|construct|drone|robot|enforcer|ganger|punk|scavenger|priest|witch|wizard|mage|shaman|merchant|farmer|villager|noble|lord|king|queen|figure|shape|jotun|troop|trooper|agent|officer|scout|hunter|slaver|marauder|jackal|vampire|slime|wyrm|harpy|crow|lizard|crab|shark|keeper|magistrate|gunner|sniper|brigand|outlaw|[a-z]+(?:hand|master|keeper|monger|smith|guard|walker|lord|spawn|kin)"
+const _NUMBERS := {"two": 2, "both": 2, "pair of": 2, "couple of": 2, "three": 3, "trio of": 3, "few": 3, "several": 3, "some": 3, "four": 4, "handful of": 4,
+	"five": 5, "six": 6, "half a dozen": 6, "dozen": 6, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6}
+var _maybe_re := RegEx.create_from_string("(?i)\\?|\\b(?:if|unless|would|could|should|how|ask|tell|say|warn|threaten|don't|do not|never|won't|pretend|want to|cast (?:a|an|my) (?:glance|look|eye))\\b")
+var _plain_re := RegEx.create_from_string("(?i)\\b(?:(?:throw|swing|hurl|lunge|loose|let fly|fire|thrust|cast|aim|shoot|slash|stab|strike|kick|jab|chop|hack|flip|bring)\\b[^.!?;]{0,40}?\\b(?:at|into|onto|on|upon)\\s+"
+	+ "|(?:attack|stab|slash|punch|kick|hit|strike|kill|slay|shoot|fight|tackle|charge|rush|smash|ambush|headbutt|bash|slam|cut down|behead|burn|shove|grapple)\\s+(?:at |into |down )?)"
+	+ "(the|that|this|a|an|one of the|all the|both|him|her|it|them)\\b((?:\\s+[a-z'-]+){0,3})")
+var _body_re := RegEx.create_from_string("(?i)\\b(?:%s)(?:e?s)?\\b" % _BODIES)
+var _named_re := RegEx.create_from_string("(?<=[a-z,;] )[A-Z][a-z']+(?: [A-Z][a-z']+)?")
+
+
+## Everybody a scene has in it, each once: "thug", "farmer", "Vex".
+func bodies(scene: String) -> Array:
+	var out: Array = []
+	var all := _body_re.search_all(scene)
+	for i in all.size():
+		if i + 1 < all.size() and all[i].get_end() + 1 == all[i + 1].get_start():
+			continue      # "giant spider" is a spider, "bandit captain" a captain
+		var w := singular(all[i].get_string().to_lower())
+		if not out.has(w):
+			out.append(w)
+	for m in _named_re.search_all(scene):
+		if not out.has(m.get_string()):
+			out.append(m.get_string())
+	return out
+
+
+## The plain ones, with no model: "I shoot an arrow at the bandit". → the word for who is
+## attacked, "nobody" for somebody the scene does not have, "" when it takes reading.
+func plain_target(text: String, scene: String) -> String:
+	if _maybe_re.search(text) != null:
+		return ""
+	var m := _plain_re.search(text)
+	if m == null:
+		return ""
+	var hay := scene.to_lower()
+	if m.get_string(1).to_lower() in ["him", "her", "it", "them"]:      # "...behind the bandit and attack him"
+		var before := bodies(text.left(m.get_start())).filter(func(b): return hay.contains(b.to_lower()))
+		return before[-1] if before.size() == 1 else ""
+	var aimed := m.get_string(2).to_lower()
+	for b in bodies(aimed):
+		if hay.contains(b):
+			return b
+	if Array(aimed.split(" ", false)).any(func(w): return w.length() > 3 and hay.contains(w)):
+		return ""
+	return "nobody"
+
+
+func singular(nm: String) -> String:
+	for end in [["wolves", "wolf"], ["thieves", "thief"], ["men", "man"]]:
+		if nm.ends_with(end[0]):
+			return nm.trim_suffix(end[0]) + str(end[1])
+	return nm.trim_suffix("s") if nm.length() > 3 and nm.ends_with("s") and not nm.ends_with("ss") else nm
+
+
+## How many of them the scene says there are, six at the most. No number given is two.
+func how_many(one: String, scene: String) -> int:
+	var stem := one.trim_suffix("f").trim_suffix("man")
+	var all := stem + ("(?:ves|fs)" if one.ends_with("f") else "men" if one.ends_with("man") else "e?s")
+	var most := 1
+	if RegEx.create_from_string("(?i)\\b(?:single|lone|solitary) (?:[a-z-]+ )?(?:figure|%s)\\b" % one).search(scene) != null:
+		return 1
+	if RegEx.create_from_string("(?i)\\b%s\\b(?!['’])" % all).search(scene) != null:      # "the bandits' tents" is nobody
+		most = 2
+		var said := RegEx.create_from_string("(?i)\\b(%s)\\s+(?:of the |of |the )?(?:[a-z'-]+\\s+){0,2}?%s\\b" % ["|".join(_NUMBERS.keys()), all]).search_all(scene)
+		if said.is_empty():
+			said = RegEx.create_from_string("(?i)\\b(%s) of them\\b" % "|".join(_NUMBERS.keys())).search_all(scene)
+		if not said.is_empty():
+			most = said.map(func(x): return int(_NUMBERS[x.get_string(1).to_lower()])).max()
+	return most
+
+
 func detect_player_attack(text: String) -> String:
 	if text == "":
 		return ""

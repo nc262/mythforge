@@ -1411,6 +1411,44 @@ func advance_time(steps := 1) -> Dictionary:
 
 ## WHERE THE PLAYER IS. One answer, because the rest instructions, the shop gate
 ## and the scene context all need it and each used to dig it out of `world`.
+## The few words for the ground the player stands on, read from the story each turn.
+func spot() -> String:
+	return str(state["world"].get("spot", "")) if state.get("world") is Dictionary else ""
+
+
+## The party is at `place`, which the chart has. → did it move?
+func arrive(place: String) -> bool:
+	var world: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	if str(world.get("here", "")) == place and not world.get("away", false):
+		return false
+	world["here"] = place
+	world.erase("spot")      # that was the last place's ground
+	world.erase("away")
+	var seen: Array = world.get("seen") if world.get("seen") is Array else []
+	if not seen.has(place):
+		seen.append(place)
+	world["seen"] = seen
+	save_kind("world", world)
+	notice_troubles()
+	return true
+
+
+## PY-32: where the last exchange left the player. `place` is one on the chart, or
+## anything else for "nowhere it names".
+func stand(place: String, ground: String, told := "") -> void:
+	var known: bool = places().any(func(l): return str(l.get("name", "")) == place)
+	# It may not send you to a place the turn never named: out of a cave, it picked the market.
+	if place != here() and told != "" and not told.containsn(place.trim_prefix("The ")) and not Array(place.to_lower().split(" ", false)).any(func(w): return w.length() >= 5 and told.containsn(w)):
+		known = false
+	var room: bool = known and place == tavern_of(here())      # AT-17: inside the town
+	if known and not room:
+		arrive(place)
+	var world: Dictionary = state.get("world") if state.get("world") is Dictionary else {}
+	world["spot"] = ((place + ", ") if room else "") + ground.strip_edges().left(60)
+	world["away"] = not known
+	save_kind("world", world)
+
+
 func here() -> String:
 	var world: Dictionary = state.get("world", {}) if state.get("world") is Dictionary else {}
 	return str(world.get("here", ""))

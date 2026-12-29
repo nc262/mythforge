@@ -551,6 +551,34 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	assert(Tags.detect_player_attack("I tear down the veils and charge the thing lurking in the corridor.") == "Thing")
 	assert(Tags.detect_player_attack("I look around, taking in the details.") == "")
 	assert(Tags.detect_player_attack("I ask the keeper about the road north.") == "")
+	# BT-14: the plain ones need no model; the rest are left to it ("") or refused.
+	var _yard := "Three thugs have the keeper backed against the bar. A giant spider watches. The nearest deckhand of two deckhands yawns."
+	for said in {"I shoot an arrow at the thugs": "Thug x3", "I swing my cutlass at the nearest deckhand!": "Deckhand x2", "I kick the giant spider": "Spider",
+			"I creep up behind the thug and stab him": "Thug x3", "I attack the ice jotun": "", "I hit the bar with my fist": "", "If they move I attack the thug": "", "I throw a coin to the keeper": ""}.keys():
+		var want: String = {"I shoot an arrow at the thugs": "Thug x3", "I swing my cutlass at the nearest deckhand!": "Deckhand x2", "I kick the giant spider": "Spider", "I creep up behind the thug and stab him": "Thug x3"}.get(said, "")
+		var got := Chronicle.foes_from(Tags.plain_target(said, _yard), _yard, said)
+		assert(got == want, "'%s' opens a fight with '%s', not '%s'" % [said, got, want])
+	assert(Tags.how_many("bandit", "The bandits' tents sag. A single figure sits by the fire.") == 1 and Tags.how_many("wolf", "Wolves howl.") == 2 and Tags.how_many("guard", "Behind them, half a dozen armed guards.") == 6, "the story's own count is not the one on the board")
+	assert(not Tags.sounds_violent("How many could we kill?") and Tags.sounds_violent("I put my dagger to his throat"), "the gate before the model is wrong")
+	# PY-31: the narrator is given its own last page, right before the language pin.
+	var _was_t: Array = Chronicle.transcript
+	Chronicle.transcript = [{"role": "user", "content": "I open the crypt."}, {"role": "assistant", "content": "The lid grinds aside."}]
+	var _env := Composer.envelope("I wait.")
+	assert(_env.find("The lid grinds aside.") > _env.find(Composer.PROTOCOL) and _env.find("The lid grinds aside.") < _env.find("[LANGUAGE:"), "the narrator no longer sees what it last said")
+	Chronicle.transcript = _was_t
+	# PY-32: the turn moves the pin, but never to a place it did not name.
+	var _was_c = GameState.character
+	var _was_s = GameState.state
+	GameState.character = {"id": "dm-stand", "world_id": "embervale"}
+	GameState.state = {"world": {"here": "Hearthwood Market"}}
+	GameState.stand("The Old Chapel", "a dark cave", "I crawl down the hole.")
+	assert(GameState.here() == "Hearthwood Market" and GameState.state["world"]["away"] and Composer.scene_context().contains("a dark cave (near Hearthwood Market)"), "a turn that names no place moved the pin")
+	GameState.stand("The Ember & Oak", "common room", "We step into the Ember & Oak.")
+	assert(GameState.here() == "Hearthwood Market" and not GameState.state["world"]["away"] and Combat.stencil_for("Hearthwood Market", "settlement", GameState.spot()) == "hall", "the town's own tavern is not fought in as a tavern")
+	GameState.stand("The Old Chapel", "nave", "I walk to the old chapel.")
+	assert(GameState.here() == "The Old Chapel" and GameState.spot() == "nave", "the story no longer moves the pin")
+	GameState.character = _was_c
+	GameState.state = _was_s
 	# R11-01 — the parser must still SEE an attack roll in GM prose. Suppressing
 	# it is game.gd's job (a generic d20 has no reach, target, AC or damage, so a
 	# natural 20 landed at 55 ft and left the foe on full HP); the parser reports

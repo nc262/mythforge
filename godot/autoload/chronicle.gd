@@ -69,6 +69,7 @@ func record(player_msg: String, gm_reply: String) -> void:
 ## The trouble read, then (on its cadence) the codex and quests — in that order,
 ## on the one JSON node, so the three never contend.
 func _after_turn(player_msg: String, gm_reply: String, chronicle_due: bool) -> void:
+	await read_spot(player_msg, gm_reply)
 	await read_trouble(player_msg, gm_reply)
 	if chronicle_due:
 		await _update_chronicle()
@@ -133,6 +134,79 @@ func ask_after(town: String, town_kind: String, query: String) -> Dictionary:
 ## this reads it afterwards: one small schema call, only on turns where the town
 ## the party stands in has a trouble running.
 const TROUBLE_READ_SCHEMA := '{"type":"object","required":["lead","working_it"],"properties":{' 	+ '"lead":{"type":"string","maxLength":160},"working_it":{"type":"boolean"}}}'
+
+
+## PY-32. WHERE IS THE PLAYER STANDING NOW? Only a [[scene]] tag ever moved the pin, and
+## in a played session of 21 replies (a market, a wood, a road, a tavern) none did, so a
+## tavern brawl was laid out in a forest. The narrator tells it, this reads it. The place
+## is one the chart has; the spot is a few words, for the ground of a fight.
+func read_spot(player_msg: String, gm_reply: String) -> void:
+	if not LocalGM.available() or Combat.active():
+		return
+	var names: Array = GameState.places().map(func(l): return str(l.get("name", ""))).slice(0, 40)
+	var here := GameState.here()
+	var raw := await LocalGM.complete_json(
+		"Places on the map: %s.\nBefore this exchange the player was at: %s.\nRead ONLY this exchange.\nPlayer: %s\nNarrator: %s\n\n" % [
+			", ".join(names), ", ".join([here, GameState.spot()].filter(func(x): return x != "")) if here + GameState.spot() != "" else "(not known)",
+			player_msg.left(400), gm_reply.right(1500)]
+		+ "Where is the player's body when the narrator stops? A place that is only talked about, looked at, "
+		+ "remembered or planned for does not count. "
+		+ "`spot`: the kind of place right around them, in 1 to 3 words, like \"tavern common room\", "
+		+ "\"market stall\", \"forest clearing\", \"muddy road\", \"wet cellar\". "
+		+ "`place`: the place on the map that they are inside of, or \"none of these\" if they are on a road, "
+		+ "in the wild or anywhere the map does not name.",
+		'{"type":"object","required":["spot","place"],"properties":{"spot":{"type":"string","maxLength":60},"place":{"enum":%s}}}' % JSON.stringify(names + ["none of these"]))
+	var said = JSON.parse_string(raw)
+	if said is Dictionary:
+		GameState.stand(str(said.get("place", "")), str(said.get("spot", "")), player_msg + " " + gm_reply)
+
+
+## BT-14. IS THIS AN ATTACK, AND ON WHOM? 6 of 24 ordinary ways to say it opened the
+## board when one pattern had to answer. The engine settles the plain ones and does the
+## counting; the model is asked who "him" is. Free to write a name it made them up
+## ("Bandit Grimjaw"), so it picks from those the scene has. → "Bandit x3", or "".
+## `told`: the narrator called for a roll to hit, so an attack it is.
+func read_foes(player_msg: String, scene: String, told := false) -> String:
+	var plain := Tags.plain_target(player_msg, scene)
+	if plain != "" and plain != "nobody":
+		return foes_from(plain, scene, player_msg)
+	# Friends the world knows by name are not offered unless the player names one: asked
+	# who "Attack!" meant, the model picked the innkeeper.
+	var known: Array = GameState.cast().keys() + GameState.places().map(func(l): return str(l.get("lore", "")))
+	var there := Tags.bodies(scene.right(1500)).filter(func(b): return player_msg.containsn(b) or not known.any(func(k): return str(k).contains(b)))
+	if there.is_empty() or not LocalGM.available() or (plain == "nobody" and not told):
+		return ""
+	var raw := await LocalGM.complete_json(
+		"The scene, as the narrator last told it: %s\n\nWhat the player does now: %s\n\n" % [scene.right(1500), player_msg.left(400)]
+		+ "`does`: in a few words, what the player's body does right now, and to whom. "
+		+ "`hurts`: the word the scene uses for the living creature the player tries to hurt right now with a weapon, "
+		+ "their body or harmful magic. \"him\", \"it\" or \"them\" means the one the scene is about. "
+		+ "\"nobody\" if they only talk, threaten, ask, plan, sneak, look, help, ready a weapon, "
+		+ "hit a thing, or go for someone who is not in the scene.",
+		'{"type":"object","required":["does","hurts"],"properties":{"does":{"type":"string","maxLength":90},"hurts":{"enum":%s}}}' % JSON.stringify(there + ["nobody"]))
+	var said = JSON.parse_string(raw)
+	return foes_from(str(said.get("hurts", "")), scene, player_msg) if said is Dictionary else ""
+
+
+## The engine's half: nobody the scene does not have (R9-03), no friend, and as many as
+## the scene says there are. "Bandits" with no number are two.
+func foes_from(who: String, scene: String, said := "") -> String:
+	var nm := who.strip_edges()
+	var s := GameState.sheet()
+	var friends: Array = [s] + s.get("companions", [])
+	if nm in ["", "nobody"] or not in_scene(nm, scene) or friends.any(func(c): return str(c.get("name", "")).containsn(nm)):
+		return ""
+	var one := Tags.singular(nm)
+	var many := maxi(Tags.how_many(one, scene), mini(2, Tags.how_many(one, said)))
+	return one.capitalize() if many == 1 else "%s x%d" % [one.capitalize(), many]
+
+
+## R9-03 — is this foe actually in the scene? By full name, or by a distinctive word of
+## it ("jotun" for "Ice Jotun"). Short words are ignored, or "the" would match anything.
+func in_scene(who: String, scene: String) -> bool:
+	var hay := scene.to_lower()
+	var nm := who.to_lower().strip_edges()
+	return nm != "" and (hay.contains(nm) or Array(nm.split(" ", false)).any(func(w): return w.length() >= 4 and hay.contains(w)))
 
 
 func read_trouble(player_msg: String, gm_reply: String) -> Dictionary:

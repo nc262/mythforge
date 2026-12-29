@@ -1017,16 +1017,24 @@ func _send(raw: String) -> void:
 	# The scene the player is looking at is the last thing the GM said, so that is
 	# what the target must appear in. Deliberately NOT a wider regex — the trigger
 	# was never too narrow, it was too credulous.
+	var opened := false
 	if not Combat.active():
-		var declared := Tags.detect_player_attack(msg)
-		if declared != "" and _foe_is_present(declared):
-			_start_combat(declared)
+		var foes := await _foes_of(msg, _last_scene)
+		if foes != "":
+			_start_combat(foes)
+			opened = Combat.active()
+			var spell := _names_a_spell(msg)
+			if spell != "":      # the one you said waits in your hand, also while a quicker foe moves
+				_arm(spell)
+				_say_system("✦ %s ready — click your target on the board when it is your turn." % spell)
 	_turns_since_tick += 1
 	if _turns_since_tick >= 3 and not Combat.active():
 		_turns_since_tick = 0
 		GameState.advance_time(1)
 		_render_chips()
 	var beats: Array = await Chronicle.recall(msg)
+	if opened:      # or the page tells a hit that the board has not rolled
+		msg += "\n[That starts the fight. Tell only the moment before the first blow, in 2 or 3 sentences: nobody is hurt yet, no spell has gone off, and the board rolls the dice, so ask for no roll.]"
 	_stream(Composer.envelope(msg, beats))
 
 
@@ -1153,6 +1161,8 @@ func _edit_last() -> void:
 		if str(r.get_meta("kind", "")) == "me":
 			r.queue_free()
 			break
+	if Chronicle.transcript.size() >= 2 and str(Chronicle.transcript[-2]["content"]) == _last_player_msg:
+		Chronicle.transcript = Chronicle.transcript.slice(0, -2)      # or the narrator carries on from it
 	_msg.text = _last_player_msg
 	_msg.grab_focus()
 	_msg.caret_column = _msg.text.length()
@@ -1302,6 +1312,16 @@ func _on_done(_ok: bool) -> void:
 	_apply_world_tags(parsed["tags"])          # state — the deterministic domain
 	_apply_presentation_tags(parsed["tags"])   # presentation only — never state
 	_last_scene = str(parsed["clean"])
+	var check: Dictionary = Tags.check_from_tags(parsed["tags"])
+	if check.is_empty():
+		check = Tags.detect_check(_last_scene)
+	# BT-14: the narrator took it for an attack where the read before the turn did not.
+	# One loose die with nobody at the end of it is not a fight; the board is.
+	if str(check.get("type", "")) == "attack" and not Combat.active() and not _told_round:
+		var foes := await _foes_of(_last_player_msg, _last_scene, true)
+		if foes != "":
+			_start_combat(foes)
+			check = {}
 	Chronicle.record(_last_player_msg, str(parsed["clean"]))
 	# NOTE: "\b" in a GDScript literal is a backspace char, not a regex word
 	# boundary — the pattern must be "\\bTHE END\\b" or completion never fires.
@@ -1315,9 +1335,6 @@ func _on_done(_ok: bool) -> void:
 		clk["done"] = true  # flags the Chronicles cover with a "complete" badge
 		GameState.save_kind("clock", clk)
 		_save_snapshot()  # auto-chronicle the finale so the ending is always kept
-	var check: Dictionary = Tags.check_from_tags(parsed["tags"])
-	if check.is_empty():
-		check = Tags.detect_check(str(parsed["clean"]))
 	_set_check(check)
 	_decorate_speaker(_gm_rt, str(parsed["clean"]))
 	_scroll_bottom()
@@ -1479,6 +1496,8 @@ func _apply_world_tags(tags: Array) -> void:
 	if not Combat.active():
 		var foe := Tags.detect_combat_start(Tags.parse(_acc)["clean"])
 		if foe != "":
+			if foe != "Enemy":      # as many as the page says, and never a friend of yours
+				foe = Chronicle.foes_from(foe, str(Tags.parse(_acc)["clean"]))
 			_start_combat(foe)
 	_render_sheet()
 
@@ -1724,6 +1743,10 @@ func _animate_die(sides: int, final_roll: int, caption: String) -> void:
 
 # ── Rolls ────────────────────────────────────────────────────────────────────
 func _set_check(check: Dictionary) -> void:
+	# The save you owe is not the narrator's to clear: a page told while you lay dying
+	# took the bar away, and with it the only way on.
+	if _pending_check.get("type", "") == "death" and check.get("type", "") != "death" and not Combat.pc_down().is_empty():
+		return
 	# R11-01 — while a fight is live, the ENGINE rolls attacks.
 	#
 	# The GM narrates "make an attack roll"; tag_parser reports an attack check,
@@ -1770,6 +1793,7 @@ func _roll_pending() -> void:
 	if _pending_check.is_empty() or not (Mode.can("roll") or Mode.can("death_save")):
 		return
 	var check := _pending_check
+	_pending_check = {}
 	_set_check({})
 	if check.get("type", "") == "death":
 		var dr: Dictionary = Combat.death_save()
@@ -2772,12 +2796,14 @@ func _render_combat() -> void:
 		# only decides which tiles dress it. Deterministic per fight, so a reload
 		# rebuilds the same field.
 		var kind := ""
+		if GameState.state["world"].get("away", false) if here != "" else false:
+			here = ""      # out on the road: the town's streets are not the ground here
 		for l in GameState.places():
 			if l is Dictionary and str(l.get("name", "")) == here:
 				kind = str(l.get("kind", ""))
 		var inside = GameState.state["world"].get("inside", {}) if here != "" else {}
 		var rec = inside.get(here, {}) if inside is Dictionary else {}
-		Combat.set_the_field(here, kind, str(rec.get("here", "")) if rec is Dictionary else "")
+		Combat.set_the_field(here, kind, GameState.spot() if GameState.spot() != "" else str(rec.get("here", "")) if rec is Dictionary else "")
 		_battle_grid.map_key = ""
 	# The room darkens toward ember-red while steel is out — ONCE per state
 	# change. (This fired on every combat save: stacked tint tweens pumped
@@ -2792,6 +2818,7 @@ func _render_combat() -> void:
 			Sfx.music(WorldSkin.music_for_id(GameState.world_id()))
 	var saving: bool = not Combat.pc_down().is_empty() and (str(Combat.current(c).get("id", "")) == "pc" or not Combat.standing())
 	if not saving and _pending_check.get("type", "") == "death":
+		_pending_check = {}
 		_set_check({})      # helped up, or it is over
 	if not fighting:
 		return
@@ -3740,6 +3767,8 @@ func _open_place_map(place: String) -> void:
 		r2["walked"] = walked
 		r2["here"] = room
 		ins[place] = r2
+		w2.erase("spot")
+		w2.erase("away")
 		w2["inside"] = ins
 		GameState.save_kind("world", w2)
 		view.here_room = room
@@ -3793,16 +3822,7 @@ func _track_here(place: String) -> void:
 		var nm := str(l.get("name", ""))
 		if nm == "" or not (pl.contains(nm.to_lower()) or nm.to_lower().contains(pl)):
 			continue
-		var world = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}
-		if str(world.get("here", "")) == nm:
-			return
-		world["here"] = nm
-		var seen: Array = world.get("seen") if world.get("seen") is Array else []
-		if not seen.has(nm):
-			seen.append(nm)
-		world["seen"] = seen
-		GameState.save_kind("world", world)
-		GameState.notice_troubles()
+		GameState.arrive(nm)
 		return
 
 
@@ -3818,6 +3838,8 @@ func _travel_to(place: String) -> void:
 		return
 	var world = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}
 	world["here"] = place
+	world.erase("spot")
+	world.erase("away")
 	# The map remembers: fog burned away stays away.
 	GameState.hear_of(place)
 	world = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}
@@ -4078,26 +4100,29 @@ func _md(s: String) -> String:
 	return out
 
 
-## R9-03 — is this foe actually in the scene?
-##
-## The player may name anything; the game may only stage what the story has put
-## in front of them. The scene is the GM's last prose, so the target has to
-## appear there — by full name, or by a distinctive word of it ("Jenkins" for
-## "Samuel Jenkins", "jotun" for "Ice Jotun"). Short words are ignored, or "the"
-## would match every scene ever written.
-##
-## An unrecognised target is not refused, it is simply not STAGED: the message
-## still goes to the GM, who is free to answer with a real encounter and open
-## the fight properly. The old behaviour built the foe out of the player's
-## sentence and then let the GM contradict it.
-func _foe_is_present(who: String) -> bool:
-	if _last_scene.strip_edges() == "":
-		return false
-	var hay := _last_scene.to_lower()
-	var name := who.to_lower().strip_edges()
-	if name != "" and hay.contains(name):
-		return true
-	for word in name.split(" ", false):
-		if word.length() >= 4 and hay.contains(word):
-			return true
-	return false
+## BT-14: whom this attacks, or "". The model reads it, and only when the words might be
+## an attack; the old pattern stands behind it for a PC with no model, and so that a plain
+## "I attack the bandit" can never be misread. `told`: the narrator already called for a
+## roll to hit, so the words do not matter.
+func _foes_of(msg: String, scene: String, told := false) -> String:
+	if scene.strip_edges() == "" or not (told or Tags.sounds_violent(msg) or _names_a_spell(msg) != ""):
+		return ""
+	Mode.busy = true
+	_send_btn.disabled = true
+	var foes := await Chronicle.read_foes(msg, scene, told)
+	Mode.busy = false
+	_send_btn.disabled = false
+	if foes == "":
+		var said := Tags.detect_player_attack(msg)
+		if said != "" and Chronicle.in_scene(said, scene):
+			foes = said
+	return foes
+
+
+## The harming spell of yours these words name, or "".
+func _names_a_spell(msg: String) -> String:
+	for s in GameState.sheet().get("spells", []):
+		var nm := str(s.get("name", ""))
+		if nm != "" and msg.containsn(nm) and not Combat.is_aid(nm):
+			return nm
+	return ""
