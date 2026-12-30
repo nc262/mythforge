@@ -54,6 +54,9 @@ they imagine gets made**: words, paintings and 3D figures, on their own PC.*
   (`straighten`). A backward one is the player's to turn, in the Beast Forge.
 - **Checked without a person:** only that one readable figure came out. If not, it is painted
   and sculpted again, twice, then keeps the stand-in. Nothing counts legs.
+- **Small things that hang loose get lost.** A stag painted with a lantern on each antler came
+  back with one small one, and with white patches the painting did not have. The raw sculpt
+  already had both faults. *Sculpt again* is the answer for now.
 - **The storyteller has to be told.** A world's creatures were never in its instructions, so
   they turned up only by luck. A list of them did nothing: 0 of 6 scenes that wanted a
   monster named one. Now the engine picks one when the player's words want it (`beast_near`)

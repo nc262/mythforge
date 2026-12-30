@@ -34,9 +34,12 @@ func _init(px := Vector2(420, 420)) -> void:
 	env.environment = Environment.new()
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.75, 0.8, 0.95)
-	env.environment.ambient_light_energy = 0.6
+	env.environment.ambient_light_energy = 0.5
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES      # as on the board (board_3d.gd)
+	env.environment.tonemap_exposure = 1.05
+	env.environment.tonemap_white = 4.0
 	_vp.add_child(env)
-	for l in [[Vector3(-38, 34, 0), 1.7], [Vector3(-10, -130, 0), 0.7]]:
+	for l in [[Vector3(-38, 34, 0), 1.35], [Vector3(-10, -130, 0), 0.5]]:
 		var sun := DirectionalLight3D.new()
 		sun.rotation_degrees = l[0]
 		sun.light_energy = l[1]

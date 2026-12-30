@@ -29,6 +29,7 @@ func _init(w: Dictionary, e: Dictionary) -> void:
 func _ready() -> void:
 	super()
 	Sculptor.changed.connect(_tell)
+	_status.hide()               # the line under the button says it; twice is a stutter
 
 
 func _stages() -> Array:
@@ -59,10 +60,6 @@ func _initial_stage() -> int:
 	return 2 if _has_figure() else (1 if _slug() != "" and Art.has_art(_key()) else 0)
 
 
-func _on_stage_entered(_i: int) -> void:
-	_status.text = ""
-
-
 func _build_stage(i: int) -> void:
 	_view = null
 	if i > 0 and _slug() == "":       # the rail can be clicked ahead of itself
@@ -80,12 +77,16 @@ func _stage_words() -> void:
 	nm.placeholder_text = "Its name, as people whisper it"
 	nm.max_length = 40
 	nm.text = str(beast["name"])
-	nm.text_changed.connect(func(t): beast["name"] = t.strip_edges())
+	nm.text_changed.connect(func(t):
+		beast["name"] = t.strip_edges()
+		_nav_hint.text = "")
 	var desc := TextEdit.new()
 	desc.placeholder_text = "What it looks like, and how it fights. A bloated toad the size of a cart, with a crown of candles growing from its back. It spits burning wax."
 	desc.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	desc.text = str(beast["desc"])
-	desc.text_changed.connect(func(): beast["desc"] = desc.text.strip_edges().replace("\n", " ").left(400))
+	desc.text_changed.connect(func():
+		beast["desc"] = desc.text.strip_edges().replace("\n", " ").left(400)
+		_nav_hint.text = "")
 	var weak := LineEdit.new()
 	weak.placeholder_text = "Its weakness, if you know one: afraid of bells"
 	weak.max_length = 160
@@ -113,13 +114,7 @@ func _stage_words() -> void:
 # ── 2: its picture ───────────────────────────────────────────────────────────
 func _stage_painting() -> void:
 	_title_label(str(beast["name"]))
-	var pic := TextureRect.new()
-	pic.custom_minimum_size = Vector2(440, 440)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pic.texture = Art.texture_for(_key()) if not _painting_now else null
-	_stage_box.add_child(pic)
+	_picture()
 	_say_line()
 	if not _painting_now:
 		_buttons([["Paint again", _paint]])
@@ -130,6 +125,16 @@ func _stage_painting() -> void:
 		if not _has_figure():
 			Sculptor.make(wid, beast)
 		_enter_stage(2))
+
+
+func _picture() -> void:
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(440, 440)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pic.texture = Art.texture_for(_key()) if not _painting_now else null
+	_stage_box.add_child(pic)
 
 
 func _paint() -> void:
@@ -150,10 +155,12 @@ func _paint() -> void:
 # ── 3: its figure ────────────────────────────────────────────────────────────
 func _stage_figure() -> void:
 	_title_label(str(beast["name"]))
-	_view = FigureView.new()
-	_stage_box.add_child(_view)
 	if _has_figure():
+		_view = FigureView.new()
+		_stage_box.add_child(_view)
 		_view.show_figure(Sculptor.figure_path(wid, _slug()))
+	else:
+		_picture()               # something to look at for two minutes
 	_say_line()
 	if _has_figure() and not Sculptor.making(wid, _slug()):
 		_buttons([["Turn it a quarter", func():
@@ -171,6 +178,13 @@ func _say_line() -> void:
 	_said = Label.new()
 	_said.theme_type_variation = "HintLabel"
 	_said.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_said.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_said.add_theme_color_override("font_color", Ui.c("gold_soft"))
+	var plate := StyleBoxFlat.new()          # the war table behind it is as busy as a map
+	plate.bg_color = Color(0.03, 0.03, 0.05, 0.85)
+	plate.set_corner_radius_all(4)
+	plate.set_content_margin_all(Ui.SPACE["s"])
+	_said.add_theme_stylebox_override("normal", plate)
 	_stage_box.add_child(_said)
 	_tell()
 
@@ -179,16 +193,17 @@ func _tell() -> void:
 	if not is_instance_valid(_said) or not _said.is_inside_tree():
 		return
 	var busy := Sculptor.making(wid, _slug())
-	if _view == null:
+	if _at == 1:
 		_said.text = "" if not _painting_now else ("Painting it. A few seconds." if not Art.aside else "%s first, then your painting." % Sculptor.line)
 	elif busy:
-		_view.set_meta("waits", true)
+		_said.set_meta("waits", true)
 		_said.text = ("Sculpting it, about two minutes." if Sculptor.line.ends_with(str(beast["name"])) else "Waiting its turn.") + " You can leave; it carries on at the menu."
-	elif _view.has_meta("waits"):
+	elif _said.has_meta("waits"):
 		_enter_stage(2)              # it just finished: show it, and its buttons
 	else:
 		_said.text = "Drag to turn it. This is what you will meet on the board. The gold mark is its front." if _has_figure() \
 			else "The sculptor could not make this one. It will fight in a borrowed body."
+	_said.visible = _said.text != ""
 
 
 func _buttons(what: Array) -> void:
@@ -221,5 +236,6 @@ func _unmake_button() -> void:
 			Compiler.drop_creature(wid, _slug())
 			closed.emit())
 		add_child(ask)
-		ask.popup_centered())
+		ask.popup_centered()
+		ask.get_cancel_button().grab_focus())        # Enter must not be what unmakes it
 	_stage_box.add_child(btn)
