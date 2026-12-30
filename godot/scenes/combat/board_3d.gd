@@ -729,6 +729,11 @@ static func sculpt_of(nm: String, foe := false) -> String:
 	for who in FOLK:
 		if slug == "" and RegEx.create_from_string("(?i)\\b(%s)s?\\b" % FOLK[who]).search(nm):
 			slug = who
+	# The world's own creature, made on this PC, before anybody's.
+	# ponytail: a .res can carry a script, so never load one that came from another player.
+	var made := Sculptor.figure_path(GameState.world_id(), slug)
+	if slug != "" and FileAccess.file_exists(made):
+		return made
 	var own := Art.beast_key(slug).trim_prefix("beast-")
 	if slug in FOLK:
 		own = own.replace("-space", "-cyber")
@@ -779,7 +784,7 @@ func _figure(w: Dictionary, n: Node3D) -> Node3D:
 	# big ones are cut down a little, or an ogre hides everyone behind it.
 	var tall := 1.15 if bool(w["small"]) else (1.55 if int(w["span"]) == 1 else 1.25 * int(w["span"]))
 	body.scale = Vector3.ONE * minf(tall, 1.3 * int(w["span"]) / maxf(wide.x, wide.z))
-	if (path.contains("drone") or path.contains("gull")) and bool(w["up"]) and not bool(w.get("flat", false)):       # in the air until it is shot down
+	if (path.contains("drone") or path.contains("gull") or (path.begins_with("user://") and shape_of(Combat.bestiary_for(str(w["name"]))) in ["scav-drone-cyber", "razor-gull"])) and bool(w["up"]) and not bool(w.get("flat", false)):       # in the air until it is shot down
 		body.position.y = 0.6
 	var beast := Combat.bestiary_for(str(w.get("as", w["name"])))
 	if beast.is_empty() and not bool(w["ally"]):

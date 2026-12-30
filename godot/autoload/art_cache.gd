@@ -394,6 +394,7 @@ func pending() -> int:
 ## process, which buys a ~25 s checkpoint reload per story beat — a worse trade
 ## than the contention it relieves.
 var hold := false
+var aside := false        # the sculptor has the card (autoload/sculptor.gd); it always gives it back
 const HOLD_MAX := 180.0   # ponytail: safety valve — a stuck flag must never freeze art for good
 
 
@@ -475,6 +476,8 @@ func _pump() -> void:
 		while hold and waited < HOLD_MAX:
 			await get_tree().create_timer(0.25).timeout
 			waited += 0.25
+		while aside:
+			await get_tree().create_timer(0.25).timeout
 		var job: Dictionary = _queue.pop_front()
 		var key := str(job["key"])
 		if _cancelled.get(key, false):

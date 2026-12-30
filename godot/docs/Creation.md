@@ -33,9 +33,9 @@ they imagine gets made**: words, paintings and 3D figures, on their own PC.*
 ## How it runs
 
 - **Same shape as today's painter.** Both engines are small programs the game starts,
-  watches and stops (`services.gd` already does it for one). `trellis-server` has a job
-  queue: `POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/result`. A crash in one cannot
-  take the game down. Both stay localhost only.
+  watches and stops: `services.gd` for the painter, `sculptor.gd` for the sculptor. A crash
+  in one cannot take the game down. The sculptor is `trellis-cli`, one process per figure,
+  so there is no port to guard and nothing left running between figures.
 - **One tenant on the card at a time.** Order: narrator writes, painter paints, sculptor
   sculpts. A sculpt cannot be paused, so it runs only while nobody waits on the
   narrator: in the forges, at the menu, or when the player presses *Finish my world*.
@@ -45,11 +45,15 @@ they imagine gets made**: words, paintings and 3D figures, on their own PC.*
   description and picks the stand-in from a closed list, so the model has no field to get
   wrong. The same shape can pick the pose its picture is painted in. All 79 creatures in
   the worlds forged so far got a body this way, nearly all of them sensible.
-- **Making a figure for the game** is `sculpt.py` today, in Python. The game needs it in
-  GDScript: read the `.glb` (`GLTFDocument`, which `slim_sculpt.gd` already uses), drop
-  hidden faces, thin, save `.res` into the world's package.
-- **Checked without a person:** one solid piece, not black, not flat, right size for its
-  shape. A failure repaints with a new seed, twice, then keeps the stand-in.
+- **Making a figure for the game** is `figure_maker.gd`: read the `.glb`, stand it on the
+  table, shrink its skin, save `figures/<slug>.res` into the world's package. The light
+  figures are small enough to keep whole, so nothing is thinned and no hidden skin shows.
+- **Which way it faces** is the sculptor's doing: right for 45 of the first 50 and 4 of 4
+  since. Comparing the figure with its painting from 72 sides was built and taken out: it
+  turned good ones round as often as it saved bad ones. Animals are stood straight
+  (`straighten`). A backward one is the player's to turn, in the Beast Forge.
+- **Checked without a person:** only that one readable figure came out. If not, it is painted
+  and sculpted again, twice, then keeps the stand-in. Nothing counts legs.
 - **Later, with friends:** a figure is ~2 MB, so the host sends it, and another player's
   PC can do the sculpting.
 
@@ -67,7 +71,9 @@ One figure, from its picture to the finished `.glb`:
 The difference is one stage: 258 s against 10 s for the shape. High detail builds 14 million
 faces and then crushes them to 60 thousand. Side by side the light ones lose a little
 sharpness in faces and small parts. They ran with only the 8 light model files, so the other two need not ship.
-Clean-up (hidden faces, thinning) adds about 30 s of processor time in Python today.
+
+A whole world, made by the game itself (Saltmarsh, 7 creatures): **947 s**, 135 s each. The
+sculpts took 77 to 200 s, a painting 6 s, finishing about 1 s and no dropped frames. A figure is about 3 MB.
 
 The painter, stable-diffusion.cpp master-1352 with FLUX.2 klein 4B squeezed to Q4 on
 loading, asked through the same address the game uses today (`/sdapi/v1/txt2img`):
@@ -109,7 +115,7 @@ installs Python and Git along the way, only to unzip two files. Instead:
 |---|---|---|
 | 1 ✓ | The nearest figure for every invented creature, read from its words (`shape_of` in `board_3d.gd`), so the model is asked nothing new | no flat cards in a forged world, on any PC |
 | 2 ✓ | FLUX.2 klein in the game's own painter | forged worlds as good-looking as the shipped ones |
-| 3 | The sculptor in the game, with its queue and checks | a forged creature becomes itself in 3D |
+| 3 ✓ | The sculptor in the game, with its queue and checks | a forged creature becomes itself in 3D |
 | 4 | The Beast Forge | make a monster on purpose, and judge it |
 | 5 | The one download | a friend with nothing installed can do all of it |
 

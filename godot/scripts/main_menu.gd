@@ -501,6 +501,7 @@ func _show_detail(w: Dictionary) -> void:
 	reveal.custom_minimum_size = Vector2(720, 0)
 	reveal.text = _world_reveal_text(w)
 	_content.add_child(reveal)
+	_creatures_row(w)
 	_content.add_child(_section("ADVENTURES — a Dungeon Master narrates & drives the story"))
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -555,6 +556,67 @@ func _show_detail(w: Dictionary) -> void:
 				cc.pressed.connect(func(): _chat_companion(w, c))
 				cgrid.add_child(cc)
 		_content.add_child(cgrid)
+
+
+## The world's creatures, and the button that gives each one a figure of its own. They all
+## have a body already, borrowed from the nearest finished one, so this is never needed to play.
+func _creatures_row(w: Dictionary) -> void:
+	var wid := str(w.get("id", ""))
+	var all := Compiler.creatures_for(wid)
+	if all.is_empty() or Sculptor.kit() == "":
+		return
+	_content.add_child(_section("CREATURES, and the figures they fight as"))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 10)
+	_content.add_child(row)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	var go := Button.new()
+	var say := Label.new()
+	say.theme_type_variation = "HintLabel"
+	say.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(go)
+	foot.add_child(say)
+	_content.add_child(foot)
+	go.pressed.connect(func():
+		if Sculptor.working(wid):
+			Sculptor.stop()
+		else:
+			Sculptor.finish(wid))
+	var fill := func():
+		if not is_instance_valid(row):
+			return
+		for old in row.get_children():
+			old.queue_free()
+		for e in all:
+			var tile := VBoxContainer.new()
+			var face := TextureRect.new()
+			face.custom_minimum_size = Vector2(112, 112)
+			face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			var own := FileAccess.file_exists(Sculptor.figure_path(wid, str(e["slug"])))
+			face.texture = Art.texture_for(Sculptor.picture_key(wid, str(e["slug"])))
+			if face.texture == null:
+				face.texture = Compiler.roster_art(wid, "creature-" + str(e["slug"]))
+			face.modulate = Color.WHITE if own else Color(0.55, 0.55, 0.6)
+			tile.add_child(face)
+			var nm := Label.new()
+			nm.text = str(e.get("name", "?")) + ("\nIts own figure" if own else "\nBorrowed body")
+			nm.custom_minimum_size = Vector2(112, 0)
+			nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nm.theme_type_variation = "HintLabel"
+			tile.add_child(nm)
+			row.add_child(tile)
+		var n := Sculptor.left(wid).size()
+		go.visible = n > 0
+		go.text = "Stop" if Sculptor.working(wid) else "Finish my world"
+		say.text = "%s, %d to go. You can keep browsing; playing puts it on hold." % [Sculptor.line if Sculptor.line != "" else "Getting ready", n] if Sculptor.working(wid) \
+			else ("%d to make, about two minutes each." % n if n > 0 else "Every creature here has its own figure.")
+	fill.call()
+	Sculptor.changed.connect(fill)
+	row.tree_exiting.connect(func(): Sculptor.changed.disconnect(fill))
 
 
 ## A world you can read: tagline, lore, then its places and beasts named with

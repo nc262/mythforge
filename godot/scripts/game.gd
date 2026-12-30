@@ -332,6 +332,7 @@ func _open_the_adventure() -> void:
 	# than behind an input box that looks frozen. Measured after: 4.5 s of
 	# labelled progress here, and turn 1 down to 3.6 s.
 	MythLoading.mark(0.95, "Waking the storyteller…")
+	Sculptor.rest()                # it can wait; the storyteller needs the card to load
 	await LocalGM.warm()
 	# ...and ONLY NOW the image engine. Measured on the GPU counter, not inferred:
 	# sd-server listening but never asked for a picture costs 127 MB of VRAM; its

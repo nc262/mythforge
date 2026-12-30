@@ -4140,6 +4140,16 @@ func _sculpts() -> void:
 	for shape in board.SHAPES.keys() + board.NEON.values() + board.LIKE.values() + ["ogre", "wolf"]:
 		assert(ResourceLoader.exists(board.SCULPT % shape), "nobody has sculpted the %s that others borrow" % shape)
 	assert(board.tint_of({"name": "Frost Stalker"}) != Color.WHITE and board.tint_of({"name": "Stalker"}) == Color.WHITE, "a frost beast is not frosty")
+	# An animal the sculptor hands back at an angle is stood straight; a straight one is left be.
+	var maker := preload("res://scripts/figure_maker.gd")
+	var askew := PackedVector3Array()
+	for p in (load("res://assets3d/sculpts/wolf.res") as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		askew.append(Basis(Vector3.UP, deg_to_rad(35)) * p)
+	assert(absf(maker.straighten(askew) + 35.0) < 8.0, "a wolf at an angle stays at one: %.0f" % maker.straighten(askew))
+	assert(absf(maker.straighten((load("res://assets3d/sculpts/giant-spider.res") as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX])) < 8.0, "a straight spider is turned")
+	# The picture it is made from: posed for its shape, and only of itself.
+	var words := Sculptor.prompt_for({"name": "Gullymaw", "desc": "A burrowing worm with a gaping maw, dragging sailors off their ships."}, "pirate")
+	assert(words.contains("burrowing worm") and words.contains("coiled once") and not words.contains("sail"), "a worm is posed like a person: " + words)
 	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", ""))) + board.FOLK.keys() + board.SHAPES.keys()
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
 	assert(files.size() >= 40, "sculpts are missing: %s" % [files])

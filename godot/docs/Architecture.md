@@ -45,6 +45,7 @@ engine is not up, art requests fail to a text line and play continues.
 |---|---|---|
 | `Mode` | state_manager.gd | the flow FSM: 20 states, allowed actions, legal transitions |
 | `Services` | services.gd | waits for the image engine; nothing else to wait on |
+| `Sculptor` | sculptor.gd | makes a world's creatures into figures of their own, at the menu only |
 | `Ui` | skin.gd | design tokens, runtime Theme, per-world palettes, reduce-motion |
 | `Api` | api_client.gd | the harness stub surface, and the Worldsmith entry point |
 | `GameState` | game_state.gd | the adventure, its state kinds, rests, economy |
