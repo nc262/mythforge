@@ -25,6 +25,7 @@ BEAST = ("Wildlife photograph of the whole animal, all its feet flat on the floo
 STYLE = ("%s. %s, %s. Highly detailed realistic dark fantasy design, rich natural "
          "colours, soft even studio light. A single figure alone, centred, on a plain flat light grey "
          "background, no ground, no scenery, no smoke, no text.")
+DESIGN = {"cyber": "cyberpunk character", "everyday": "present-day film character"}      # by how the slug ends
 BEASTS = ["giant-rat", "giant-spider", "wolf", "zombie-dog"]
 # Heroes are painted in key colours, like a green screen: the board swaps blue for the
 # player's skin and green for their hair (scenes/combat/hero_skin.gdshader). Their fists
@@ -86,6 +87,21 @@ BODY = {
     "gnoll": "A lean savage gnoll, a humanoid with the head of a spotted hyena, open jaws, dark mane down the neck, spotted tan fur, scraps of leather and bone armour, clawed feet, holding a thick short spear upright in one hand",
     "wight": "An armoured undead warrior king, withered blue-grey face with glowing ice-blue eyes, long thin white hair, dented iron crown, blackened ornate plate and rusted chainmail, tattered dark cloak, a notched longsword held low in one hand",
     "minotaur": "A massive minotaur, head of a black bull with two wide curved horns and a brass nose ring, huge muscular torso with dark brown fur, leather and iron belt, short hide kilt, hooves, a great double-bladed axe held in one hand",
+    "street-thug": "A burly broken-nosed human street thug, shaved head, heavy stubble, thick neck, sleeveless dark brown leather jerkin over a dirty cream shirt with rolled sleeves, wide belt, rough grey trousers, heavy boots, a short thick wooden club held out to the side in one fist, the other hand a fist",
+    "soldier": "A stern human town guard, a plain open-faced steel helmet, short brown beard, a knee-length dark blue padded coat over chainmail, steel breastplate, leather gloves, brown trousers, tall boots, a thick short spear held upright in one hand, the other hand a fist",
+    "pickpocket": "A thin sly young human pickpocket, flat wool cap, sharp face, patched olive-green waistcoat over a loose grey shirt, short brown scarf, dark knee breeches, soft shoes, one plain short single-bladed knife held point down in one fist, the other hand open",
+    "con-artist": "A smiling charming human swindler, neat pointed moustache, dark slicked-back hair, a worn plum-purple velvet doublet with tarnished gold trim, white ruffled collar, black trousers, buckled shoes, a slim dagger held low in one hand, the other hand open and raised in welcome",
+    "deathless-scholar": "An undead wizard, a skull face with thin dried skin and glowing cold green eyes, tall ornate black and tarnished gold robes reaching the floor, high stiff collar, heavy gold neck plate, bony hands, a thick black iron staff with a solid skull on top held upright in one hand",
+    "street-thug-cyber": "A burly human street thug of a neon future city, buzz cut, a glowing red artificial eye, thick black armoured vest over bare tattooed arms, one arm of dark grey steel, grey cargo trousers, heavy boots, a short thick steel baton held out to the side in one fist",
+    "gang-enforcer-cyber": "A huge human gang enforcer of a neon future city, both arms replaced by massive chrome steel arms with big fists, bald head with chrome plates, heavy dark red armoured long coat closed at the front, black trousers, armoured boots, both hands empty fists",
+    "razor-ganger-cyber": "A lean vicious human woman of a neon future street gang, short bright magenta mohawk, cropped black leather jacket with spiked shoulders, black armoured trousers, knee guards, heavy boots, thick steel claw blades in place of her fingers, both hands held out to the sides",
+    "corp-assassin-cyber": "A calm human corporate assassin of a neon future city, smooth black visor covering the eyes, short neat black hair, fitted charcoal-black armoured suit with thin glowing cyan lines, black gloves and boots, a short compact black pistol held low in one hand",
+    "script-kiddie-cyber": "A lanky unarmed young adult hacker of a neon future city, scruffy chin stubble, oversized bright yellow hooded jacket with the hood up, big glowing goggles, baggy black trousers, chunky white trainers, one hand an empty open palm, the other hand holding a thick chunky computer tablet, no gun, no weapon",
+    "street-thug-everyday": "A burly present-day human street thug, shaved head, heavy stubble, black bomber jacket zipped up, grey hooded sweatshirt, dark blue jeans, work boots, a wooden baseball bat held out to the side in one fist, the other hand a fist",
+    "road-rager-everyday": "A furious flushed present-day middle-aged man scowling with his mouth shut, brown moustache, thick build, baseball cap, orange and grey checked flannel shirt with rolled sleeves over a white cotton T-shirt, blue jeans, brown work boots, a short heavy steel spanner raised in front of his shoulder in one fist, the other hand a fist",
+    "stalker-everyday": "A creepy pale present-day man, a dark grey rain jacket closed to the chin with the hood up, shadowed staring eyes, black trousers, black shoes, black gloves, shoulders hunched, a kitchen knife held low in one hand",
+    "loan-shark-everyday": "A heavy present-day loan shark, slicked-back grey hair, thick gold chain, dark navy pinstripe suit with an open-collared burgundy shirt, gold rings, polished black shoes, brass knuckles on one clenched fist, both arms held clear of the body",
+    "con-artist-everyday": "A smiling handsome present-day swindler, perfect teeth, tidy brown hair, light tan suit, sky-blue shirt, no tie, brown leather shoes, one hand open in welcome, the other hand holding a thick brown leather briefcase",
     "young-dragon": "A ferocious young red dragon on all fours, long horizontal reptile body, four thick muscular legs with big claws, one horned head on a long lowered neck, snarling jaws with long fangs, spiked spine, dark crimson scales with black edges, two large leathery bat wings raised from the shoulders, one long spiked tail",
 }
 
@@ -122,7 +138,7 @@ def main(args: list) -> int:
     if not wanted or any(s not in BODY for s, _ in wanted):
         sys.exit(__doc__ + "\nDescribed so far: " + ", ".join(BODY))
     os.makedirs(OUT, exist_ok=True)
-    jobs = [(s, json.loads(ask("/prompt", {"prompt": graph(STYLE % (BODY[s], *(KIND.get(s) or KIND.get(s.split("-")[0], (BEAST if s in BEASTS else STANCE, "menacing")))), seed)}))["prompt_id"]) for s, seed in wanted]
+    jobs = [(s, json.loads(ask("/prompt", {"prompt": graph(STYLE.replace("dark fantasy", DESIGN.get(s.split("-")[-1], "dark fantasy")) % (BODY[s], *(KIND.get(s) or KIND.get(s.split("-")[0], (BEAST if s in BEASTS else STANCE, "menacing")))), seed)}))["prompt_id"]) for s, seed in wanted]
     for slug, job in jobs:
         t = time.time()
         while True:
@@ -131,8 +147,8 @@ def main(args: list) -> int:
                 sys.exit("%s: %s" % (slug, done["status"]["messages"][-1]))
             if done and done.get("outputs"):
                 break
-            if time.time() - t > 600:
-                sys.exit(slug + ": no picture after ten minutes")
+            if time.time() - t > 1800:       # the queue ahead of it counts too
+                sys.exit(slug + ": no picture after half an hour")
             time.sleep(1)
         pic = done["outputs"]["show"]["images"][0]
         with open(os.path.join(OUT, slug + ".png"), "wb") as f:

@@ -4127,8 +4127,10 @@ func _sculpts() -> void:
 		GameState.character["world_id"] = id
 		var plain: bool = WorldSkin.BUILTIN[id] == "fantasy"
 		assert(ResourceLoader.exists(board.sculpt_of("Goblin Raider")) == plain, "%s has the wrong world's goblin" % id)
+		for nm in ["Weathered Thug", "Bandit", "City Guards", "Cutpurse"]:
+			assert(ResourceLoader.exists(board.sculpt_of(nm)), "%s has no figure for a %s" % [id, nm])
 	GameState.character["world_id"] = was
-	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", "")))
+	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", ""))) + board.FOLK.keys()
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
 	assert(files.size() >= 40, "sculpts are missing: %s" % [files])
 	for f in files:

@@ -160,7 +160,7 @@ perspective: a square stays a rectangle on screen and clicks need no 3D maths.
   drawn two or three squares deep; past that there is only the dark.
 - **Figures** are models too. A foe is `assets3d/sculpts/<slug>.res` (`<slug>-cyber.res` in a
   world of that family, named as its painting is), sculpted from
-  its painting by `scripts/sculpt.py` (5 to 14 minutes of GPU each, about 2 MB in the game);
+  its painting by `scripts/sculpt.py` (5 to 14 minutes of GPU each, about 2 MB in the game), which first peels off the body it makes under the clothes, or thinning pushes skin through the coat. A person the story named ("Weathered Thug") finds theirs by what they are called: `FOLK` in `board_3d.gd`;
   the hero (`hero_figure.gd`) is a sculpt for the kind of armour they wear, painted with
   blue skin and green hair that `hero_skin.gdshader` swaps for their own, with their weapon
   and shield sculpted apart and put in its fists. No sculpt for that armour, or a hero with

@@ -649,12 +649,34 @@ func _ring(n: Node3D, inner: float, outer: float, ink: Color, own: float) -> Mes
 
 ## A foe's sculpt, for this world: a neon goblin is not the one from the greenwood.
 ## Somebody not sculpted yet borrows the figure of the nearest thing to them, before a card.
-const LIKE := {"street-thug": "bandit", "pickpocket": "bandit", "con-artist": "bandit", "guard-dog": "wolf",
-	"phase-spider": "giant-spider", "hellhound": "zombie-dog", "deathless-scholar": "cultist"}
+const LIKE := {"guard-dog": "wolf", "guard-dog-everyday": "wolf", "guard-dog-cyber": "wolf",
+	"phase-spider": "giant-spider", "hellhound": "zombie-dog",
+	"bandit-cyber": "street-thug-cyber", "bandit-everyday": "street-thug-everyday",
+	"pickpocket-cyber": "script-kiddie-cyber", "pickpocket-everyday": "stalker-everyday",
+	"script-kiddie-everyday": "script-kiddie-cyber", "loan-shark-cyber": "loan-shark-everyday",
+	"con-artist-cyber": "con-artist-everyday", "cultist-cyber": "script-kiddie-cyber",
+	"soldier-cyber": "corp-assassin-cyber", "soldier-everyday": "street-thug-everyday"}
+## People, and what a story calls them: "Weathered Thug" is in no bestiary. They look at
+## home in any older world, and a starship's are the neon city's.
+const FOLK := {
+	"street-thug": "thug|ruffian|bruiser|brute|goon|brawler|mugger|enforcer|henchman|bouncer|drunk",
+	"pickpocket": "pickpocket|thief|cutpurse|burglar|smuggler|urchin",
+	"con-artist": "swindler|charlatan|gambler",
+	"bandit": "bandit|brigand|raider|outlaw|robber|highwayman|marauder|poacher|assassin|pirate",
+	"soldier": "guard|guardsman|watchman|soldier|mercenary|sellsword|knight|sentry|constable|sergeant|captain|officer",
+	"cultist": "cultist|acolyte|zealot|fanatic"}
 
 static func sculpt_of(nm: String) -> String:
-	var own := Art.beast_key(str(Combat.bestiary_for(nm).get("slug", ""))).trim_prefix("beast-")
-	return SCULPT % (own if ResourceLoader.exists(SCULPT % own) else LIKE.get(own, own))
+	var slug := str(Combat.bestiary_for(nm).get("slug", ""))
+	for who in FOLK:
+		if slug == "" and RegEx.create_from_string("(?i)\\b(%s)s?\\b" % FOLK[who]).search(nm):
+			slug = who
+	var own := Art.beast_key(slug).trim_prefix("beast-")
+	if slug in FOLK:
+		own = own.replace("-space", "-cyber")
+	if ResourceLoader.exists(SCULPT % own):
+		return SCULPT % own
+	return SCULPT % LIKE.get(own, slug if slug in FOLK else own)
 
 
 ## The body itself, in the round: you as you are dressed, a foe as it was sculpted.
