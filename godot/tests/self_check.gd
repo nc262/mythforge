@@ -4147,6 +4147,10 @@ func _sculpts() -> void:
 		askew.append(Basis(Vector3.UP, deg_to_rad(35)) * p)
 	assert(absf(maker.straighten(askew) + 35.0) < 8.0, "a wolf at an angle stays at one: %.0f" % maker.straighten(askew))
 	assert(absf(maker.straighten((load("res://assets3d/sculpts/giant-spider.res") as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX])) < 8.0, "a straight spider is turned")
+	var tabletop := preload("res://scenes/combat/board_3d.gd")
+	assert(not tabletop.flies("user://worlds/x/figures/gullymaw.res", {"name": "Gullet Worm", "desc": "A burrowing worm."}) \
+		and tabletop.flies("user://worlds/x/figures/steambird.res", {"name": "Wind Dancer", "desc": "Pigeons with copper bands."}) \
+		and tabletop.flies("res://assets3d/sculpts/combat-drone-cyber.res", {}), "a worm flies, or a bird does not")
 	# The picture it is made from: posed for its shape, and only of itself.
 	var words := Sculptor.prompt_for({"name": "Gullymaw", "desc": "A burrowing worm with a gaping maw, dragging sailors off their ships."}, "pirate")
 	assert(words.contains("burrowing worm") and words.contains("coiled once") and not words.contains("sail"), "a worm is posed like a person: " + words)

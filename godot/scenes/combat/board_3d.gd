@@ -748,6 +748,13 @@ static func sculpt_of(nm: String, foe := false) -> String:
 	return sculpt_of("Thug") if shape == "street-thug" else SCULPT % shape
 
 
+## A shipped figure says so in its name. A made one is named by the world ("gullymaw" is a
+## worm), so its description says.
+static func flies(path: String, beast: Dictionary) -> bool:
+	var shape := shape_of(beast) if path.begins_with("user://") else path.get_file().get_basename()
+	return shape.contains("drone") or shape == "razor-gull"
+
+
 ## The body itself, in the round: you as you are dressed, a foe as it was sculpted.
 ## null when nobody has sculpted this one yet.
 func _figure(w: Dictionary, n: Node3D) -> Node3D:
@@ -784,7 +791,7 @@ func _figure(w: Dictionary, n: Node3D) -> Node3D:
 	# big ones are cut down a little, or an ogre hides everyone behind it.
 	var tall := 1.15 if bool(w["small"]) else (1.55 if int(w["span"]) == 1 else 1.25 * int(w["span"]))
 	body.scale = Vector3.ONE * minf(tall, 1.3 * int(w["span"]) / maxf(wide.x, wide.z))
-	if (path.contains("drone") or path.contains("gull") or (path.begins_with("user://") and shape_of(Combat.bestiary_for(str(w["name"]))) in ["scav-drone-cyber", "razor-gull"])) and bool(w["up"]) and not bool(w.get("flat", false)):       # in the air until it is shot down
+	if flies(path, Combat.bestiary_for(str(w["name"]))) and bool(w["up"]) and not bool(w.get("flat", false)):       # in the air until it is shot down
 		body.position.y = 0.6
 	var beast := Combat.bestiary_for(str(w.get("as", w["name"])))
 	if beast.is_empty() and not bool(w["ally"]):
