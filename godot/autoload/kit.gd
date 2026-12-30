@@ -14,7 +14,7 @@ extends Node
 signal changed
 
 const LIST := "res://data/kit.json"
-const SAYS := {"story": "the storyteller", "worlds": "the worlds", "voice": "speaking instead of typing",
+const SAYS := {"story": "the storyteller", "worlds": "the worlds", "voice": "voice input",
 	"painter": "the painter", "sculptor": "the sculptor"}
 
 var root := ""                # where the game is installed; "" fetches nothing (the editor)
@@ -68,6 +68,11 @@ func left() -> int:
 
 func total() -> int:
 	return parts.reduce(func(n, p): return n + int(p["size"]), 0)
+
+
+## Is something half here?
+func begun() -> bool:
+	return missing().any(func(p): return _got(p) > 0)
 
 
 ## Can a story be told yet? The one thing nothing else can stand in for.

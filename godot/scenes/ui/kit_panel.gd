@@ -4,7 +4,7 @@ extends PanelContainer
 const WIDE := 380.0
 
 var _head := Label.new()
-var _bar := ProgressBar.new()
+var _bar := MythGauge.new()
 var _foot := Label.new()
 var _go := Button.new()
 var _page: Control
@@ -22,8 +22,6 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", Ui.SPACE["s"])
 	add_child(box)
-	_bar.custom_minimum_size.y = 14
-	_bar.show_percentage = false
 	for l in [_head, _foot]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_foot.theme_type_variation = "HintLabel"
@@ -43,8 +41,7 @@ func _tell() -> void:
 		return
 	var left := Kit.left()
 	var all := Kit.total()
-	_bar.max_value = 1000
-	_bar.value = 1000.0 * (all - left) / all
+	_bar.set_value(all - left, all)
 	var brings := []
 	for p in miss:
 		if not brings.has(Kit.SAYS[p["brings"]]):
@@ -58,7 +55,7 @@ func _tell() -> void:
 	_foot.text = "%s of %s" % [_gb(all - left), _gb(all)] + ("" if s < 0 else " · %s left" % _span(s)) \
 		+ ("\n" + ("You can play as soon as the storyteller is here." if Kit.story_coming() else "You can play while the rest arrives.") if Kit.on
 			else "\nIt is fetched once, checked, and carries on where it stopped.")
-	_go.text = "Pause" if Kit.on else ("Fetch it, %s" % _gb(left) if left > all * 0.95 or left < 1e9 else "Carry on, %s to go" % _gb(left))
+	_go.text = "Pause" if Kit.on else ("Carry on, %s to go" if Kit.begun() else "Fetch it, %s") % _gb(left)
 
 
 static func _gb(n: int) -> String:

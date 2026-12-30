@@ -727,7 +727,7 @@ func _show_settings() -> void:
 		none.theme_type_variation = "HintLabel"
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		none.custom_minimum_size = Vector2(420, 0)
-		none.text = "No narrator installed. Drop a .gguf into %s and restart." 			% ProjectSettings.globalize_path(LocalGM.MODEL_DIR)
+		none.text = "No storyteller yet. Fetch it on the title screen, or put a .gguf of your own into %s and restart." % ProjectSettings.globalize_path(LocalGM.MODEL_DIR)
 		_content.add_child(none)
 	else:
 		var model_in := OptionButton.new()

@@ -176,6 +176,8 @@ func why_unavailable() -> String:
 	if model_file() == "":
 		if Kit.on:
 			return "it is still on its way to this PC"
+		if Kit.root != "":
+			return "it has not been fetched yet. The button is at the lower right"
 		return "no .gguf model in %s" % ProjectSettings.globalize_path(MODEL_DIR)
 	return ""
 
