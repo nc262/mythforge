@@ -650,7 +650,9 @@ func _ring(n: Node3D, inner: float, outer: float, ink: Color, own: float) -> Mes
 ## A foe's sculpt, for this world: a neon goblin is not the one from the greenwood.
 ## Somebody not sculpted yet borrows the figure of the nearest thing to them, before a card.
 const LIKE := {"guard-dog": "wolf", "guard-dog-everyday": "wolf", "guard-dog-cyber": "wolf",
-	"phase-spider": "giant-spider", "hellhound": "zombie-dog",
+	"phase-spider": "giant-spider", "hellhound": "zombie-dog", "demon": "minotaur", "owlbear": "bugbear",
+	"werewolf": "gnoll", "wererat": "gnoll", "night-hag": "cultist", "medusa": "cultist", "vampire-spawn": "con-artist",
+	"mimic": "slime", "gelatinous-cube": "slime", "frost-giant": "black-ice-cyber", "gutter-drake": "young-dragon",
 	"bandit-cyber": "street-thug-cyber", "bandit-everyday": "street-thug-everyday",
 	"pickpocket-cyber": "script-kiddie-cyber", "pickpocket-everyday": "stalker-everyday",
 	"script-kiddie-everyday": "script-kiddie-cyber", "loan-shark-cyber": "loan-shark-everyday",
@@ -665,9 +667,65 @@ const FOLK := {
 	"bandit": "bandit|brigand|raider|outlaw|robber|highwayman|marauder|poacher|assassin|pirate",
 	"soldier": "guard|guardsman|watchman|soldier|mercenary|sellsword|knight|sentry|constable|sergeant|captain|officer",
 	"cultist": "cultist|acolyte|zealot|fanatic"}
+## What a world invents has no sculpt of its own, so it takes the nearest body to what it is
+## said to be. The earliest word wins: "a rat with a visor like a machine" is a rat.
+## Read against the 79 creatures of the first eleven forged worlds.
+const SHAPES := {
+	"street-thug": "gang (member|leader)|humanoid|human figure|android|scam|con artist|panhandler|thief|individual|motorcyclist|hacker|witch|vampire|medusa|woman|man",
+	"security-mech-cyber": "robots?|robotic|mech|exosuit|exoskeleton|machine(ry)?|clockwork|steam-powered|gears?|automaton",
+	"stone-golem": "golem|colossus|construct|gargoyle|animated armou?r|stone giant|statues?",
+	"scav-drone-cyber": "drones?|hover\\w*",
+	"razor-gull": "pigeons?|parakeets?|birds?|gulls?|crows?|ravens?|hawks?|harp(y|ies)|bats?|moths?|swarm-moths?|wings?|flyers?|feathers?",
+	"giant-rat": "rats?|rodents?|weasel\\w*|moles?|cats?|badgers?|vermin",
+	"wolf": "wolf|wolf-like|wolves|hounds?|dogs?|dog-like|jackals?|fox|fur|pack-hunter|pack predator|lions?|bears?",
+	"serpent": "eels?|eel-\\w+|worms?|wormlike|serpent\\w*|snakes?|fish|fish-like|sharks?|coils",
+	"horror": "tentac\\w+|tendril\\w*|kraken|squid|abyssal|gelatinous|horrors?",
+	"giant-spider": "spiders?|crabs?|scorpions?|insect\\w*|beetles?|bees|mantis|fleas?|flea-like|centipedes?",
+	"young-dragon": "dragons?|drakes?|wyverns?|hydra|hydra-like|lizards?|basilisk|crocodile",
+	"twig-blight": "treants?|treantlings?|trees?|tree-sap|branch\\w*|branch-like|bark|thorns?|vines?|roots?|fung\\w+|moss|lea(f|ves)|leaf-shrouded",
+	"slime": "slime|ooze|jelly|blob|sludge",
+	"skeleton": "skelet\\w+|bones?",
+	"zombie": "zombies?|husks?|husk-like|corpses?|undead|draugr|mummified",
+	"specter": "wraiths?|spect\\w+|ghost\\w*|spirits?|phantoms?|ethereal|wisps?|wispy|shadow\\w*|otherworld\\w*|illusions?"}
+## The same body in a city of chrome.
+const NEON := {"giant-rat": "chrome-rat-cyber", "wolf": "cyber-hound-cyber", "giant-spider": "stalker-rig-cyber",
+	"stone-golem": "security-mech-cyber", "zombie": "chrome-zombie-cyber", "skeleton": "chrome-zombie-cyber", "specter": "net-phantom-cyber"}
+static var _shapes := {}
+## A borrowed body takes a colour from the same words, so a frost stalker is not the grey wolf.
+const TINTS := {"frost\\w*|ice|icy|frozen|glacial|snow\\w*|winter": Color(0.72, 0.92, 1.25),
+	"embers?|fire|fiery|flam\\w+|burning|molten|lava": Color(1.3, 0.8, 0.6), "toxic|poison\\w*|venom\\w*|acid\\w*|fung\\w+|moss\\w*": Color(0.8, 1.12, 0.65),
+	"shadow\\w*|dark\\w*|black|night|abyssal": Color(0.6, 0.6, 0.75), "gold\\w*|brass|copper|bronze|rust\\w*": Color(1.2, 0.95, 0.68)}
 
-static func sculpt_of(nm: String) -> String:
-	var slug := str(Combat.bestiary_for(nm).get("slug", ""))
+static func tint_of(e: Dictionary) -> Color:
+	for words in TINTS:
+		if RegEx.create_from_string("(?i)\\b(%s)\\b" % words).search("%s %s" % [e.get("name", ""), e.get("desc", "")]) != null:
+			return TINTS[words]
+	return Color.WHITE
+
+## The body for a creature nobody has sculpted, by its words. Never "": a wrong guess is
+## still somebody standing there, and a flat card is not.
+static func shape_of(e: Dictionary, neon := false) -> String:
+	for part in ["desc", "name", "slug", "art"]:
+		var words := str(e.get(part, "")).replace("_", " ")
+		var first := words.length()
+		var got := ""
+		for body in SHAPES:
+			if not _shapes.has(body):
+				_shapes[body] = RegEx.create_from_string("(?i)\\b(%s)\\b" % SHAPES[body])
+			var hit := (_shapes[body] as RegEx).search(words)
+			if hit != null and hit.get_start() < first:
+				first = hit.get_start()
+				got = body
+		if got != "":
+			return str(NEON.get(got, got)) if neon else got
+	if not e.has("desc"):
+		return "street-thug"      # only a name, made up on the spot: most of those are people
+	return "wolf" if str(e.get("tier", "")) == "minor" else "ogre"
+
+
+static func sculpt_of(nm: String, foe := false) -> String:
+	var beast := Combat.bestiary_for(nm)
+	var slug := str(beast.get("slug", ""))
 	for who in FOLK:
 		if slug == "" and RegEx.create_from_string("(?i)\\b(%s)s?\\b" % FOLK[who]).search(nm):
 			slug = who
@@ -676,13 +734,19 @@ static func sculpt_of(nm: String) -> String:
 		own = own.replace("-space", "-cyber")
 	if ResourceLoader.exists(SCULPT % own):
 		return SCULPT % own
-	return SCULPT % LIKE.get(own, slug if slug in FOLK else own)
+	var kin := SCULPT % LIKE.get(own, slug if slug in FOLK else own)
+	if ResourceLoader.exists(kin) or (beast.is_empty() and not foe):
+		return kin
+	if beast.is_empty():
+		beast = {"name": nm}
+	var shape := shape_of(beast, WorldSkin.family_for_id(GameState.world_id()) in ["cyber", "space"])
+	return sculpt_of("Thug") if shape == "street-thug" else SCULPT % shape
 
 
 ## The body itself, in the round: you as you are dressed, a foe as it was sculpted.
 ## null when nobody has sculpted this one yet.
 func _figure(w: Dictionary, n: Node3D) -> Node3D:
-	var path := sculpt_of(str(w.get("as", w["name"])))      # a druid is the beast they became
+	var path := sculpt_of(str(w.get("as", w["name"])), not bool(w["ally"]))      # a druid is the beast they became
 	var pc: bool = str(w["id"]) == "pc" and not w.has("as")
 	var you: bool = pc and DisplayServer.get_name() != "headless"
 	if not you and (pc or not ResourceLoader.exists(path)):
@@ -715,6 +779,15 @@ func _figure(w: Dictionary, n: Node3D) -> Node3D:
 	# big ones are cut down a little, or an ogre hides everyone behind it.
 	var tall := 1.15 if bool(w["small"]) else (1.55 if int(w["span"]) == 1 else 1.25 * int(w["span"]))
 	body.scale = Vector3.ONE * minf(tall, 1.3 * int(w["span"]) / maxf(wide.x, wide.z))
+	if (path.contains("drone") or path.contains("gull")) and bool(w["up"]) and not bool(w.get("flat", false)):       # in the air until it is shot down
+		body.position.y = 0.6
+	var beast := Combat.bestiary_for(str(w.get("as", w["name"])))
+	if beast.is_empty() and not bool(w["ally"]):
+		beast = {"name": w["name"], "slug": "?"}
+	if beast.has("slug") and not path.get_file().begins_with(str(beast["slug"])):      # somebody else's body
+		var skin := body.mesh.surface_get_material(0).duplicate() as BaseMaterial3D
+		skin.albedo_color = tint_of(beast)
+		body.material_override = skin
 	turn.add_child(body)
 	return figure
 

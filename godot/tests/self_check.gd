@@ -4126,11 +4126,21 @@ func _sculpts() -> void:
 	for id in WorldSkin.BUILTIN:
 		GameState.character["world_id"] = id
 		var plain: bool = WorldSkin.BUILTIN[id] == "fantasy"
-		assert(ResourceLoader.exists(board.sculpt_of("Goblin Raider")) == plain, "%s has the wrong world's goblin" % id)
+		assert(board.sculpt_of("Goblin Raider").ends_with("/goblin.res") == plain, "%s has the wrong world's goblin" % id)
 		for nm in ["Weathered Thug", "Bandit", "City Guards", "Cutpurse"]:
 			assert(ResourceLoader.exists(board.sculpt_of(nm)), "%s has no figure for a %s" % [id, nm])
 	GameState.character["world_id"] = was
-	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", ""))) + board.FOLK.keys()
+	# What a forged world invents: a body for each, by its words, and always one there is.
+	for row in [["A hulking rat with a visor like a machine", "giant-rat"], ["A massive eel-like creature", "serpent"], ["Pigeons with copper leg bands", "razor-gull"],
+			["Small, ethereal wisps that swarm", "specter"], ["Colossal treant with bark as hard as stone", "twig-blight"], ["Nobody has seen it", "ogre"]]:
+		assert(board.shape_of({"desc": row[0]}) == row[1], "%s took the body of a %s" % [row[0], board.shape_of({"desc": row[0]})])
+	# One the storyteller makes up on the spot has no page, only a name.
+	assert(board.sculpt_of("Kelp Horror", true).ends_with("/horror.res") and ResourceLoader.exists(board.sculpt_of("Old Velm", true)), "a made-up foe is a flat card")
+	assert(not ResourceLoader.exists(board.sculpt_of("Raven")), "a companion called Raven became a bird")
+	for shape in board.SHAPES.keys() + board.NEON.values() + board.LIKE.values() + ["ogre", "wolf"]:
+		assert(ResourceLoader.exists(board.SCULPT % shape), "nobody has sculpted the %s that others borrow" % shape)
+	assert(board.tint_of({"name": "Frost Stalker"}) != Color.WHITE and board.tint_of({"name": "Stalker"}) == Color.WHITE, "a frost beast is not frosty")
+	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", ""))) + board.FOLK.keys() + board.SHAPES.keys()
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
 	assert(files.size() >= 40, "sculpts are missing: %s" % [files])
 	for f in files:

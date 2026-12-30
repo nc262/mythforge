@@ -24,7 +24,7 @@ GODOT = os.environ.get("GODOT") or os.path.expandvars(
     r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe"
     r"\Godot_v4.7-stable_win64_console.exe")
 
-BACKWARDS = {"giant-spider"}      # came out facing away: look at every new one from the front
+TURN = {"giant-spider": 180, "stalker-rig-cyber": 90, "combat-drone-cyber": 180, "horror": 270}      # degrees; came out facing elsewhere: look at every new one from the front
 
 
 def peel(raw: str, out: str) -> None:
@@ -97,7 +97,7 @@ def main(args: list) -> int:
         peel(raw, raw + ".peeled.glb")
         dst = os.path.join(OUT, slug + ".res")
         subprocess.run([GODOT, "--headless", "--log-file", raw + ".slim.log", "--path", os.path.join(ROOT, "godot"),
-                        "res://tools/slim_sculpt.tscn", "--", raw + ".peeled.glb", dst] + (["backwards"] if slug in BACKWARDS else []), check=True)
+                        "res://tools/slim_sculpt.tscn", "--", raw + ".peeled.glb", dst] + [str(TURN.get(slug, 0))], check=True)
     return 0
 
 

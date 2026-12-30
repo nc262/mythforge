@@ -1,17 +1,17 @@
 extends Node
 ## A raw sculpt (~290,000 faces, 11 MB) in, what a two-inch figure needs out: one Mesh
 ## resource with its skin inside, standing on y = 0, one unit tall, facing +Z.
-## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res [backwards]
+## Run by scripts/sculpt.py:  godot --headless res://tools/slim_sculpt.tscn -- raw.glb out.res [degrees to turn it]
 const FACES := 100000     # at 45,000 the skin smears across its seams
 const SKIN := 1024
 
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
-	get_tree().quit(0 if a.size() >= 2 and slim(a[0], a[1], a.has("backwards")) else 1)
+	get_tree().quit(0 if a.size() >= 2 and slim(a[0], a[1], float(a[2]) if a.size() > 2 else 0.0) else 1)
 
 
-func slim(from: String, to: String, backwards: bool) -> bool:
+func slim(from: String, to: String, degrees: float) -> bool:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED
@@ -32,7 +32,7 @@ func slim(from: String, to: String, backwards: bool) -> bool:
 	for i in pick:
 		box = box.expand(arrays[Mesh.ARRAY_VERTEX][i])
 	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
-	var turn := Basis(Vector3.UP, PI if backwards else 0.0)
+	var turn := Basis(Vector3.UP, deg_to_rad(degrees))
 	var at := {}
 	var idx := PackedInt32Array()
 	var pos := PackedVector3Array()

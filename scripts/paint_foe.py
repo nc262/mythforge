@@ -3,20 +3,20 @@
 
     python scripts/paint_foe.py kobold wolf ...      then look at them, then sculpt.py
 
-Uses a ComfyUI already running on this PC (127.0.0.1:8188) with FLUX.2 klein 4B (Apache-2.0),
-and leaves nothing in its output folder. Z-Image-Turbo took 19 s a step on this card. Pictures land in assets-cc0/trellis/in/<slug>.png.
+Uses the game's own painter: pwsh scripts/start-image-sdcpp.ps1 first. About 6 s each, and it
+gives the card back 20 s later. Pictures land in assets-cc0/trellis/in/<slug>.png.
 A second number after a slug (kobold:7) is the seed, for when the first is no good.
 """
+import base64
 import json
 import os
 import sys
 import time
-import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets-cc0", "trellis", "in")
-HOST = "http://127.0.0.1:8188"
+PAINTER = os.environ.get("PAINTER", "http://127.0.0.1:8189") + "/sdapi/v1/txt2img"
 # Thick, separate limbs: the sculptor guesses what it cannot see, and loses what is thin.
 STANCE = "Full body from head to toe, standing, seen from the front, limbs and weapon held clear of the body"
 BEAST = ("Wildlife photograph of the whole animal, all its feet flat on the floor, seen from the front quarter, "
@@ -26,7 +26,7 @@ STYLE = ("%s. %s, %s. Highly detailed realistic dark fantasy design, rich natura
          "colours, soft even studio light. A single figure alone, centred, on a plain flat light grey "
          "background, no ground, no scenery, no smoke, no text.")
 DESIGN = {"cyber": "cyberpunk character", "everyday": "present-day film character"}      # by how the slug ends
-BEASTS = ["giant-rat", "giant-spider", "wolf", "zombie-dog"]
+BEASTS = ["giant-rat", "giant-spider", "wolf", "zombie-dog", "chrome-rat-cyber", "cyber-hound-cyber"]
 # Heroes are painted in key colours, like a green screen: the board swaps blue for the
 # player's skin and green for their hair (scenes/combat/hero_skin.gdshader). Their fists
 # are empty, because the board puts whatever is equipped into them.
@@ -45,8 +45,19 @@ PLATE = ("Complete knight's plate armour of polished silver-grey steel covering 
          "blue or green in the armour")
 FISTS = ("Full body from head to toe, standing, seen from the front, feet apart, arms held a little away from the body, "
          "both hands closed into empty fists, no weapon, no gloves")
+DRONE = ("The whole flying machine in the air, seen from the front and a little above, solid thick chunky parts, "
+         "its fans closed round discs, no thin wires, no legs", "menacing")
+MACHINE = ("The whole machine standing on a flat floor, all its legs in view, seen from the front quarter and a little "
+           "above, solid thick chunky parts, nobody in it, no thin wires", "menacing")
 THING = "The whole object upright, seen flat from the front, nobody holding it"
-KIND = {"hero": (FISTS, "heroic"), "prop": (THING, "well made and well used"),
+KIND = {"scav-drone-cyber": DRONE, "combat-drone-cyber": DRONE, "taser-drone-cyber": DRONE,
+        "security-mech-cyber": MACHINE, "stalker-rig-cyber": MACHINE, "spider-tank-cyber": MACHINE,
+        "hero": (FISTS, "heroic"), "prop": (THING, "well made and well used"),
+        "serpent": ("The whole creature, its thick body coiled once on a flat floor, the thin pointed end of its tail lying on the floor in front of the coil, its smooth raised neck and head facing the viewer, seen from the front and a little to one side", "menacing"),
+        "stone-golem": (FISTS, "menacing"),
+        "horror": ("The whole creature resting on a flat floor on its own thick arms, all of them in view and spread apart, seen from the front and a little above", "menacing"),
+        "razor-gull": ("The whole bird in the air, both wings spread wide and held level, seen from the front and a little above, legs tucked in", "menacing"),
+        "specter": ("The whole figure floating upright, seen from the front, one solid piece from hood to hem, arms held a little out from the body", "menacing"),
         "slime": ("The whole creature resting on a flat floor, seen from the front", "menacing"),
         "young-dragon": ("Whole body in side three-quarter view, walking on all four legs like a lion, belly low, both wings clear of the body", "ferocious")}
 BODY = {
@@ -85,6 +96,12 @@ BODY = {
     "hobgoblin": "A tall disciplined hobgoblin soldier, dull brick-brown skin, flat nose, pointed ears, black top-knot, black and dark red lamellar armour, shoulder guards, armoured skirt, boots, a plain belt with nothing hanging from it, a straight longsword held out to the side in one fist, point down, the other hand an empty fist",
     "bugbear": "A hulking bugbear, a huge goblin-like brute with short smooth dark brown fur lying flat over heavy muscles, a paler leathery bear-like face, blunt nose, long pointed ears, fanged mouth, long heavy arms, a dark studded leather harness and hide loincloth, a big spiked wooden club held out to the side in one hand",
     "gnoll": "A lean savage gnoll, a humanoid with the head of a spotted hyena, open jaws, dark mane down the neck, spotted tan fur, scraps of leather and bone armour, clawed feet, holding a thick short spear upright in one hand",
+    # The bodies a forged world's own creatures borrow (SHAPES in scenes/combat/board_3d.gd): plain enough to pass for many.
+    "serpent": "One giant sea serpent, a very thick smooth eel body in dark slate green with a pale belly, a low fin ridge along the back, one blunt head with small cold eyes and a wide half-open jaw of short teeth",
+    "horror": "A studio photograph of one small clay model of a deep-sea monster and nothing else, a bulbous leathery grey-purple body with one great round toothed mouth and a few small yellow eyes above it, carried on eight thick tapering tentacles",
+    "razor-gull": "One huge fierce seabird of prey, thick white and slate-grey feathers, one large hooked yellow beak, hard orange eyes, broad thick wings with steel-grey edges, short tail",
+    "specter": "A ghost, a tall hooded figure of heavy pale blue-grey cloth like wet stone, a gaunt pale face with glowing white eyes deep in the hood, long sleeves with thin grey hands, the robe narrowing below into one thick trailing tail, no legs, no weapon",
+    "stone-golem": "A massive golem of rough grey granite blocks fitted into a broad man-shaped body, thick arms and legs, heavy stone fists, a small square head with two glowing amber eyes, patches of moss, a carved round rune on the chest",
     "wight": "An armoured undead warrior king, withered blue-grey face with glowing ice-blue eyes, long thin white hair, dented iron crown, blackened ornate plate and rusted chainmail, tattered dark cloak, a notched longsword held low in one hand",
     "minotaur": "A massive minotaur, head of a black bull with two wide curved horns and a brass nose ring, huge muscular torso with dark brown fur, leather and iron belt, short hide kilt, hooves, a great double-bladed axe held in one hand",
     "street-thug": "A burly broken-nosed human street thug, shaved head, heavy stubble, thick neck, sleeveless dark brown leather jerkin over a dirty cream shirt with rolled sleeves, wide belt, rough grey trousers, heavy boots, a short thick wooden club held out to the side in one fist, the other hand a fist",
@@ -97,6 +114,19 @@ BODY = {
     "razor-ganger-cyber": "A lean vicious human woman of a neon future street gang, short bright magenta mohawk, cropped black leather jacket with spiked shoulders, black armoured trousers, knee guards, heavy boots, thick steel claw blades in place of her fingers, both hands held out to the sides",
     "corp-assassin-cyber": "A calm human corporate assassin of a neon future city, smooth black visor covering the eyes, short neat black hair, fitted charcoal-black armoured suit with thin glowing cyan lines, black gloves and boots, a short compact black pistol held low in one hand",
     "script-kiddie-cyber": "A lanky unarmed young adult hacker of a neon future city, scruffy chin stubble, oversized bright yellow hooded jacket with the hood up, big glowing goggles, baggy black trousers, chunky white trainers, one hand an empty open palm, the other hand holding a thick chunky computer tablet, no gun, no weapon",
+    "scav-drone-cyber": "A small junk-built scavenger quadcopter drone, a rusty patched-together box body with one big round orange camera eye, four thick round fan pods at the corners, yellow and rust-red mismatched panels, a stubby two-pronged taser under the nose",
+    "combat-drone-cyber": "A sleek military attack drone, a wide light steel-grey armoured body like a flat beetle, one glowing red sensor slit across the front, two big round fan pods left and right, one short thick gun barrel under the nose, bold orange hazard stripes",
+    "taser-drone-cyber": "A battered police riot-control drone, a rounded white and blue armoured body the shape of a fat disc, red and blue lamps on top, one glowing blue eye in front, a black loudspeaker, two short thick stun prongs glowing electric blue, scratched paint",
+    "security-mech-cyber": "A hulking two-legged corporate security robot with no pilot, two tons, boxy white and dark grey armour with yellow warning stripes, a small wide head with one glowing amber visor, one thick short autocannon for each forearm, two heavy legs with broad flat feet",
+    "stalker-rig-cyber": "A spider-legged hunting camera robot, exactly six thick jointed dark steel legs spread out evenly in a circle, a small round body on top, one huge round glass camera lens glowing violet",
+    "spider-tank-cyber": "A massive old military walking tank, exactly four thick armoured legs like a spider spread to the four corners, a low wide angular olive-grey hull, one turret on top with one long thick cannon pointing forward, chipped paint, moss and rust, a dim red sensor",
+    "chrome-rat-cyber": "One single large city rat rebuilt with metal, side three-quarter view, exactly four legs, dark mangy fur with bare chrome steel plates over the shoulder and back, a chrome jaw with big metal front teeth, one glowing green eye, a thick segmented steel tail",
+    "cyber-hound-cyber": "Side profile of a lone robotic doberman walking to the left, a lean black steel body with some short black fur on the neck and belly, four sturdy mechanical dog legs, a long snout with a heavy titanium jaw and steel teeth, one glowing orange eye, pointed ears, short tail",
+    "chrome-zombie-cyber": "A shambling dying man whose metal implants took over, grey sickly skin, half of the face and one whole arm raw chrome steel, a blank stare with one dead white eye and one glowing cyan eye, torn dirty hospital-green shirt and dark trousers, bare feet, both arms reaching forward and apart",
+    "net-phantom-cyber": "An unarmed hooded ghost made of solid glowing blue light, wearing one long heavy hooded robe in one piece down to the floor, its surface patterned with square digital pixels and circuit lines, no face, only two bright white eyes, two big open empty hands with thick fingers held out low to the sides, nothing loose or floating around it",
+    "black-ice-cyber": "A tall menacing faceless warrior made of sharp facets of frosted steel-blue ice with white frosted edges, wide glowing pale cyan cracks across the whole body, broad jagged shoulders, one arm ending in a long thick crystal blade held out to the side, the other hand a big clawed fist",
+    "vat-brute-cyber": "A gigantic lab-grown soldier, enormously muscular hairless pale greyish-pink body, tiny bald head sunk between the shoulders, a black steel muzzle over the mouth, thick black collar, black armoured shorts, a barcode tattoo on the chest, huge bare fists, thick bare feet",
+    "ai-warden-cyber": "The robot body of a building's rogue computer, a tall broad dark steel torso like a server cabinet with rows of small red lights, a smooth blank glossy black screen for a head with one big glowing red circle on it, two long heavy mechanical arms with three-fingered steel claws, two thick steel legs",
     "street-thug-everyday": "A burly present-day human street thug, shaved head, heavy stubble, black bomber jacket zipped up, grey hooded sweatshirt, dark blue jeans, work boots, a wooden baseball bat held out to the side in one fist, the other hand a fist",
     "road-rager-everyday": "A furious flushed present-day middle-aged man scowling with his mouth shut, brown moustache, thick build, baseball cap, orange and grey checked flannel shirt with rolled sleeves over a white cotton T-shirt, blue jeans, brown work boots, a short heavy steel spanner raised in front of his shoulder in one fist, the other hand a fist",
     "stalker-everyday": "A creepy pale present-day man, a dark grey rain jacket closed to the chin with the hood up, shadowed staring eyes, black trousers, black shoes, black gloves, shoulders hunched, a kitchen knife held low in one hand",
@@ -106,55 +136,20 @@ BODY = {
 }
 
 
-def ask(path: str, body: dict = None) -> bytes:
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(HOST + path, data, {"Content-Type": "application/json"})
-    return urllib.request.urlopen(req, timeout=30).read()
-
-
-def graph(words: str, seed: int) -> dict:
-    def n(kind: str, **inputs) -> dict:
-        return {"class_type": kind, "inputs": inputs}
-    return {
-        "unet": n("UNETLoader", unet_name="flux-2-klein-4b.safetensors", weight_dtype="default"),
-        "clip": n("CLIPLoader", clip_name="qwen_3_4b.safetensors", type="flux2", device="default"),
-        "vae": n("VAELoader", vae_name="flux2-vae.safetensors"),
-        "yes": n("CLIPTextEncode", clip=["clip", 0], text=words),
-        "no": n("ConditioningZeroOut", conditioning=["yes", 0]),
-        "blank": n("EmptyFlux2LatentImage", width=1024, height=1024, batch_size=1),
-        "noise": n("RandomNoise", noise_seed=seed),
-        "steps": n("Flux2Scheduler", steps=4, width=1024, height=1024),
-        "how": n("KSamplerSelect", sampler_name="euler"),
-        "guide": n("CFGGuider", model=["unet", 0], positive=["yes", 0], negative=["no", 0], cfg=1.0),
-        "paint": n("SamplerCustomAdvanced", noise=["noise", 0], guider=["guide", 0], sampler=["how", 0],
-                   sigmas=["steps", 0], latent_image=["blank", 0]),
-        "decode": n("VAEDecode", samples=["paint", 0], vae=["vae", 0]),
-        "show": n("PreviewImage", images=["decode", 0]),
-    }
-
-
 def main(args: list) -> int:
     wanted = [(a.split(":")[0], int(a.partition(":")[2] or 1)) for a in args]
     if not wanted or any(s not in BODY for s, _ in wanted):
         sys.exit(__doc__ + "\nDescribed so far: " + ", ".join(BODY))
     os.makedirs(OUT, exist_ok=True)
-    jobs = [(s, json.loads(ask("/prompt", {"prompt": graph(STYLE.replace("dark fantasy", DESIGN.get(s.split("-")[-1], "dark fantasy")) % (BODY[s], *(KIND.get(s) or KIND.get(s.split("-")[0], (BEAST if s in BEASTS else STANCE, "menacing")))), seed)}))["prompt_id"]) for s, seed in wanted]
-    for slug, job in jobs:
-        t = time.time()
-        while True:
-            done = json.loads(ask("/history/" + job)).get(job)
-            if done and done["status"]["status_str"] == "error":
-                sys.exit("%s: %s" % (slug, done["status"]["messages"][-1]))
-            if done and done.get("outputs"):
-                break
-            if time.time() - t > 1800:       # the queue ahead of it counts too
-                sys.exit(slug + ": no picture after half an hour")
-            time.sleep(1)
-        pic = done["outputs"]["show"]["images"][0]
+    for slug, seed in wanted:
+        t, last = time.time(), slug.split("-")[-1]
+        how = KIND.get(slug) or KIND.get(slug.split("-")[0], (BEAST if slug in BEASTS else STANCE, "menacing"))
+        words = STYLE.replace("dark fantasy", DESIGN.get(last, "dark fantasy")) % (BODY[slug], *how)
+        req = urllib.request.Request(PAINTER, json.dumps({"prompt": words, "seed": seed, "width": 1024, "height": 1024}).encode(),
+                                     {"Content-Type": "application/json"})
         with open(os.path.join(OUT, slug + ".png"), "wb") as f:
-            f.write(ask("/view?" + urllib.parse.urlencode(pic)))
+            f.write(base64.b64decode(json.load(urllib.request.urlopen(req, timeout=300))["images"][0]))
         print("painted %s in %.0fs" % (slug, time.time() - t), flush=True)
-    ask("/free", {"unload_models": True, "free_memory": True})     # the sculptor needs the card next
     return 0
 
 
