@@ -171,8 +171,7 @@ done`.
   (top-k/top-p/temperature). When truncation leaves no grammar-valid token,
   llama.cpp throws a C++ exception across the FFI boundary and Rust aborts.
   Upstream issues #421 and #487, fixed by PR #644.
-- **Fix:** bump the pin in `scripts/fetch_nobodywho.py` **and**
-  `installer/clean-room/check-downloads.ps1`, delete
+- **Fix:** bump the pin in `scripts/fetch_nobodywho.py`, delete
   `godot/addons/nobodywho/libnobodywho-*.dll`, re-run the fetch. **Never pin
   below v9.6.0.**
 - **The confound that cost six local runs.** It looked like "explicit

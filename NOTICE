@@ -17,7 +17,11 @@ auth, sessions, presets, model and endpoint management, galleries and their
 supporting services have been removed. What ships is a Godot game that runs its
 own language model in-process, and a small set of art tooling.
 
-Third-party runtime components are credited in ACKNOWLEDGMENTS.md.
+Llama 3.1 is licensed under the Llama 3.1 Community License, Copyright © Meta
+Platforms, Inc. All Rights Reserved.
+
+Third-party runtime components are credited in ACKNOWLEDGMENTS.md. Their licences
+are in the licenses folder.
 
 This NOTICE file is provided for attribution. It does not modify the terms of
 the MIT License under which this software is distributed.

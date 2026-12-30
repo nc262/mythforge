@@ -16,6 +16,9 @@ const Board := preload("res://scenes/combat/board_3d.gd")
 const TRIES := 3
 const LONGEST := 900.0        # seconds for one sculpt, on a slow card
 
+## The light set (docs/Creation.md). All of them, or it is still arriving.
+const MODELS := ["dinov3", "birefnet", "ss_flow", "ss_dec", "shape_flow_512", "shape_dec", "tex_flow_512", "tex_dec"]
+
 var line := ""                # what is happening, for the page to show
 var _todo: Array = []         # [world id, creature, make it even if it has one]
 var _pid := -1
@@ -28,7 +31,7 @@ func kit() -> String:
 	var here := OS.get_executable_path().get_base_dir()
 	for dir in [here.path_join("trellis"), here.path_join("../assets-cc0/trellis"),
 			ProjectSettings.globalize_path("res://").path_join("../assets-cc0/trellis")]:
-		if FileAccess.file_exists(dir.path_join("bin/trellis-cli.exe")) and FileAccess.file_exists(dir.path_join("models/shape_flow_512.gguf")):
+		if FileAccess.file_exists(dir.path_join("bin/trellis-cli.exe")) and MODELS.all(func(m): return FileAccess.file_exists(dir.path_join("models/%s.gguf" % m))):
 			return dir.simplify_path()
 	return ""
 

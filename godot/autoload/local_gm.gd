@@ -174,6 +174,8 @@ func why_unavailable() -> String:
 	if not ClassDB.class_exists(CLASS_CHAT):
 		return "the NobodyWho extension is not installed"
 	if model_file() == "":
+		if Kit.on:
+			return "it is still on its way to this PC"
 		return "no .gguf model in %s" % ProjectSettings.globalize_path(MODEL_DIR)
 	return ""
 

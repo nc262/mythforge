@@ -70,6 +70,8 @@ func _ready() -> void:
 	Art.art_ready.connect(func(k):
 		if str(k) == "env-hall" and $KeyArt.texture == Ui.menu_art("table"):
 			$KeyArt.texture = Art.texture_for("env-hall"))
+	if Kit.root != "" and not Api.test_mode:
+		_title.add_sibling(preload("res://scenes/ui/kit_panel.gd").new(_title))      # what is still on its way
 	_boot_cinematic()
 	_refresh()
 
@@ -769,6 +771,11 @@ func _show_settings() -> void:
 	credits.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	credits.pressed.connect(_show_music)
 	_content.add_child(credits)
+	var built := Label.new()              # their licences ask for the first line, in sight
+	built.text = "Built with Llama. Also at work: FLUX.2 klein, Qwen3, TRELLIS.2, DINOv3, whisper, NobodyWho. See the licenses folder beside the game."
+	built.theme_type_variation = "HintLabel"
+	built.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(built)
 	var motion := CheckButton.new()
 	motion.text = "Reduce motion — calmer, fewer animations"
 	motion.button_pressed = bool(cfg.get_value("settings", "reduce_motion", false))

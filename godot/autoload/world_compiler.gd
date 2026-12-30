@@ -128,6 +128,13 @@ func _index_baked_worlds() -> void:
 				_zips[f.get_basename()] = dir.path_join(f)
 
 
+## A world that has just arrived, while the game is running.
+func take_in(zip: String) -> void:
+	var id := zip.get_file().get_basename()
+	_zips[id] = zip
+	_unpacked.erase(id)
+
+
 ## Unpack-on-demand. Called from world_dir(), which every accessor already goes
 ## through, so there is exactly one choke point and no caller has to remember.
 func _ensure_unpacked(world_id: String) -> void:

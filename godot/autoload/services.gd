@@ -217,5 +217,16 @@ func _script_candidates() -> Array:
 		repo.path_join("scripts/start-image-sdcpp.ps1")]
 
 
+## Is the painter on this PC already, somewhere Kit did not put it? The same two places
+## the launcher script looks first: where the old installer wrote down, and next door.
+func painter_elsewhere() -> bool:
+	var here := OS.get_executable_path().get_base_dir()
+	for dir in [FileAccess.get_file_as_string(here.path_join("image-engine.path")).strip_edges() if FileAccess.file_exists(here.path_join("image-engine.path")) else "",
+			here.path_join("../stable-diffusion.cpp")]:
+		if dir != "" and FileAccess.file_exists(dir.path_join("sd-server.exe")) and FileAccess.file_exists(dir.path_join("models/flux2-vae.safetensors")):
+			return true
+	return false
+
+
 func _pid_path() -> String:
 	return OS.get_environment("TEMP").path_join("mythforge-sd-8189.pid")

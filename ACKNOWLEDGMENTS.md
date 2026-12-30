@@ -13,7 +13,8 @@ issue — it will be corrected promptly.
 
 - **[NobodyWho](https://github.com/nobodywho-ooo/nobodywho)** — the GDExtension
   that runs a language model inside the game: chat, embeddings, reranking and
-  speech-to-text. **MIT License.** This is what makes the Game Master, campaign
+  speech-to-text. **EUPL 1.2**, shipped unchanged; its source is at that address and its
+  licence is in [licenses/](licenses/NobodyWho-EUPL-1.2.txt). This is what makes the Game Master, campaign
   memory and voice input local; there is no server behind them.
 
 - **[llama.cpp](https://github.com/ggml-org/llama.cpp)** by Georgi Gerganov and
@@ -23,6 +24,9 @@ issue — it will be corrected promptly.
 - **[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)** by
   leejet and contributors — the image engine, run as a separate local process
   serving the OpenAI image API on `127.0.0.1:8189`. **MIT License.**
+
+- **[trellis.cpp](https://github.com/pwilkin/trellis.cpp)** by Piotr Wilkin — turns a
+  painting into a 3D figure, one short-lived process per figure. **MIT License.**
 
 ## Models on the battlefield
 
@@ -50,8 +54,12 @@ Painted for the game on a local PC with **FLUX.2 klein 4B** by Black Forest Labs
 
 ## Language, speech and image models
 
-Downloaded at install time, not redistributed with the game. Each carries its own
-license, worth reading if you plan to distribute what you make with it:
+**Built with Llama.** Llama 3.1 is licensed under the Llama 3.1 Community License, Copyright
+© Meta Platforms, Inc. All Rights Reserved.
+
+The game fetches these for the player from their public addresses
+([godot/data/kit.json](godot/data/kit.json)); their licences come with Setup, in
+[licenses/](licenses/). Worth reading if you plan to distribute what you make with them:
 
 | Model | Used for | License |
 |---|---|---|
@@ -60,6 +68,9 @@ license, worth reading if you plan to distribute what you make with it:
 | whisper.cpp `ggml-base.en` | voice input | MIT |
 | FLUX.2 klein 4B by Black Forest Labs, with its VAE | art | Apache-2.0 |
 | Qwen3 4B by Alibaba Cloud (GGUF) | reads the painter its prompt | Apache-2.0 |
+| TRELLIS.2 by Microsoft ([GGUF by ilintar](https://huggingface.co/ilintar/trellis2-gguf)) | 3D figures | MIT |
+| DINOv3 by Meta, inside the above | shows the sculptor the painting | DINOv3 License |
+| BiRefNet by Peng Zheng, inside the above | cuts the creature out of its painting | MIT |
 
 ## Python art tooling
 

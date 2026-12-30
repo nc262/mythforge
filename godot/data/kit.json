@@ -1,0 +1,180 @@
+[
+ {
+  "brings": "story",
+  "what": "narrator",
+  "to": "user://models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+  "url": "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+  "size": 4920739232,
+  "sha256": "7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c"
+ },
+ {
+  "brings": "story",
+  "what": "memory",
+  "to": "user://models/nomic-embed-text-v1.5.Q4_K_M.gguf",
+  "url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q4_K_M.gguf",
+  "size": 84106624,
+  "sha256": "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/embervale.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/embervale.zip",
+  "size": 545058447,
+  "sha256": "be157dd9b31b24ca5af5f208dda44ac109cd3e936e94cd336452c108002d3b70"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/saltmarsh.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/saltmarsh.zip",
+  "size": 568601999,
+  "sha256": "6af95d2162a6bfe5dde06544d0a40a6f390f3036c430d10e0d3eb2396ed874c5"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/neonspire.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/neonspire.zip",
+  "size": 529547131,
+  "sha256": "9209842a155032c6c5a8d1efbed7b157cd2fc9e037d23857f487cf7768e883b4"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/fimbulreach.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/fimbulreach.zip",
+  "size": 496848692,
+  "sha256": "be717824c03435efcf0db728388ac80543ebbc5138343de8d36c6244a60bcba9"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/brasshaven.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/brasshaven.zip",
+  "size": 469264238,
+  "sha256": "79dd6f713147fa4d7b74979b5306457b8a4270e341a1a10e80cc2f55114513f1"
+ },
+ {
+  "brings": "worlds",
+  "what": "world",
+  "to": "app://baked/everyday.zip",
+  "url": "https://github.com/nc262/mythforge/releases/download/v1.1.0-pre/everyday.zip",
+  "size": 509598014,
+  "sha256": "6315edc8fdf9605ceef2843a1db0aa9f673a0b8002f1b08d3a18055ccb0939ef"
+ },
+ {
+  "brings": "voice",
+  "what": "voice",
+  "to": "user://models/ggml-base.en.bin",
+  "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin",
+  "size": 147964211,
+  "sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"
+ },
+ {
+  "brings": "painter",
+  "what": "painter",
+  "to": "app://stable-diffusion.cpp/models/flux-2-klein-4b-Q4_0.gguf",
+  "url": "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+  "size": 2460378560,
+  "sha256": "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4"
+ },
+ {
+  "brings": "painter",
+  "what": "painter",
+  "to": "app://stable-diffusion.cpp/models/Qwen3-4B-Q4_0.gguf",
+  "url": "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_0.gguf",
+  "size": 2375773472,
+  "sha256": "92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a"
+ },
+ {
+  "brings": "painter",
+  "what": "painter",
+  "to": "app://stable-diffusion.cpp/models/flux2-vae.safetensors",
+  "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/vae/diffusion_pytorch_model.safetensors",
+  "size": 168120878,
+  "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04"
+ },
+ {
+  "brings": "painter",
+  "what": "painter",
+  "to": "app://stable-diffusion.cpp/sd-server.exe",
+  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-win-vulkan-x64.zip",
+  "size": 23999917,
+  "sha256": "8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a",
+  "unpack": true
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/dinov3.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/dinov3.gguf",
+  "size": 323657920,
+  "sha256": "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/birefnet.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/birefnet.gguf",
+  "size": 882749024,
+  "sha256": "10c5dd4dcac904cf81c9a16180eb66f167dd52ab55867f54a44567b0b2babbc1"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/ss_flow.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/ss_flow.gguf",
+  "size": 1376059040,
+  "sha256": "ea6d8a42b20661a5c6a52e5ffbdc1df7aca9b212792193873b418c69f871422c"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/ss_dec.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/ss_dec.gguf",
+  "size": 147379392,
+  "sha256": "2790b5eecb261cc877d9bf175ce2bd6dd48cd65be8c042c5f5bc023dfca01cf7"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/shape_flow_512.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/shape_flow_512.gguf",
+  "size": 1376125952,
+  "sha256": "29b639f4ff22ded8f91b619376a835f64b9874b0ebcadb9ac6c305195bf5d1f9"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/shape_dec.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/shape_dec.gguf",
+  "size": 881361568,
+  "sha256": "0de7c7a675022dd8696d526a9279e5a50b2a35c8a79452f434a72dc53d40f169"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/tex_flow_512.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/tex_flow_512.gguf",
+  "size": 1376178176,
+  "sha256": "389a2cbdda59d53b21e5989650d9d36b7ac603266eaef06712cd07a9fc377210"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/models/tex_dec.gguf",
+  "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/tex_dec.gguf",
+  "size": 881344576,
+  "sha256": "88b4fced46455e02f316664d5c43584a311921dd9a1cdc1b7b7d981cca9214d4"
+ },
+ {
+  "brings": "sculptor",
+  "what": "sculptor",
+  "to": "app://trellis/bin/trellis-cli.exe",
+  "url": "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1/trellis-vulkan-windows-x64.zip",
+  "size": 14131887,
+  "sha256": "d6c70678635f5367f9aa93261e9310e7c0c327ca8395399cf2ef869ccc2e72ba",
+  "unpack": true
+ }
+]

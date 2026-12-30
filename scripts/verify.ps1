@@ -253,24 +253,9 @@ if ($Audit) {
 	Invoke-Harness -Scene 'body_audit' -Token 'BODY-AUDIT OK' -Windowed
 }
 
-# ── The first-run script, which is not the game but ships with it ────────────
-# Offline, no network, a few seconds. It belongs in the gate because the download
-# is the one part of this project a harness could never see: the code can be
-# perfect and the thing a stranger installs still broken.
-Write-Host "`n── check-bootstrap " -NoNewline -ForegroundColor Cyan
-$bootLog = Join-Path ([IO.Path]::GetTempPath()) "mythforge-$PID-bootstrap.log"
-# PL-11: it probes whatever exe sits in dist/ with `--mf-worlds`, and a months-old
-# build that does not know the flag starts the game headless and never quits —
-# the 2026-08-17 hang. Normal run: 2.2 s.
-$null = Invoke-Bounded -File pwsh -Log $bootLog -TimeoutSec 120 `
-	-Arguments @('-NoProfile', '-File', "$repo\installer\check-bootstrap.ps1")
-if ((Get-Content $bootLog -Raw) -match 'BOOTSTRAP-CHECK OK') {
-	Write-Host 'BOOTSTRAP-CHECK OK' -ForegroundColor Green
-} else {
-	Write-Host 'FAILED' -ForegroundColor Red
-	$failed += 'check-bootstrap'
-	Get-Content $bootLog | Select-String 'FAIL' | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkRed }
-}
+# ── The one download, which no harness could see until it moved into the game ─
+# Against a web server of its own that hangs up, sends rubbish and refuses. No internet, 11 s.
+Invoke-Harness -Scene 'kit_probe' -Token 'KIT-PROBE OK' -TimeoutSec 120
 
 # ── INVARIANT: --vae-tiling is load-bearing, not tuning ──────────────────────
 # Without it the VAE decode asks for a Vulkan buffer past this device's limit and

@@ -32,8 +32,8 @@ $GODOT --headless --path godot res://tests/bench_gm.tscn        # latency + repe
 | `ui_playthrough` | a scripted game through the real scenes: loot → equip → damage → combat → level-up → save | quality of the narration (there is none — replies are scripted) |
 | `local_stack` | the model actually answers, with schemas honoured and concurrent calls kept apart | timing under load |
 | `bench_gm` | turn latency and repetition across many turns | correctness of the rules underneath |
-| `clean-room` | that a **stranger** can fetch all 13 downloads a first run needs | that any of it runs — no GPU, no Vulkan, no Windows in the container |
-| `check-bootstrap` | every decision `bootstrap.ps1` makes: the repair path skips worlds by name, missing ones are listed, `baked\` is created, an unreadable zip is caught, an incomplete payload throws | the ~10 GB fetch itself — that is `scripts/install.ps1` and it needs a clean machine |
+| `clean-room` | that a **stranger** can fetch all 22 files in `kit.json`, each the exact size and able to be carried on from the middle | that any of it runs — no GPU, no Vulkan, no Windows in the container |
+| `kit_probe` | the one download (`kit.gd`) against a server that hangs up halfway, sends rubbish, refuses, and cannot resume; pausing, a second copy of the game, unpacking | the 20 GB itself, and that an engine runs once it is there: both need a clean PC |
 
 ## The two that need a window
 
@@ -209,8 +209,8 @@ pwsh scripts/start-image-sdcpp.ps1
 ## The clean room
 
 ```bash
-pwsh installer/clean-room/run.ps1              # the published release
-pwsh installer/clean-room/run.ps1 -Tag v1.0.0  # any tag
+pwsh installer/clean-room/run.ps1            # every file the game fetches
+pwsh installer/clean-room/run.ps1 -Release   # + Setup in the latest release
 ```
 
 Docker, the stock PowerShell image, no Dockerfile. The container is the *point*,
@@ -251,8 +251,7 @@ Mythforge.exe --headless --mf-worlds
 
 Prints the search paths, lists what it found, opens each archive, checks for
 `world.json`, and exits non-zero if any of that fails. Run it on every artifact
-before publishing; `installer/bootstrap.ps1` runs it after a first-run install
-for the same reason.
+before publishing.
 
 ## Two laws that came from being burned
 

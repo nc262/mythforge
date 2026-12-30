@@ -38,9 +38,10 @@ and it is why the numbers on your sheet can be trusted.
 ## Install & play
 
 Download **`Mythforge-Setup.exe`** from the
-[latest release](../../releases/latest), run it, and click through. First launch
-downloads the game, the models and the art engine for your machine — budget a
-one-time ~10 GB and a coffee. After that it opens straight into the Hall.
+[latest release](../../releases/latest), run it, and click through. The game opens at
+once and fetches the rest itself, behind one bar: the storyteller, the worlds, the
+painter and the sculptor, about 21 GB, once. You can play after the first quarter of it.
+It carries on where it stopped if the line breaks or you close the game.
 
 > **Windows will warn you, and it is right to.** The installer is not
 > code-signed — a certificate costs a few hundred dollars a year, which this
@@ -48,8 +49,8 @@ one-time ~10 GB and a coffee. After that it opens straight into the Hall.
 > **More info → Run anyway**. If that trade is not one you want to make, build
 > from source below — it is the same game, and you can read every line first.
 
-Everything fetched comes from official sources: HuggingFace for the models,
-GitHub for stable-diffusion.cpp and the NobodyWho extension.
+Every address, size and fingerprint is in [godot/data/kit.json](godot/data/kit.json), and
+a file that does not match is thrown away. **Built with Llama.**
 
 ## From source
 
@@ -71,7 +72,7 @@ is how much VRAM there is.
 |---|---|---|---|
 | CPU | any 4-core | any modern 6-core | any modern 6-core |
 | RAM | 16 GB | 16 GB | 32 GB |
-| Disk | 15 GB | 15 GB | ~45 GB |
+| Disk | 25 GB | 25 GB | 25 GB |
 | VRAM | none — runs on CPU, slowly | 8 GB (the narrator stays resident) | 12 GB |
 
 A half-offloaded model is the single largest cost per turn, which is why 8 GB is

@@ -52,6 +52,11 @@ $repo = Split-Path -Parent $PSScriptRoot
 $sib  = Split-Path -Parent $repo
 
 if (-not $Exe) {
+  # What the game fetched for itself (kit.gd). The exe is the last file of it to arrive.
+  $own = Join-Path $repo 'stable-diffusion.cpp\sd-server.exe'
+  if (Test-Path $own) { $Exe = $own }
+}
+if (-not $Exe) {
   # WHAT THE INSTALLER WROTE DOWN, first and without argument. Everything below
   # this is a search, and a search is what you do when nobody told you. The
   # installer knows exactly where it put the engine — including when the player

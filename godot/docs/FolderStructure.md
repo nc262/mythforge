@@ -19,7 +19,7 @@ mythforge/
 │   ├── spike3d/               # 3D character spike — not in the shipped path
 │   └── tests/                 # the harnesses (see Testing.md)
 ├── scripts/                   # developer tooling: art bakes, engine fetchers, installer
-├── installer/                 # Inno Setup script + bootstrap for a clean machine
+├── installer/                 # Inno Setup script; the game fetches the rest (kit.gd)
 ├── docs/                      # repo-level notes: code style, troubleshooting
 ├── build/                     # third-party 3D asset packs (local, gitignored)
 ├── dist/                      # export output (gitignored)

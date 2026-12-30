@@ -1,25 +1,14 @@
-; Mythforge-Setup.iss — the one-click installer.
+; Mythforge-Setup.iss: the one file a friend downloads.
 ;
-; Compile with Inno Setup 6 (free: https://jrsoftware.org/isdl.php):
-;     iscc /DClientUrl="https://github.com/<you>/mythforge/releases/download/vX/Mythforge.exe" installer\Mythforge-Setup.iss
-; Output: installer\Output\Mythforge-Setup.exe — the single file a friend downloads.
+;   pwsh scripts/verify.ps1          (makes dist\Mythforge.exe)
+;   iscc installer\Mythforge-Setup.iss   → installer\Output\Mythforge-Setup.exe
 ;
-; What the friend does: download this one .exe, double-click, click through.
-; It lays down the launcher and the setup scripts; a first-run step then fetches
-; the game, its models and the image engine for their machine.
-;
-; Everything heavy — the ~510 MB game, its six ~500 MB world packages, the
-; ~4.6 GB narrator model and the ~6.5 GB art checkpoint — is fetched at first
-; run from official sources, so this installer itself stays in the tens of MB.
-;
-; The worlds are SEPARATE downloads that land in {app}\baked, not cargo inside
-; the exe. A bundled build was 3.02 GB, over GitHub's 2 GiB asset cap.
+; It carries the game itself. Everything else, 20 GB of it, the game fetches behind one bar
+; (godot/autoload/kit.gd), because a download that size has to survive a broken line and a
+; closed lid, and nothing in Inno Setup's notes says its own downloads do.
 
-; Compiles with Inno Setup 6 or 7 — nothing here uses a 7-only directive.
-#ifndef ClientUrl
-  #define ClientUrl "https://github.com/nc262/mythforge/releases/latest/download/Mythforge.exe"
-#endif
-#define AppVer "1.0.0"
+#define AppVer "1.2.0"
+#define Dist "..\dist"
 
 [Setup]
 AppName=Mythforge
@@ -27,67 +16,92 @@ AppVersion={#AppVer}
 AppPublisher=Mythforge
 DefaultDirName={localappdata}\Mythforge
 DefaultGroupName=Mythforge
-; Per-user install → no admin prompt, and the app dir is writable, which the
-; first-run download needs.
+; Per-user, so no admin prompt and a folder the game may write in: it needs both.
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; curl.exe, which does the fetching, came with this Windows 10.
+MinVersion=10.0.17134
+; What the game will fetch, so Setup asks for the room before it starts.
+ExtraDiskSpaceRequired=21600000000
+InfoBeforeFile=before.txt
 OutputDir=Output
 OutputBaseFilename=Mythforge-Setup
-Compression=lzma2/max
-SolidCompression=yes
+; The game is mostly music and pictures, squeezed already.
+Compression=lzma2/fast
+SolidCompression=no
 WizardStyle=modern
-UninstallDisplayIcon={app}\icon.ico
+SetupIconFile=..\godot\icon.ico
+UninstallDisplayIcon={app}\Mythforge.exe
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "setupnow";    Description: "Download & configure everything now (game, models, art engine — needs internet, ~10 GB)"; GroupDescription: "First-time setup:"
+
+[InstallDelete]
+; What the installer before this one left: its scripts opened console windows, and its
+; launcher looked for the game in the wrong folder.
+Type: files; Name: "{app}\installer\bootstrap.ps1"
+Type: files; Name: "{app}\installer\mythforge.ps1"
+Type: files; Name: "{app}\scripts\install.ps1"
 
 [Files]
-; The launcher and the setup scripts, and nothing heavy. The Godot project is
-; excluded because players get the exported exe, not the source — but its icon
-; ships, because the shortcuts point at it.
-; Excludes __pycache__: `recursesubdirs` otherwise sweeps compiled bytecode from
-; whatever this dev box last ran into the installer a stranger downloads.
-Source: "..\scripts\*"; DestDir: "{app}\scripts"; Flags: recursesubdirs createallsubdirs; Excludes: "__pycache__,*.pyc"
-Source: "..\installer\*.ps1"; DestDir: "{app}\installer"
+Source: "{#Dist}\Mythforge.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The storyteller's runtime. Without it beside the exe there is no storyteller at all.
+Source: "{#Dist}\libnobodywho-godot-x86_64-pc-windows-msvc-release.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\scripts\start-image-sdcpp.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\godot\icon.ico"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\NOTICE"; DestDir: "{app}"
 Source: "..\ACKNOWLEDGMENTS.md"; DestDir: "{app}"
-Source: "..\README.md"; DestDir: "{app}"
+Source: "..\licenses\*"; DestDir: "{app}\licenses"
+; Microsoft's own runtime, which all three engines need and a new PC may not have. 19 MB,
+; from Microsoft, and only when it is missing or too old. "vc14" is their newest; "vs/17"
+; stops at 14.44, and the storyteller needs 14.51.
+Source: "https://aka.ms/vc14/vc_redist.x64.exe"; DestDir: "{tmp}"; DestName: "vc_redist.x64.exe"; \
+  ExternalSize: 18863152; Flags: external download ignoreversion deleteafterinstall; Check: NeedsRuntime
 
 [Icons]
-; The single thing a player ever runs. Hidden PowerShell window → the launcher
-; starts the art engine if it is there, opens the game, and cleans up on exit.
-Name: "{group}\Mythforge"; Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\installer\mythforge.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
-; {autodesktop}, not {commondesktop}: the all-users desktop needs admin, and this
-; is a PrivilegesRequired=lowest install. {auto*} resolves to the per-user
-; location when not elevated, which is the only one we can actually write.
-Name: "{autodesktop}\Mythforge"; Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\installer\mythforge.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
+Name: "{group}\Mythforge"; Filename: "{app}\Mythforge.exe"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\Mythforge"; Filename: "{app}\Mythforge.exe"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
 Name: "{group}\Uninstall Mythforge"; Filename: "{uninstallexe}"
 
 [Run]
-; First-run configure. Visible console so the friend sees the ~10 GB download
-; progress. Skippable (untick the task) — the first launch does it anyway, since
-; the launcher self-heals when the game is not there yet.
-Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\bootstrap.ps1"" -Yes -ReleaseUrl ""{#ClientUrl}"""; \
-  WorkingDir: "{app}"; StatusMsg: "Downloading & configuring (game, models, art engine)…"; \
-  Flags: shellexec waituntilterminated; Tasks: setupnow
-Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\installer\mythforge.ps1"""; \
-  Description: "Launch Mythforge now"; Flags: postinstall nowait skipifsilent
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /passive /norestart"; Verb: runas; \
+  Flags: shellexec waituntilterminated; StatusMsg: "Installing Microsoft's runtime (Windows will ask you)..."; Check: NeedsRuntime
+Filename: "{app}\Mythforge.exe"; WorkingDir: "{app}"; Description: "Play Mythforge"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
-; What the app fetched at runtime. Inno only removes what it installed itself, so
-; every first-run download has to be named here or it is orphaned — the worlds
-; alone are ~2.9 GB, which is a rude thing to leave on someone's disk.
-; NOT the sibling image engine, and NOT the models under {userappdata}\Godot —
-; the player may be using either for something else; leave those for them.
-Type: files;          Name: "{app}\Mythforge.exe"
-Type: files;          Name: "{app}\launcher.log"
+; What the game fetched into its own folder; Inno only removes what it put there itself.
 Type: filesandordirs; Name: "{app}\baked"
+Type: filesandordirs; Name: "{app}\stable-diffusion.cpp"
+Type: filesandordirs; Name: "{app}\trellis"
+Type: files;          Name: "{app}\launcher.log"
+
+[Code]
+{ Microsoft's rule: at least as new as the tools the program was built with, and NobodyWho is
+  built with 14.51 (read it from the DLL's header when that is updated). Ask the registry, not
+  System32: Setup is a 32-bit program and is shown the 32-bit folder, where vcruntime140_1
+  never exists. }
+function NeedsRuntime: Boolean;
+var
+  Minor: Cardinal;
+begin
+  Result := not RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Minor', Minor) or (Minor < 51);
+end;
+
+{ The storyteller lives with the saves, and 5 GB is a rude thing to leave behind. The tales
+  themselves are never touched. A silent uninstall asks nothing and leaves both. }
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Models: String;
+begin
+  Models := ExpandConstant('{userappdata}\Godot\app_userdata\Mythforge\models\');
+  if (Step = usPostUninstall) and not UninstallSilent and FileExists(Models + 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf') then
+    if MsgBox('Remove the storyteller as well (5 GB)? Your heroes, worlds and tales stay either way.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      DeleteFile(Models + 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf');
+      DeleteFile(Models + 'nomic-embed-text-v1.5.Q4_K_M.gguf');
+      DeleteFile(Models + 'ggml-base.en.bin');
+    end;
+end;

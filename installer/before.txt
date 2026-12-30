@@ -1,0 +1,13 @@
+Mythforge is a role-playing game whose storyteller, painter and sculptor all run on your own PC. No account, and nothing you write leaves it.
+
+WHAT HAPPENS NEXT
+
+Setup puts the game on this PC. It opens at once and then fetches the rest itself, behind one bar on the title screen: about 21 GB, once. You can play after the first quarter of it. If the line breaks or you close the game, it carries on where it stopped.
+
+If Windows asks for permission, it is for Microsoft's own Visual C++ runtime, which some new PCs do not have yet.
+
+THE PARTS IT USES
+
+Built with Llama. Llama 3.1 is licensed under the Llama 3.1 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved.
+
+The sculptor uses DINOv3 by Meta, under the DINOv3 License. By using these parts you agree to their licences. They are in the "licenses" folder beside the game, with those of everything else in it.
