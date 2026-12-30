@@ -68,12 +68,41 @@ static func slim(from: String, to: String, degrees: float, faces := FACES, beast
 	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
 	if ResourceSaver.save(mesh, to, ResourceSaver.FLAG_COMPRESS) != OK:
 		return false
-	var back: Mesh = ResourceLoader.load(to, "", ResourceLoader.CACHE_MODE_IGNORE)
-	if (back.surface_get_material(0) as StandardMaterial3D).albedo_texture.get_width() == 0:
-		push_error("saved without its skin: " + to)
+	if not _has_skin(to):
 		return false
 	print("SLIM %d -> %d faces, %.1f MB" % [many, idx.size() / 3, FileAccess.get_file_as_bytes(to).size() / 1e6])
 	return true
+
+
+## The figure in `from`, turned a quarter to its left, saved as `to`.
+static func quarter(from: String, to: String) -> bool:
+	if not ResourceLoader.exists(from):
+		return false
+	# A loaded picture forgets the bytes it came from, and then saves empty: the first figures
+	# turned in the Beast Forge lost their paint.
+	PortableCompressedTexture2D.set_keep_all_compressed_buffers(true)
+	var old := ResourceLoader.load(from, "", ResourceLoader.CACHE_MODE_IGNORE) as Mesh
+	PortableCompressedTexture2D.set_keep_all_compressed_buffers(false)
+	if old == null:
+		return false
+	var a := old.surface_get_arrays(0)
+	var by := Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+	a[Mesh.ARRAY_VERTEX] = by * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	a[Mesh.ARRAY_NORMAL] = by * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+	a[Mesh.ARRAY_TANGENT] = null
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	m.surface_set_material(0, old.surface_get_material(0))
+	return ResourceSaver.save(m, to, ResourceSaver.FLAG_COMPRESS) == OK and _has_skin(to)
+
+
+static func _has_skin(path: String) -> bool:
+	var back: Mesh = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var skin := (back.surface_get_material(0) as StandardMaterial3D).albedo_texture
+	if skin != null and skin.get_width() > 0:
+		return true
+	push_error("saved without its skin: " + path)
+	return false
 
 
 ## Where a weapon goes: the middle of the lowest skin-blue (see paint_foe.py) on each side,

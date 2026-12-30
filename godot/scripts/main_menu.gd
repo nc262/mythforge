@@ -563,7 +563,7 @@ func _show_detail(w: Dictionary) -> void:
 func _creatures_row(w: Dictionary) -> void:
 	var wid := str(w.get("id", ""))
 	var all := Compiler.creatures_for(wid)
-	if all.is_empty() or Sculptor.kit() == "":
+	if Sculptor.kit() == "":
 		return
 	_content.add_child(_section("CREATURES, and the figures they fight as"))
 	var row := HFlowContainer.new()
@@ -576,6 +576,10 @@ func _creatures_row(w: Dictionary) -> void:
 	var say := Label.new()
 	say.theme_type_variation = "HintLabel"
 	say.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var forge := Button.new()
+	forge.text = "Forge a beast"
+	forge.pressed.connect(func(): _open_beast_forge(w, {}))
+	foot.add_child(forge)
 	foot.add_child(go)
 	foot.add_child(say)
 	_content.add_child(foot)
@@ -587,6 +591,7 @@ func _creatures_row(w: Dictionary) -> void:
 	var fill := func():
 		if not is_instance_valid(row):
 			return
+		all = Compiler.creatures_for(wid)
 		for old in row.get_children():
 			old.queue_free()
 		for e in all:
@@ -600,6 +605,12 @@ func _creatures_row(w: Dictionary) -> void:
 			if face.texture == null:
 				face.texture = Compiler.roster_art(wid, "creature-" + str(e["slug"]))
 			face.modulate = Color.WHITE if own else Color(0.55, 0.55, 0.6)
+			var press := Button.new()
+			press.flat = true
+			press.set_anchors_preset(Control.PRESET_FULL_RECT)
+			press.tooltip_text = "Open %s in the Beast Forge" % str(e.get("name", "?"))
+			press.pressed.connect(func(): _open_beast_forge(w, e))
+			face.add_child(press)
 			tile.add_child(face)
 			var nm := Label.new()
 			nm.text = str(e.get("name", "?")) + ("\nIts own figure" if own else "\nBorrowed body")
@@ -613,10 +624,25 @@ func _creatures_row(w: Dictionary) -> void:
 		go.visible = n > 0
 		go.text = "Stop" if Sculptor.working(wid) else "Finish my world"
 		say.text = "%s, %d to go. You can keep browsing; playing puts it on hold." % [Sculptor.line if Sculptor.line != "" else "Getting ready", n] if Sculptor.working(wid) \
-			else ("%d to make, about two minutes each." % n if n > 0 else "Every creature here has its own figure.")
+			else ("%d to make, about two minutes each." % n if n > 0 else ("Every creature here has its own figure." if not all.is_empty() else "No creatures here yet."))
 	fill.call()
 	Sculptor.changed.connect(fill)
 	row.tree_exiting.connect(func(): Sculptor.changed.disconnect(fill))
+
+
+## Make a creature of your own, or look at one and change it. Back to this world after.
+func _open_beast_forge(w: Dictionary, e: Dictionary) -> void:
+	Mode.enter("CampaignForge")
+	_title.visible = false
+	_sub.visible = false
+	var forge := preload("res://scenes/forge/beast_forge.gd").new(w, e)
+	forge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	forge.closed.connect(func():
+		forge.queue_free()
+		Mode.enter("MainMenu")
+		_show_detail(w))
+	add_child(forge)
+	Ui.polish(forge)
 
 
 ## A world you can read: tagline, lore, then its places and beasts named with

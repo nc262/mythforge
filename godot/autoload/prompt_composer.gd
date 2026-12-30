@@ -87,6 +87,9 @@ func envelope(player_msg: String, beats: Array = []) -> String:
 	# The language pin sits LAST before the player's line — highest recency, so
 	# a long context can't bury it (Issue 4 root cause: language was never set).
 	parts.append("[LANGUAGE: Write every word of narration and dialogue in %s. Never switch to another language for any reason.]" % GameState.language())
+	var beast := beast_near(player_msg)
+	if beast != "" and fight == "":
+		parts.append(beast)
 	parts.append(player_msg)
 	return "\n".join(parts)
 
@@ -274,6 +277,30 @@ func geography_context() -> String:
 		out += " (farther land exists but this party has not earned the road to it yet)"
 	out += "; build outward from where they already stand rather than leaping."
 	return out
+
+
+## WHICH MONSTER, when the moment wants one. The narrator was never told what lives in this
+## world, so its creatures appeared only when it happened on their names. A list of them among
+## the places did nothing: 0 of 6 scenes that wanted a monster used it. So the engine picks,
+## and says so last. A hunt keeps its quarry: the same one all day in one place.
+var _wild_re := RegEx.create_from_string("(?i)\\b(hunt(s|ing)?|tracks|blood|spoor|lair|den|nest|beasts?|monsters?|creatures?|growl\\w*|howl\\w*|prowl\\w*|stalk\\w*"
+	+ "|something (big|huge|moves?|stirs?|finds me|is (out )?there|is watching)|what(ever|'s| is| has)( has)?( been)? (taking|killing|eating|stalking|hunting|making))\\b")
+
+
+var _faces_re := RegEx.create_from_string("(?i)\\b(draw|face|confront|attack|charge|call it out|stand my ground|ready my|raise my|something (big|huge|moves?|stirs?|finds me))\\b")
+
+
+func beast_near(said: String, all := Compiler.creatures_for(GameState.world_id())) -> String:
+	if all.is_empty() or _wild_re.search(said) == null:
+		return ""
+	var luck := hash("%s|%s" % [GameState.here(), GameState.clock().get("day", 1)])
+	var theirs := all.filter(func(e): return bool(e.get("made", false)))
+	var pool: Array = theirs if not theirs.is_empty() and luck % 2 == 0 else all      # what the player forged, half the time
+	var e: Dictionary = pool[(luck / 2) % pool.size()]
+	var nm := str(e.get("name", ""))
+	# "If one appears, it is this" was a way out, and the narrator took it 5 times in 6.
+	return "[THE ENGINE HAS DECIDED WHAT IS OUT THERE: the %s. %s In this reply %s Call it \"the %s\" by name. No other creature, and no stranger, takes its place.]" % [nm, str(e.get("desc", "")).left(220),
+		("the %s comes out into the open, close, and the player sees all of it." if _faces_re.search(said) != null else "the player finds fresh signs that only the %s could leave, and knows them for what they are.") % nm, nm]
 
 
 ## Session Zero's tone knobs → one style line per turn (port of _gmDirective).

@@ -544,6 +544,10 @@ func _beast_match(name_lower: String, e: Dictionary) -> int:
 	for call_it in [str(e.get("slug", "")).replace("-", " ").replace("_", " "), str(e.get("name", "")).to_lower()]:
 		if call_it != "" and (" " + name_lower.replace("-", " ")).contains(" " + call_it.replace("-", " ")):
 			most = maxi(most, call_it.length())
+	# "I attack the toad", when the player forged a Candle Toad: theirs is meant.
+	var last := str(e.get("name", "")).to_lower().get_slice(" ", str(e.get("name", "")).get_slice_count(" ") - 1)
+	if most == 0 and bool(e.get("made", false)) and last.length() > 2 and last in name_lower.split(" "):
+		most = last.length()
 	return most
 
 

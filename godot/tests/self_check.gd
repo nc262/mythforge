@@ -4142,6 +4142,13 @@ func _sculpts() -> void:
 	assert(board.tint_of({"name": "Frost Stalker"}) != Color.WHITE and board.tint_of({"name": "Stalker"}) == Color.WHITE, "a frost beast is not frosty")
 	# An animal the sculptor hands back at an angle is stood straight; a straight one is left be.
 	var maker := preload("res://scripts/figure_maker.gd")
+	# Turned twice, because the second turn starts from a file the first one saved.
+	var spun := OS.get_temp_dir().path_join("mythforge-turned-%d" % OS.get_process_id())
+	var painted: bool = maker.quarter("res://assets3d/sculpts/wolf.res", spun + "a.res") and maker.quarter(spun + "a.res", spun + "b.res")
+	for end in ["a.res", "b.res"]:
+		DirAccess.remove_absolute(spun + end)
+	assert(painted, "a figure turned in the Beast Forge loses its paint")
+	assert((load("res://scenes/forge/beast_forge.gd") as GDScript).can_instantiate(), "the Beast Forge does not compile")
 	var askew := PackedVector3Array()
 	for p in (load("res://assets3d/sculpts/wolf.res") as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		askew.append(Basis(Vector3.UP, deg_to_rad(35)) * p)
@@ -4151,9 +4158,20 @@ func _sculpts() -> void:
 	assert(not tabletop.flies("user://worlds/x/figures/gullymaw.res", {"name": "Gullet Worm", "desc": "A burrowing worm."}) \
 		and tabletop.flies("user://worlds/x/figures/steambird.res", {"name": "Wind Dancer", "desc": "Pigeons with copper bands."}) \
 		and tabletop.flies("res://assets3d/sculpts/combat-drone-cyber.res", {}), "a worm flies, or a bird does not")
+	var mine := {"name": "Candle Toad", "slug": "candle_toad", "made": true}
+	assert(Combat._beast_match("toad 2", mine) > 0 and Combat._beast_match("candle toad", mine) > 4 and Combat._beast_match("toadstool", mine) == 0
+		and Combat._beast_match("rat", {"name": "Glimmer Rat", "slug": "glowrat"}) == 0, "the toad you attack is not the toad you forged")
+	# A scene that wants a monster gets one of this world's, and an evening by the fire gets none.
+	var herd := [{"name": "Candle Toad", "desc": "A bloated toad with candles on its back.", "made": true}]
+	assert(Composer.beast_near("I follow the blood into the reeds.", herd).contains("the Candle Toad. A bloated toad"), "the narrator never hears of the world's beasts")
+	for quiet in ["I order an ale and ask for news.", "I mend my cloak by the fire.", "I follow the road to Gallows Quay."]:
+		assert(Composer.beast_near(quiet, herd) == "", "a monster is offered to: " + quiet)
+	assert(Composer.beast_near("I hunt the beast.", []) == "", "a world without beasts offers one")
 	# The picture it is made from: posed for its shape, and only of itself.
 	var words := Sculptor.prompt_for({"name": "Gullymaw", "desc": "A burrowing worm with a gaping maw, dragging sailors off their ships."}, "pirate")
 	assert(words.contains("burrowing worm") and words.contains("coiled once") and not words.contains("sail"), "a worm is posed like a person: " + words)
+	words = Sculptor.prompt_for({"name": "Candle Toad", "desc": "A bloated toad, with a crown of candles, spitting wax.", "made": true}, "pirate")
+	assert(words.contains("candles, spitting wax") and words.contains("no weapon"), "the player's own words are cut, or a toad gets a knife: " + words)
 	var known: Array = Rules.bestiary.map(func(e): return str(e.get("slug", ""))) + board.FOLK.keys() + board.SHAPES.keys()
 	var files := Array(ResourceLoader.list_directory("res://assets3d/sculpts"))
 	assert(files.size() >= 40, "sculpts are missing: %s" % [files])

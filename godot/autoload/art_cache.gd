@@ -323,7 +323,8 @@ func request(key: String, prompt := "", opts := {}) -> void:
 	_generating[key] = true
 	_queue.append({"key": key, "prompt": prompt, "lane": lane,
 		"size": str(opts.get("size", prof["size"])),
-		"negative": str(opts.get("negative", ""))})
+		"negative": str(opts.get("negative", "")),
+		"seed": int(opts.get("seed", -1))})       # without one, the same words paint the same picture
 	_sort_queue()
 	art_progress.emit(key, "queued")
 	if not _pumping:
@@ -427,7 +428,7 @@ const CHART_NEG := "text, letters, words, title, caption, cartouche, legend, key
 ## .safetensors so it cannot switch checkpoints per style. Matting, regions and
 ## character-consistency adapters do not exist here. When any of them become
 ## possible they belong in this payload, as fields.
-func _paint(prompt: String, size: String, negative := "") -> Dictionary:
+func _paint(prompt: String, size: String, negative := "", dice := -1) -> Dictionary:
 	# The harnesses drive the real game headless and must not reach a GPU.
 	if Api.test_mode:
 		return {}
@@ -436,12 +437,14 @@ func _paint(prompt: String, size: String, negative := "") -> Dictionary:
 	# A negative prompt means the A1111-shaped endpoint, because the OpenAI one
 	# has no field for it. Same engine, same checkpoint, different dialect.
 	var wh := size.split("x")
-	var use_neg := negative != "" and wh.size() == 2
+	var use_neg := (negative != "" or dice >= 0) and wh.size() == 2      # nor for a seed
 	var path := T2I_PATH if use_neg else IMAGE_PATH
 	var body := {}
 	if use_neg:
 		body = {"prompt": prompt, "negative_prompt": negative,
 			"width": int(wh[0]), "height": int(wh[1])}
+		if dice >= 0:
+			body["seed"] = dice
 	else:
 		body = {"model": IMAGE_MODEL, "prompt": prompt, "n": 1, "size": size}
 	var err := req.request(IMAGE_SERVER + path,
@@ -485,7 +488,7 @@ func _pump() -> void:
 			continue
 		_painting = key
 		art_progress.emit(key, "painting")
-		var r := await _paint(str(job["prompt"]), str(job["size"]), str(job.get("negative", "")))
+		var r := await _paint(str(job["prompt"]), str(job["size"]), str(job.get("negative", "")), int(job.get("seed", -1)))
 		_painting = ""
 		_generating[key] = false
 		var bytes: PackedByteArray = r.get("bytes", PackedByteArray())

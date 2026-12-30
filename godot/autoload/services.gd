@@ -111,7 +111,8 @@ func ensure_engine() -> void:
 	if Api.test_mode:
 		return
 	if await _probe():          # somebody else's — adopt it, never seize it
-		print("Services: image engine already up — adopted, and not ours to stop")
+		if _engine_pid <= 0:
+			print("Services: image engine already up — adopted, and not ours to stop")
 		_up = true
 		art_ready.emit()
 		return

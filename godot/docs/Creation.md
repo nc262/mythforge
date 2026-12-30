@@ -54,6 +54,13 @@ they imagine gets made**: words, paintings and 3D figures, on their own PC.*
   (`straighten`). A backward one is the player's to turn, in the Beast Forge.
 - **Checked without a person:** only that one readable figure came out. If not, it is painted
   and sculpted again, twice, then keeps the stand-in. Nothing counts legs.
+- **The storyteller has to be told.** A world's creatures were never in its instructions, so
+  they turned up only by luck. A list of them did nothing: 0 of 6 scenes that wanted a
+  monster named one. Now the engine picks one when the player's words want it (`beast_near`)
+  and says what happens, last thing before the player's line: 2 of 6 name it, against 0 of 6
+  without. Three more seemed to show it or its traces unnamed, judged by eye from the end of
+  each reply. Six replies a side, one creature: a direction, not a rate. Quiet lines are
+  offered nothing. What the player forged is favoured on half the days.
 - **Later, with friends:** a figure is ~2 MB, so the host sends it, and another player's
   PC can do the sculpting.
 
@@ -116,7 +123,7 @@ installs Python and Git along the way, only to unzip two files. Instead:
 | 1 ✓ | The nearest figure for every invented creature, read from its words (`shape_of` in `board_3d.gd`), so the model is asked nothing new | no flat cards in a forged world, on any PC |
 | 2 ✓ | FLUX.2 klein in the game's own painter | forged worlds as good-looking as the shipped ones |
 | 3 ✓ | The sculptor in the game, with its queue and checks | a forged creature becomes itself in 3D |
-| 4 | The Beast Forge | make a monster on purpose, and judge it |
+| 4 ✓ | The Beast Forge | make a monster on purpose, and judge it |
 | 5 | The one download | a friend with nothing installed can do all of it |
 
 ## Sources

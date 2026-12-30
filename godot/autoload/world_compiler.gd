@@ -277,6 +277,8 @@ func compile_seed(world: Dictionary, resume := false) -> Dictionary:
 	var creatures: Array = creatures_for(wid) if keep else []
 	if creatures.is_empty():
 		creatures = await _stage_creatures(world, style)
+		# What the player made in the Beast Forge is theirs, and outlives a re-forge.
+		creatures.append_array(creatures_for(wid).filter(func(c): return bool(c.get("made", false))))
 	_write(wid, "data/creatures.json", creatures)
 	pack["creature_count"] = creatures.size()
 	stage_done.emit("creatures", not creatures.is_empty())
@@ -1915,6 +1917,43 @@ func item_glow(item: Dictionary) -> Color:
 ## The world's compiled creatures (bestiary-shaped entries), or [] if none.
 func creatures_for(world_id: String) -> Array:
 	return _read_roster(world_id, "creatures")
+
+
+## Put a creature into a world, or its new words over its old ones. A new one gets a slug
+## nobody else here has. → the entry as saved.
+func save_creature(world_id: String, e: Dictionary) -> Dictionary:
+	if world_id == "":
+		push_error("a creature needs a world to live in")
+		return e
+	var all := creatures_for(world_id)
+	if str(e.get("slug", "")) == "":
+		var base := _clean_id(str(e.get("name", "")))
+		if base == "":
+			base = "creature"
+		e["slug"] = base
+		var n := 2
+		while all.any(func(c): return str(c.get("slug", "")) == str(e["slug"])):
+			e["slug"] = "%s_%d" % [base, n]
+			n += 1
+	var at := -1
+	for i in all.size():
+		if str(all[i].get("slug", "")) == str(e["slug"]):
+			at = i
+	if at < 0:
+		all.append(e)
+	else:
+		all[at] = e
+	_write(world_id, "data/creatures.json", all)
+	return e
+
+
+## Unmake one, with its pictures and its figure.
+func drop_creature(world_id: String, slug: String) -> void:
+	_write(world_id, "data/creatures.json", creatures_for(world_id).filter(func(c): return str(c.get("slug", "")) != slug))
+	Art.forget(Sculptor.picture_key(world_id, slug))
+	for p in [Sculptor.figure_path(world_id, slug), "%s/art/creatures/%s.png" % [world_dir(world_id), slug.validate_filename()]]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
 
 
 ## The world's compiled NPCs (the named cast), or [] if none.
