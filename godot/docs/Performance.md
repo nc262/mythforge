@@ -93,6 +93,11 @@ history sends all of it twice: measured, turn 2 once cost *more* than turn 1
 
 ## The image engine
 
+Since 2026-12-30 it paints with FLUX.2 klein: **5.7 s** for 1024x1024, 5.1 GB while it
+paints and 0.2 GB twenty seconds after the last picture (`--weight-residency-ttl`). The
+first picture after that costs about 14 s. Table in [Creation.md](Creation.md). What
+follows was measured on DreamShaper XL, which is still what runs without klein's files.
+
 `--vae-tiling` is load-bearing, not tuning. Without it the VAE decode asks for a
 Vulkan buffer past this device's limit, falls back to a slow path, and spends
 36.2 s of a 50.4 s image. Tiled: 3.1 s decode, 19.9 s image, pixel-identical at

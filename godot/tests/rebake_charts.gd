@@ -41,7 +41,7 @@ func _ready() -> void:
 		var dest := "%s/art/chart.png" % Compiler.world_dir(wid)
 		if FileAccess.file_exists(dest):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(dest))
-		var prompt := Art.chart_prompt(wid, name)
+		var prompt := Art.chart_prompt(wid)
 		print("--- %s: %s" % [wid, prompt])
 		Art.request(key, prompt, {"size": "1024x1024", "negative": Art.CHART_NEG,
 			"lane": Art.Lane.NOW})

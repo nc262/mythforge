@@ -928,7 +928,7 @@ func _fill_atlas() -> void:
 	if locs.is_empty():
 		host.add_child(_body("No charted places yet — the GM's narration is your map for now.", "ink_dim"))
 		return
-	Art.ensure_world_chart(GameState.world_id(), str(GameState.character.get("name", "")).split(":")[0], locs)
+	Art.ensure_world_chart(GameState.world_id())
 	var map := preload("res://scenes/ui/world_map.gd").new()
 	map.locations = locs
 	var wd: Dictionary = GameState.state.get("world") if GameState.state.get("world") is Dictionary else {}

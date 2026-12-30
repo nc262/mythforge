@@ -58,7 +58,8 @@ license, worth reading if you plan to distribute what you make with it:
 | Meta Llama 3.1 8B Instruct (GGUF) | the narrator | Llama 3.1 Community License |
 | nomic-embed-text v1.5 (GGUF) | campaign memory | Apache-2.0 |
 | whisper.cpp `ggml-base.en` | voice input | MIT |
-| DreamShaper XL Turbo by Lykon | art | CreativeML Open RAIL++-M |
+| FLUX.2 klein 4B by Black Forest Labs, with its VAE | art | Apache-2.0 |
+| Qwen3 4B by Alibaba Cloud (GGUF) | reads the painter its prompt | Apache-2.0 |
 
 ## Python art tooling
 

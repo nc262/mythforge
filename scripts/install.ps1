@@ -114,12 +114,12 @@ if (Test-Path $sttTarget) {
 }
 
 # ── 5. Image generation ──────────────────────────────────────────────────────
-# ONE path, whatever the card: stable-diffusion.cpp on Vulkan. A 36 MB native
+# ONE path, whatever the card: stable-diffusion.cpp on Vulkan. A 24 MB native
 # binary, no Python env, no vendor SDK, no kernel compile. It serves the OpenAI
 # image API itself, so the game POSTs to it directly.
 #
 # Known limits, deliberately accepted: no matting, no regional prompting, no
-# character-reference adapters, and one checkpoint per launch. Item art has to
+# character-reference adapters, and one model per launch. Item art has to
 # be readable as painted, which is why every item prompt asks for a plain flat
 # background.
 if ($imagePath -eq 'none') {
@@ -130,7 +130,7 @@ if ($imagePath -eq 'none') {
   $sdcpp = Join-Path $sib 'stable-diffusion.cpp'
   python (Join-Path $PSScriptRoot 'fetch_sdcpp.py') --dest $sdcpp
   if (Test-Path (Join-Path $sdcpp 'sd-server.exe')) {
-    Ok 'Image engine installed (~106 MB)'
+    Ok 'Image engine installed (~65 MB)'
     # WRITE DOWN WHERE IT WENT. The engine deliberately lands OUTSIDE {app} so a
     # player who already keeps 7 GB checkpoints is not made to keep them twice —
     # but that means the path is a convention, and every consumer was left to
@@ -144,11 +144,24 @@ if ($imagePath -eq 'none') {
 
   $ckptDir = Join-Path $sdcpp 'models'
   New-Item -ItemType Directory -Force $ckptDir | Out-Null
-  $ckpt = Join-Path $ckptDir 'DreamShaperXL_Turbo_v2_1.safetensors'
-  if (-not (Test-Path $ckpt) -and (Ask 'Download the SDXL art model now (~6.5 GB)?')) {
-    Step 'Downloading DreamShaperXL Turbo (CC-friendly SDXL checkpoint)'
-    curl.exe -L -o $ckpt 'https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo/resolve/main/DreamShaperXL_Turbo_v2_1.safetensors'
-    Ok 'Art model ready'
+  # FLUX.2 klein 4B, Apache-2.0, in three files the launcher finds by name. Resumable, and
+  # checked: half a file loads as noise, not as an error.
+  $hf = 'https://huggingface.co'
+  $parts = @(
+    @('flux-2-klein-4b-Q4_0.gguf', "$hf/leejet/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_0.gguf", 'd1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4'),
+    @('Qwen3-4B-Q4_0.gguf', "$hf/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf", '92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a'),
+    @('flux2-vae.safetensors', "$hf/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors", 'ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04'))
+  $missing = @($parts | Where-Object { -not (Test-Path (Join-Path $ckptDir $_[0])) })
+  if ($missing -and (Ask 'Download the painter now (~5 GB)?')) {
+    foreach ($p in $missing) {
+      Step "Downloading $($p[0])"
+      $to = Join-Path $ckptDir $p[0]
+      curl.exe -L --fail --retry 5 --retry-delay 3 -C - -o "$to.part" $p[1]
+      if ($LASTEXITCODE -ne 0) { Warn 'Download failed. Run the installer again to carry on from here.'; continue }
+      if ((Get-FileHash "$to.part" -Algorithm SHA256).Hash -ne $p[2]) { Remove-Item "$to.part"; Warn 'That file arrived damaged and was thrown away. Run the installer again.'; continue }
+      Move-Item "$to.part" $to
+      Ok "$($p[0]) ready"
+    }
   }
 }
 

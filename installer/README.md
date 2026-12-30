@@ -12,7 +12,7 @@ Mythforge shortcut. No terminal, no account, no service to manage.
 | `mythforge.ps1` | The launcher, and the only thing a player runs. Self-heals (runs `bootstrap` if the game is missing), starts the image engine in the background if it is installed, opens the game, and stops what it started on quit. |
 
 Nothing heavy is in the installer. The game, the world packages, the ~4.6 GB
-narrator model and the ~6.5 GB art checkpoint are all fetched at first run.
+narrator model and the ~5 GB painter are all fetched at first run.
 
 ## Why the worlds ship beside the exe, not inside it
 

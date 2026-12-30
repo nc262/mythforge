@@ -48,7 +48,7 @@ func _ready() -> void:
 		Art.ensure_item_icon(nm)
 		_want.append(Art.item_key(nm))
 	_want.append(Art.ensure_battle_map("%s, the near ground" % wname))
-	_want.append(Art.ensure_world_chart(wid, wname))
+	_want.append(Art.ensure_world_chart(wid))
 	# THE FORGE CATALOGS. Nine heritages, twelve classes, eight backgrounds — the
 	# racks a player meets before they ever reach a scene, and until now the only
 	# one of the three that was ever painted was the single heritage they clicked.

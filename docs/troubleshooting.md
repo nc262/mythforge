@@ -360,7 +360,8 @@ on the model has to sign in and out there. The game never calls
   takes the first `.safetensors` it finds, and on a machine with a shared model
   library that can be anything — an anime checkpoint restyles every item,
   portrait and backdrop in the game without erroring once.
-- **Fix:** it now prefers a checkpoint whose name matches `dreamshaper` then
+- **Fix:** with the three FLUX.2 klein files in the engine's own `models/` it uses those
+  and looks no further. Without them it prefers a checkpoint whose name matches `dreamshaper` then
   `juggernaut`. Point `SD_MODEL_DIR` at your library, or pass `-Checkpoint`
   explicitly. The engine names the file it loaded on startup — read that line.
 

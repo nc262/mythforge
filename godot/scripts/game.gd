@@ -3672,7 +3672,7 @@ func _open_world_map() -> void:
 	MythEnvironment.mount(dlg, "env-maptable", "dust", [Vector2(0.93, 0.9)])
 	dlg.title = str(GameState.character.get("name", "the world")).split(":")[0]
 	dlg.ok_button_text = "Close the map"
-	Art.ensure_world_chart(GameState.world_id(), str(GameState.character.get("name", "")).split(":")[0], locs)
+	Art.ensure_world_chart(GameState.world_id())
 	var map := preload("res://scenes/ui/world_map.gd").new()
 	map.locations = locs
 	map.regions = GameState.regions()   # AT-3: the tier above a place

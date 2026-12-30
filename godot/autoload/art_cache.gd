@@ -1106,8 +1106,17 @@ func repaint_hero() -> String:
 
 func _hero_paint_prompt() -> String:
 	var s := GameState.sheet()
-	return "full-body character portrait of %s, a %s %s, %s, %s. painted character art, confident brushwork, no text" % [
-		str(s.get("name", "a hero")), str(s.get("race", "")), str(s.get("cls", "")),
+	# Say what must not change. Left out, the painter picks its own hair and trousers.
+	var look: Dictionary = s.get("look") if s.get("look") is Dictionary else {}
+	var seen := str(look.get("hair_color", "brown")) + " hair"
+	var inv := GameState.inv()
+	var eq: Dictionary = inv.get("equipped", {}) if inv.get("equipped") is Dictionary else {}
+	for slot in ["head", "armor", "legs", "cloak", "weapon", "shield"]:
+		for it in inv.get("items", []):
+			if it is Dictionary and str(eq.get(slot, "")) != "" and str(it.get("id", "")) == str(eq[slot]):
+				seen += ", " + str(it.get("name", ""))
+	return "full-body character portrait of %s, a %s %s %s with %s, %s, %s. painted character art, confident brushwork" % [
+		str(s.get("name", "a hero")), str(s.get("sex", "")), str(s.get("race", "")), str(s.get("cls", "")), seen,
 		subject_style("character"), world_flavor()]
 
 
@@ -1286,32 +1295,17 @@ func chart_ground(world_id2: String) -> String:
 ## and labelled it "the runtime twin of this prompt" — so PY-26 fixed the runtime
 ## one and the bake kept painting wilderness for a megacity. A re-bake would have
 ## faithfully reproduced the bug. Both callers come here now.
-func chart_prompt(world_id2: String, world_name: String, country := "", style := "") -> String:
+func chart_prompt(world_id2: String, style := "") -> String:
 	var flavor: Dictionary = WorldSkin.skin_for_id(world_id2).get("flavor", {})
 	var st := style if style != "" else str(flavor.get("world", "high fantasy"))
-	return "illustrated %s of the lands around %s%s, %s style, %s. a plain unlabelled surface, bare of markings and lettering, edge to edge" % [
-		str(flavor.get("map", "chart")), world_name, country, st, chart_ground(world_id2)]
+	# FLUX has no ear for a negative prompt, and paints a frame and a title on anything
+	# called a chart or given a name. So it is asked for the ground itself, from the air.
+	return "%s, painted in %s style, seen straight down from high above like a satellite photograph. the land runs off all four edges of the picture; only ground and water, evenly lit" % [
+		chart_ground(world_id2), st]
 
 
-func ensure_world_chart(world_id2: String, world_name: String, locations: Array = []) -> String:
+func ensure_world_chart(world_id2: String) -> String:
 	var key := "chart-" + world_id2.validate_filename()
-	var lands: Array[String] = []
-	for r in Rules.world_regions(world_id2):
-		if r is Dictionary and str(r.get("name", "")) != "" and lands.size() < 4:
-			lands.append(str(r["name"]))
-	# A forged world may have no gazetteer; its locations still imply terrain
-	# through their kind, which is a fact about ground rather than position.
-	if lands.is_empty():
-		var kinds := {}
-		for l in locations:
-			if l is Dictionary:
-				var k := str(l.get("kind", ""))
-				if k in ["wilds", "ruin", "settlement"] and not kinds.has(k):
-					kinds[k] = true
-		lands.assign(kinds.keys())
-	var country := (", country of " + ", ".join(lands)) if not lands.is_empty() else ""
-	# WITH A NEGATIVE. A chart is drawn ON, so a title cartouche or a frame is a
-	# claim the pins have to fight. Positive wording alone did not stop either.
-	request(key, chart_prompt(world_id2, world_name, country),
-		{"size": "1024x1024", "negative": CHART_NEG, "lane": Lane.IDLE})
+	# The negative is for a checkpoint that listens to one.
+	request(key, chart_prompt(world_id2), {"size": "1024x1024", "negative": CHART_NEG, "lane": Lane.IDLE})
 	return key

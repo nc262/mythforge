@@ -58,10 +58,10 @@ release: `pwsh installer/clean-room/run.ps1`.
 - **The narrator needs ~5.9 GB of VRAM free when it loads.** With less, part of it
   runs on the CPU until restart: 19.3 s a turn instead of 3.7 s.
 - **Never paint while the narrator talks.** Turns climb to 6.1 s. `Art.hold`
-  prevents it. An idle image engine costs 127 MB; its first image takes 6.6 GB and
-  keeps it. Numbers in [Performance.md](godot/docs/Performance.md).
+  prevents it. The painter takes 5.1 GB and gives it back 20 s after its last
+  picture. Numbers in [Performance.md](godot/docs/Performance.md).
 - **`--vae-tiling` on every image engine launch,** or an image takes 50 s instead
-  of 20. The engine ignores `steps` in a request; set it at launch.
+  of 20 (measured on the old painter). The engine ignores `steps` in a request; set it at launch.
 - **Godot's RegEx has no `\uXXXX`.** It compiles and matches nothing. Use the
   literal character.
 - **Models are matched by name, not position.** The wrong one fails silently.

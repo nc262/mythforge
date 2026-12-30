@@ -92,7 +92,15 @@ if (-not $Exe -or -not (Test-Path $Exe)) {
   throw "sd-server not found. Run: python scripts/fetch_sdcpp.py   (or pass -Exe)"
 }
 
-if (-not $Checkpoint) {
+# FLUX.2 klein, in three files beside the engine, is what the game is painted with now:
+# 5.7 s a picture against 20, and it lets go of the card when it is idle. Any other
+# checkpoint is the way it was before, and still works. Numbers: godot/docs/Creation.md.
+$near = Join-Path (Split-Path $Exe -Parent) 'models'
+$klein = @('flux-2-klein-4b*.gguf', 'qwen*3*4b*.gguf', 'flux2-vae.safetensors') | ForEach-Object {
+  Get-ChildItem (Join-Path $near $_) -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
+$klein = @($klein | Where-Object { $_ })
+
+if (-not $Checkpoint -and $klein.Count -lt 3) {
   # The engine's own models/ first — that is where install.ps1 downloads to.
   # A pre-existing library is honoured through SD_MODEL_DIR so nobody
   # re-downloads 6.5 GB they already have, and so the path to somebody's
@@ -138,7 +146,7 @@ if (-not $Checkpoint) {
   $prefer = @('dreamshaper', 'juggernaut')
   foreach ($dir in $candidates) {
     if (-not $dir -or -not (Test-Path $dir)) { continue }
-    $all = @(Get-ChildItem $dir -Filter *.safetensors -ErrorAction SilentlyContinue | Sort-Object Name)
+    $all = @(Get-ChildItem $dir -Filter *.safetensors -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'vae' | Sort-Object Name)
     if (-not $all) { continue }
     $pick = $null
     foreach ($want in $prefer) {
@@ -150,7 +158,8 @@ if (-not $Checkpoint) {
     break
   }
 }
-if (-not $Checkpoint -or -not (Test-Path $Checkpoint)) {
+if ($Checkpoint) { $klein = @() }      # asked for by name, or klein is not all here
+if ($klein.Count -lt 3 -and (-not $Checkpoint -or -not (Test-Path $Checkpoint))) {
   throw "no .safetensors checkpoint found. Pass -Checkpoint, or run scripts/install.ps1 to fetch one."
 }
 
@@ -173,6 +182,11 @@ Remove-Item $log, "$log.err" -ErrorAction SilentlyContinue
 #   path: decode alone was 36.2s of a 50.4s image. Tiled it is 3.1s, for a
 #   pixel-identical result at the same seed. 50.4s -> 19.9s per image.
 $sdArgs = @("-m","`"$Checkpoint`"","--listen-port","$Port","--diffusion-fa","--vae-tiling")
+if ($klein.Count -eq 3) {
+  # Distilled: four steps and no guidance, so it has no ear for a negative prompt.
+  $sdArgs = @("--diffusion-model","`"$($klein[0])`"","--llm","`"$($klein[1])`"","--vae","`"$($klein[2])`"",
+    "--listen-port","$Port","--steps","4","--cfg-scale","1.0","--sampling-method","euler","--vae-tiling","--weight-residency-ttl","20")
+}
 if ($Circular) { $sdArgs += "--circular" }
 $proc = Start-Process -FilePath $Exe -WindowStyle Minimized -PassThru `
   -ArgumentList $sdArgs `
@@ -202,7 +216,7 @@ if ($ParentPid -gt 0) {
   Write-Host "watchdog: the engine will stop when pid $ParentPid does" -ForegroundColor DarkGray
 }
 
-Write-Host "loading $(Split-Path $Checkpoint -Leaf) (~6.5 GB)..." -ForegroundColor Cyan
+Write-Host "loading $(Split-Path $(if ($klein.Count -eq 3) { $klein[0] } else { $Checkpoint }) -Leaf)..." -ForegroundColor Cyan
 foreach ($i in 1..40) {
   Start-Sleep -Seconds 3
   if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {

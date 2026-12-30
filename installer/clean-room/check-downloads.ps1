@@ -113,13 +113,15 @@ foreach ($w in 'embervale','neonspire','everyday','saltmarsh','fimbulreach','bra
 Check 'narrator (llama 3.1 8B Q4_K_M)' 'https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf' (4GB)
 Check 'memory encoder (nomic v1.5)'    'https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q4_K_M.gguf' (50MB)
 Check 'voice (whisper base.en)'        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin' (50MB)
-Check 'art checkpoint (DreamShaper)'   'https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo/resolve/main/DreamShaperXL_Turbo_v2_1.safetensors' (5GB)
+Check 'painter (FLUX.2 klein Q4)'     'https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_0.gguf' (2GB)
+Check 'its reader (Qwen3 4B Q4)'      'https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf' (2GB)
+Check 'its developer (FLUX.2 VAE)'    'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors' (100MB)
 
 "`n== the two engines (GitHub, public) =="
 # Both are PINNED versions. If upstream deletes or retags one, the install
 # breaks on a stranger's machine and nothing here would otherwise notice.
-$sdTag = 'master-802-e92e86f'
-$sdAsset = "sd-$($sdTag -replace '^master-802-', 'master-')-bin-win-vulkan-x64.zip"
+$sdTag = 'master-1352-400a530'
+$sdAsset = "sd-$($sdTag -replace '^master-\d+-', 'master-')-bin-win-vulkan-x64.zip"
 Check 'stable-diffusion.cpp (vulkan)' "https://github.com/leejet/stable-diffusion.cpp/releases/download/$sdTag/$sdAsset" (10MB) $PK
 
 # The asset name repeats the tag in full — verified here rather than trusted,

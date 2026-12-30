@@ -438,7 +438,7 @@ func _stage_identity(world_id: String, world: Dictionary, style: Dictionary) -> 
 	# compiled world actually draws, kept painting open wilderness for a megacity.
 	# Re-baking would have reproduced the bug faithfully.
 	await _await_art("chart-" + world_id.validate_filename(),
-		Art.chart_prompt(world_id, name, "", anchor),
+		Art.chart_prompt(world_id, anchor),
 		{"profile": "scene", "lane": Art.Lane.IDLE},
 		"art/chart.png")
 	stage_done.emit("chart", true)

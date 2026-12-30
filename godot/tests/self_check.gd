@@ -1249,7 +1249,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# `ensure_item_icon`'s RCA is about: it forbade buildings and text and the
 	# bake produced "a painted city and two misspelled cartouches".
 	var chart_src := FileAccess.get_file_as_string("res://autoload/art_cache.gd")
-	var chart_at := chart_src.find("illustrated %s of the lands around")
+	var chart_at := chart_src.find("painted in %s style, seen straight down")
 	assert(chart_at >= 0, "PY-26: the chart prompt is gone — this check has gone blind")
 	var chart_txt := chart_src.substr(chart_at, 320)
 	# AND THE BAKE MUST NOT KEEP ITS OWN COPY. world_compiler carried a hand-copy
