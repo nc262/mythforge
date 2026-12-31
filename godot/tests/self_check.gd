@@ -715,7 +715,13 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	# sheet holds as many pictures as there are names: one short and all after it shift.
 	var board := load("res://scenes/combat/board_3d.gd")
 	var props := load("res://scenes/combat/board_props.gd")
-	assert(board.GROUND_ART.get_layers() == props.MATS.size(), "ground.webp holds %d pictures for %d names" % [board.GROUND_ART.get_layers(), props.MATS.size()])
+	var pictures: int = props.MATS.find("r_blocks")      # from here on the battle room's, on sheets of their own
+	assert(board.GROUND_ART.get_layers() == pictures, "ground.webp holds %d pictures for %d names" % [board.GROUND_ART.get_layers(), pictures])
+	var room_code := FileAccess.get_file_as_string("res://scenes/combat/room_solid.gdshader")
+	for k in [["REAL", "r_blocks"], ["METAL", "r_metal"], ["STEEL", "steel"]]:
+		assert(room_code.contains("const int %s = %d;" % [k[0], props.MATS.find(k[1])]), "room_solid.gdshader has the wrong number for %s" % k[1])
+	for map in ["diff", "nor", "arm"]:
+		assert(load("res://assets3d/room/mats_%s.webp" % map).get_layers() == props.MATS.size() - pictures - 1, "mats_%s.webp is a picture short" % map)
 	for role in Combat.ROLES:
 		assert(board.MADE_OF.has(role) and props.MATS.has(board.MADE_OF[role]) or board.OBJECTS.has(role), "nothing to draw %s with" % role)
 	for who in board.LIKE:

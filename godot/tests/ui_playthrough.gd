@@ -244,6 +244,21 @@ func _the_room() -> void:
 		v._go(view)
 	v._dress()
 	_ck(v._table._room.lights.size() > 8 and BattleRoom.honoured("mantel") == shelf[0], "battle room: nothing stands in it")
+	var table: Node = v._table
+	table.set_process(false)
+	var held: bool = Art.hold
+	table._since = 1.0
+	table._process(0.0)
+	_ck(table._since > 0.0, "battle room: it moves for someone who asked for less movement")
+	Ui.reduce_motion = false
+	for busy in [true, false]:      # the flames stand still while the narrator has the card
+		Art.hold = busy
+		table._since = 1.0
+		table._process(0.0)
+		_ck((table._since == 0.0) == not busy, "battle room: narrator talking %s, and it %s (%d lamps alight, still %s, seen %s)" % [busy, "painted" if table._since == 0.0 else "did not paint", table._alight.size(), Ui.reduce_motion, (table.get_parent() as Control).is_visible_in_tree()])
+	Art.hold = held
+	Ui.reduce_motion = true
+	table.set_process(true)
 	v.closed.emit()
 	await get_tree().process_frame
 	_ck(not is_instance_valid(v), "battle room: it did not close")

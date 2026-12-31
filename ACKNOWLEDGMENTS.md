@@ -32,6 +32,8 @@ issue — it will be corrected promptly.
 
 - **[Quaternius](https://quaternius.com)** — barrels, tables, trees, rocks, crates and the
   hero's body and outfits. **CC0.**
+- **[Poly Haven](https://polyhaven.com)** — the scanned stone, wood, cloth and furniture of
+  the battle room (CC0).
 - **[Kenney](https://kenney.nl)** — cars, cannons, gravestones, furniture and street
   objects. **CC0.**
 

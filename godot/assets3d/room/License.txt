@@ -1,0 +1,10 @@
+Models and materials from Poly Haven (https://polyhaven.com), all CC0 1.0: free to use for anything,
+no credit required. Shrunk to webp for the game; the shapes are as they came.
+
+Models: ArmChair_01, GothicCabinet_01, WoodenChair_01, book_encyclopedia_set_01,
+brass_candleholders, brass_goblets, fancy_picture_frame_01, kite_shield, large_castle_door,
+marble_bust_01, seadogs_compass, treasure_chest, wine_barrel_01.
+Materials, in the order of mats_*.webp: medieval_blocks_02, castle_brick_07, old_stone_wall,
+medieval_red_brick, wood_table_worn, dark_wooden_planks, old_wood_floor, plaster_grey_04,
+velour_velvet, dirty_carpet. mats_diff is colour, mats_nor the bumps (OpenGL), mats_arm
+shade, roughness and metal.

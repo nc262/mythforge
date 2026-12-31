@@ -40,9 +40,11 @@ var _cam := Camera3D.new()
 var _field := Node3D.new()
 var _minis := {}                    # id -> Node3D
 var _built_for := ""
+var _alight: Array = []             # [a light, how bright it is, where it is in its flicker]
+var _since := 0.0
 var _ground: ShaderMaterial = null
 var _solid := ShaderMaterial.new()
-var _wood: ShaderMaterial = null    # the same, for things as big as a table
+var _wood := ShaderMaterial.new()   # the room and the table: photographed stuff
 var _glow := StandardMaterial3D.new()
 
 
@@ -63,8 +65,10 @@ func _init() -> void:
 	add_child(_field)
 	_solid.shader = SOLID
 	_solid.set_shader_parameter("mats", GROUND_ART)
-	_wood = _solid.duplicate()
-	_wood.set_shader_parameter("grain", 0.11)
+	_wood.shader = preload("res://scenes/combat/room_solid.gdshader")
+	_wood.set_shader_parameter("mats", GROUND_ART)
+	for m in ["diff", "nor", "arm"]:
+		_wood.set_shader_parameter(m, load("res://assets3d/room/mats_%s.webp" % m))
 	_glow.vertex_color_use_as_albedo = true
 	_glow.vertex_color_is_srgb = true
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -132,8 +136,22 @@ func aim(sharp: float) -> void:
 	repaint()
 
 
-## One new picture. Nothing here moves by itself, so a fight costs the card nothing
-## while the player thinks and the narrator talks.
+## Flames burn and their light shivers, thirty times a second: but never while the
+## narrator has the card, or for someone who asked for less movement.
+func _process(delta: float) -> void:
+	_since += delta
+	if _since < 1.0 / 30.0 or _alight.is_empty() or Art.hold or Ui.reduce_motion or not (get_parent() as Control).is_visible_in_tree():
+		return
+	_since = 0.0
+	var t := Time.get_ticks_msec() / 1000.0
+	for a in _alight:
+		if is_instance_valid(a[0]):
+			var s: float = t + a[2]
+			a[0].light_energy = a[1] * (1.0 + 0.07 * sin(s * 7.1) + 0.06 * sin(s * 12.7 + 1.0) * sin(s * 2.3) + 0.05 * sin(s * 23.0))
+	repaint()
+
+
+## One new picture.
 func repaint() -> void:
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -503,10 +521,30 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.background_color = Color("0b0a10")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("8fa3d6") if night else (Color("c9b49a") if indoors else Color("c3d2e6"))
-	env.ambient_light_energy = 0.3
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.tonemap_white = 4.0
+	env.ambient_light_energy = 0.15 if Ui.rich_light else 0.3      # what the bounced light would have filled
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 2.0
+	# Light that comes off one thing and falls on the next: a red rug warms the wall by it.
+	env.sdfgi_enabled = Ui.rich_light
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_min_cell_size = 0.5
+	env.sdfgi_cascades = 4
+	env.sdfgi_bounce_feedback = 0.45
+	env.sdfgi_energy = 2.0
+	env.ssil_enabled = Ui.rich_light
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
+	env.ssr_enabled = Ui.rich_light
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.1
+	env.volumetric_fog_enabled = Ui.rich_light      # the haze of a room with a fire in it
+	env.volumetric_fog_density = 0.00022
+	env.volumetric_fog_albedo = Color("d8c4a4")
+	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.22
+	env.adjustment_saturation = 1.18
 	env.ssao_enabled = true
 	env.ssao_radius = 0.7
 	env.ssao_intensity = 2.4
@@ -519,7 +557,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, -38, 0)
 	sun.light_color = Color("a9bcff") if night else (Color("ffd9a8") if indoors or ti in [0, 4] else Color("fff1d8"))
-	sun.light_energy = 0.55 if night else (0.6 if indoors else 1.35)
+	sun.light_energy = 0.42 if night else (0.5 if indoors else 0.95)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 130.0
 	sun.light_cull_mask = ~(Room.ROOM | Room.TABLE)
@@ -537,20 +575,28 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	var lamp := DirectionalLight3D.new()
 	lamp.rotation_degrees = Vector3(-28, 24, 0)
 	lamp.light_color = Color("ffe9cc")
-	lamp.light_energy = 0.5
+	lamp.light_energy = 0.34
 	lamp.light_cull_mask = FIGURES
 	_field.add_child(lamp)
 	env.sky = Sky.new()
 	env.sky.sky_material = ProceduralSkyMaterial.new()
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_alight.clear()
 	for l in _room.lights:
 		var o := OmniLight3D.new()
 		o.position = l[0]
-		o.light_color = l[1]
+		o.light_color = (l[1] as Color).lerp(Color.WHITE, 0.42)      # what a flame does to a room is less red than it is: eyes get used to it
 		o.omni_range = l[3]
 		o.omni_attenuation = 1.1
 		o.light_energy = l[2]
+		o.shadow_enabled = l[4] and Ui.rich_light
+		o.shadow_blur = 2.2
+		o.light_size = 0.5
+		o.light_volumetric_fog_energy = 1.0
 		_field.add_child(o)
+		_alight.append([o, l[2], _alight.size() * 7.3])
+	for m in _room.moons:
+		_field.add_child(m)
 	var n := 0
 	for l in p.lights:
 		if n >= 48:

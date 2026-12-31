@@ -153,6 +153,15 @@ over that picture.
   cloth, windows and flames, is `scripts/battle_room.gd`: closed lists, won by fighting, kept in
   `user://trophies.json` for the player and not for one hero. `BattleRoom.after` is called once,
   when a fight ends. `scenes/ui/battle_room_view.gd` is the same room with nobody fighting in it.
+- **What it is made of** (`assets3d/room`, Poly Haven, CC0): ten scanned materials on three sheets
+  (colour, bumps, and shade/roughness/metal), drawn by `room_solid.gdshader`, and thirteen scanned
+  models in metres (x39.37 to inches) that `Props.put("../room/...")` places unpainted. `file#part`
+  takes one thing out of a file. `Props.MATS` from `r_blocks` on are those materials, in the order
+  of the sheets; `self_check` compares the numbers.
+- **Its light**: every flame is a card (`flame.gdshader`) with a lamp in it, and the picture is
+  redrawn 30 times a second while it is seen. `_process` stops for `Art.hold`, so the narrator has
+  the card to itself, and for Reduce motion. Settings, "Rich light" turns off the bounced light,
+  reflections, haze and candle shadows.
 - **Walking round**: middle button or Shift with the right one, the right stick, or the buttons
   over the board. The camera is aimed in `_draw`, after the engine has passed on this frame's
   moves, so `aim` pushes its own on at once or the picture is one step behind the names.

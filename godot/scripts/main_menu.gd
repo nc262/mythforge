@@ -796,6 +796,11 @@ func _show_settings() -> void:
 	motion.button_pressed = bool(cfg.get_value("settings", "reduce_motion", false))
 	motion.toggled.connect(func(on): _set_setting("reduce_motion", on); Ui.reduce_motion = on)
 	_content.add_child(motion)
+	var rich := CheckButton.new()
+	rich.text = "Rich light at the battle table — turn off on a weaker graphics card"
+	rich.button_pressed = bool(cfg.get_value("settings", "rich_light", true))
+	rich.toggled.connect(func(on): _set_setting("rich_light", on); Ui.rich_light = on)
+	_content.add_child(rich)
 	# R6 STR-24/25 — the only accessibility control was reduce-motion, while the
 	# app lays body text over paintings in a dozen places, several of which
 	# measured well under WCAG AA. This deepens every scrim and backing plate at
@@ -858,6 +863,7 @@ func _load_settings() -> void:
 	Sfx.ambient_volume = float(cfg.get_value("settings", "ambient_vol", 0.6))
 	Ui.reduce_motion = bool(cfg.get_value("settings", "reduce_motion", false))
 	Ui.high_contrast = bool(cfg.get_value("settings", "high_contrast", false))
+	Ui.rich_light = bool(cfg.get_value("settings", "rich_light", true))
 
 
 # ── The World Forge (full-screen pillar, docs/forges — a realm of your own) ──

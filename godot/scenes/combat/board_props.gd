@@ -120,7 +120,9 @@ const LOOK := {
 
 ## What the board is made of, in the order of `ground.webp` (scripts/paint_ground.py).
 const MATS := ["grass", "dirt", "planks", "flagstone", "cobble", "leaves", "mud", "snow", "sand", "gravel", "scrub", "deck",
-	"stonewall", "brick", "boards", "plaster", "steel", "concrete", "rock", "slate", "clay", "thatch", "asphalt", "crypt"]
+	"stonewall", "brick", "boards", "plaster", "steel", "concrete", "rock", "slate", "clay", "thatch", "asphalt", "crypt",
+	# Photographed, for the battle room only (assets3d/room, room_solid.gdshader).
+	"r_blocks", "r_castle", "r_oldstone", "r_brick", "r_table", "r_planks", "r_floor", "r_plaster", "r_velvet", "r_carpet", "r_metal"]
 ## The rules' name for a wall's stuff (Combat.TOUGH) -> how it looks. What you see is what you must break.
 const STUFF_MAT := {"wood": "boards", "brick": "brick", "stone": "stonewall", "concrete": "concrete", "steel": "steel"}
 
@@ -134,6 +136,7 @@ var look: Dictionary
 var rng := RandomNumberGenerator.new()
 var at := Transform3D.IDENTITY          # where the next shape goes
 var lights: Array = []                  # [position, colour, reach]
+var flames: Array = []                  # [the foot of it, width, height, colour, how wild]
 var placed := {}                         # Mesh -> [Transform3D]
 var _v := [PackedVector3Array(), PackedVector3Array()]   # [lit, glowing]
 var _n := [PackedVector3Array(), PackedVector3Array()]
@@ -154,12 +157,14 @@ func _init(family: String) -> void:
 static var _models := {}      # path -> {parts: [[Mesh, Transform3D]], box: AABB}
 
 
-## One downloaded model, flattened to its meshes. {} when it is missing.
+## One downloaded model, flattened to its meshes. {} when it is missing. `file#part` is only
+## what is called that in it: one book of a row of twenty.
 static func model(path: String) -> Dictionary:
 	if _models.has(path):
 		return _models[path]
 	var out := {}
-	var full := ("res://assets3d/battlefield/" + path).simplify_path()
+	var part_of := path.get_slice("#", 1) if path.contains("#") else ""
+	var full := ("res://assets3d/battlefield/" + path.get_slice("#", 0)).simplify_path()
 	for ext in ["", ".gltf", ".glb", ".obj"]:
 		if ResourceLoader.exists(full + ext):
 			full += ext
@@ -171,13 +176,15 @@ static func model(path: String) -> Dictionary:
 			parts.append([res, Transform3D.IDENTITY])
 		elif res is PackedScene:
 			var root: Node = res.instantiate()
-			_walk(root, Transform3D.IDENTITY, parts)
+			_walk(root, Transform3D.IDENTITY, parts, part_of)
 			root.free()
 		if not parts.is_empty():
 			var box: AABB = parts[0][1] * (parts[0][0] as Mesh).get_aabb()
 			for p in parts:
 				box = box.merge(p[1] * (p[0] as Mesh).get_aabb())
-			if not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"] or path.get_file() in ["Chair_1", "Cabinet", "Barrel_Holder"]:
+			if path.begins_with("../room/"):
+				pass      # photographed: as it is
+			elif not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"] or path.get_file() in ["Chair_1", "Cabinet", "Barrel_Holder"]:
 				for p in parts:
 					p[0] = _aged(p[0])
 			elif path.begins_with("fantasy/") and not path.contains("Banner"):
@@ -236,13 +243,13 @@ static func _leafy(m: Mesh) -> void:
 			mat.emission = Color(0.4, 0.5, 0.42)
 
 
-static func _walk(n: Node, xf: Transform3D, parts: Array) -> void:
+static func _walk(n: Node, xf: Transform3D, parts: Array, only := "") -> void:
 	if n is Node3D:
 		xf = xf * n.transform
-	if n is MeshInstance3D and n.mesh != null:
+	if n is MeshInstance3D and n.mesh != null and str(n.name).begins_with(only):
 		parts.append([n.mesh, xf])
 	for c in n.get_children():
-		_walk(c, xf, parts)
+		_walk(c, xf, parts, only)
 
 
 ## Which object a square's role is here. Same field, same answer, always.
@@ -344,6 +351,26 @@ func mesh() -> ArrayMesh:
 
 
 # ── Shapes ──────────────────────────────────────────────────────────────────
+
+## A box with its edges taken off, as a joiner leaves them: they catch the light.
+func planed(p: Vector3, size: Vector3, col: Color, edge := 0.4) -> void:
+	var ring := func(x: float, z: float, y: float) -> PackedVector3Array:
+		var out := PackedVector3Array()
+		for c in [[1, 1, 0], [1, 1, 1], [-1, 1, 1], [-1, 1, 0], [-1, -1, 0], [-1, -1, 1], [1, -1, 1], [1, -1, 0]]:
+			out.append(p + Vector3(c[0] * (x - edge * float(c[2])), y, c[1] * (z - edge * float(1 - c[2]))))
+		return out
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var rings := [ring.call(hx - edge, hz - edge, 0.0), ring.call(hx, hz, edge), ring.call(hx, hz, size.y - edge), ring.call(hx - edge, hz - edge, size.y)]
+	var inside := p + Vector3(0, size.y * 0.5, 0)
+	for r in 3:
+		for i in 8:
+			var j := (i + 1) % 8
+			tri(rings[r][i], rings[r][j], rings[r + 1][j], col, inside)
+			tri(rings[r][i], rings[r + 1][j], rings[r + 1][i], col, inside)
+	for i in range(1, 7):
+		tri(rings[3][0], rings[3][i], rings[3][i + 1], col, inside)
+
 
 ## A flat facet facing away from `inside`.
 func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, inside: Vector3, glow := false) -> void:

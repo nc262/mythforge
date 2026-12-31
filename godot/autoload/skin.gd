@@ -110,6 +110,7 @@ const INTERACT := {"budget": 0.60}  # max length of an ORDINARY interaction
 
 var world_id := ""
 var reduce_motion := false
+var rich_light := true      # the battle room: bounced light, reflections, haze, every candle its shadow
 ## R6 STR-24/25 — the game composites body text over paintings in a dozen places
 ## and several measured well under WCAG AA. Every scrim and backing plate in the
 ## app routes through Ui, so one flag lets a player who needs it deepen all of
