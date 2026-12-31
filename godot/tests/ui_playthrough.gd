@@ -139,7 +139,7 @@ func _fight_it_out() -> void:
 	_game._render_combat()
 	for i in 4:
 		await get_tree().process_frame
-	_ck(board.size.y >= 300.0, "fight: the board is only %d px tall" % int(board.size.y))
+	_ck(board.clear.size.y >= 300.0 and board.size == _game.size, "fight: the fight has only %s of the page" % board.clear)
 	# A 16:9 screen is a 1280x720 page. Past that the actions and the message box
 	# are pushed off it, which is how this board first shipped.
 	var needs: Vector2 = _game.get_node("Margin").get_combined_minimum_size()
@@ -171,21 +171,21 @@ func _fight_it_out() -> void:
 			var pv: Dictionary = board._pv
 			_ck(not pv.is_empty() and pv["rows"].size() > 0, "fight: pointing at %s says nothing" % id)
 			# The miniature stands taller than its square: pointing at its middle is pointing at it.
-			var chest: Vector2 = board._origin() + board._seat(id) - Vector2(0, board._cell_size().x * 0.5)
+			var chest: Vector2 = board._seat(id) - Vector2(0, board._table.wide(board._stand(id)) * 0.5)
 			_ck(board._who_at(board._cell_at(chest)) != "", "fight: pointing at the figure of %s finds nobody" % id)
 			# The camera moves and zooms; the square under the cursor must stay the square you mean.
-			board._wheel(1.4, board.size * 0.7)
+			board._wheel(1.4, board.clear.get_center())
 			board._look_to(Vector2(Combat.field_size()), true)
 			var far := [Combat.field_size().x - 2, Combat.field_size().y - 2]
-			_ck(board._drag_pc or Combat._taken().has(Vector2i(far[0], far[1])) or board._cell_at(board._origin() + board._cell_center(far)) == far, "fight: looking at the far corner, a click lands on another square")
+			_ck(board._drag_pc or Combat._taken().has(Vector2i(far[0], far[1])) or board._cell_at(board._cell_center(far)) == far, "fight: looking at the far corner, a click lands on another square")
 			board._look_to(Vector2(int(Combat.cell_of(id)[0]), int(Combat.cell_of(id)[1])), true)
-			board._zoom_to(board.size.x / board.ACROSS)
+			board._zoom_to(board.clear.size.x / board.ACROSS)
 			board._look()
 			if bool(pv.get("ok", false)):
 				previews += 1
 				_ck(str(pv["title"]).contains("%"), "fight: a legal attack shows no odds: " + str(pv["title"]))
 				var card := Rect2(board._card.position, board._card.size)
-				_ck(Rect2(Vector2.ZERO, board.size).grow(1.0).encloses(card), "fight: the preview card leaves the board: %s in %s" % [card, board.size])
+				_ck(board.clear.grow(1.0).encloses(card), "fight: the preview card leaves the board: %s in %s" % [card, board.clear])
 			var left := int(Combat._budget(Combat.data())["attacksLeft"])
 			_game._on_grid_token(id)
 			await _pump(asked)
@@ -236,14 +236,19 @@ func _up_the_hill(asked: Array) -> void:
 	var n := Combat.field_size()
 	var tall := 0
 	var wrong := 0
+	var hid := 0
 	board.armed = "Fireball"      # so that nobody standing there answers for the square
 	for x in n.x:
 		for y in n.y - 1:
 			tall += int(Combat.level([[x, y]]) > 0)
 			if Combat.level([[x, y + 1]]) - Combat.level([[x, y]]) < 2:      # two steps up hide what is behind them
-				wrong += int(board._cell_at(board._cell_center([x, y]) + board._origin()) != [x, y])
+				var got: Array = board._cell_at(board._cell_center([x, y]))
+				if got != [x, y]:      # the one that answers may only be higher ground, in front of it
+					var over: bool = int(got[1]) > y and board._top(got) > board._top([x, y]) and absi(int(got[0]) - x) < 2
+					hid += int(over)
+					wrong += int(not over)
 	board.armed = ""
-	_ck(tall > 100 and wrong == 0, "height: %d squares of %d are not where they are drawn (%d raised)" % [wrong, n.x * n.y, tall])
+	_ck(tall > 100 and wrong == 0 and hid < 40, "height: %d squares of %d are not where they are drawn, %d are hidden (%d raised)" % [wrong, n.x * n.y, hid, tall])
 	while Combat.waiting():
 		_game._on_combat_action("cnext")
 		await _pump(asked)
@@ -257,7 +262,7 @@ func _up_the_hill(asked: Array) -> void:
 	_ck(Combat.door_by("pc")["shut"] and str(Combat.combatant("Brenna")["order"]) == "close", "height: the door or the order did not take")
 	Combat.finish()
 	Mode.enter("Exploration")
-	print("  high ground: %d of %d squares raised, every one where it is drawn" % [tall, n.x * n.y])
+	print("  high ground: %d of %d squares raised, every one where it is drawn, %d behind a ledge" % [tall, n.x * n.y, hid])
 
 
 ## Beaten with a friend beside you, all the way: saves, the waking, the road to the
@@ -835,7 +840,7 @@ func _burn_them(asked: Array) -> void:
 		for sq in Combat.cells_of(str(m["id"])):
 			for up in [0, 1]:
 				var there := [int(sq[0]), maxi(0, int(sq[1]) - up)]
-				var got: Array = board._cell_at(board._origin() + board._cell_center(there))
+				var got: Array = board._cell_at(board._cell_center(there))
 				_ck(got == there, "fireball: pointed at %s and the board heard %s" % [there, got])
 	board._hover = spots["at"]
 	board._look()
@@ -846,7 +851,7 @@ func _burn_them(asked: Array) -> void:
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.pressed = true
-	ev.position = board._origin() + board._cell_center(spots["at"])
+	ev.position = board._cell_center(spots["at"])
 	board._gui_input(ev)
 	await get_tree().process_frame
 	for id in hp:

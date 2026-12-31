@@ -39,11 +39,20 @@ anchor_bottom = 1.0
 color = Color(0.94, 0.47, 0.54, 0.0)
 mouse_filter = 2
 
+[node name="BattleGrid" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("3")
+
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+mouse_filter = 2
 theme_override_constants/margin_left = 20
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 20
@@ -51,9 +60,11 @@ theme_override_constants/margin_bottom = 16
 
 [node name="Split" type="HSplitContainer" parent="Margin"]
 layout_mode = 2
+mouse_filter = 2
 
 [node name="ChatBox" type="VBoxContainer" parent="Margin/Split"]
 layout_mode = 2
+mouse_filter = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
@@ -84,14 +95,15 @@ theme_override_constants/separation = 10
 [node name="Field" type="HBoxContainer" parent="Margin/Split/ChatBox"]
 visible = false
 layout_mode = 2
+mouse_filter = 2
 size_flags_vertical = 3
 size_flags_stretch_ratio = 12.0
 theme_override_constants/separation = 12
 
-[node name="BattleGrid" type="Control" parent="Margin/Split/ChatBox/Field"]
+[node name="Clear" type="Control" parent="Margin/Split/ChatBox/Field"]
 layout_mode = 2
 size_flags_horizontal = 3
-script = ExtResource("3")
+mouse_filter = 2
 
 [node name="Side" type="VBoxContainer" parent="Margin/Split/ChatBox/Field"]
 custom_minimum_size = Vector2(290, 0)

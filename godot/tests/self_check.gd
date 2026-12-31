@@ -894,6 +894,7 @@ The rain kept on.")["clean"].contains("[I never saw her again.]"),
 	for m2 in Combat.data()["combatants"]:
 		if str(m2.get("name", "")) == "Bandit":
 			bid = str(m2["id"])
+			m2["hp"] = 99      # the missiles must not kill him before the second spell
 	assert(bid != "")
 	Combat.set_the_field("a clearing")
 	_hero_turn(true)  # fresh round, fresh action

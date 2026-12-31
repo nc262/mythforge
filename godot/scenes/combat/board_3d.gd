@@ -3,23 +3,21 @@ extends SubViewport
 ## the miniatures standing on it. `battle_grid.gd` shows this picture and draws the
 ## words, bars and lines over it; the rules never look in here.
 ##
-## The camera leans over the table without turning, and has no perspective. That is
-## what lets a square stay a rectangle on screen (`TILT` flattens it), so clicks,
-## paths and previews need no 3D maths: high ground is the same rectangle, `LIFT` of its
-## height further up the page.
+## The field stands on a map on a table in a room (`table_room.gd`). The camera leans over
+## it without turning: `on_page` and `under` are the two ways between a place on the table
+## and a place on the page, and everything drawn or clicked goes through them. They are
+## plain arithmetic, so they work where there is no picture.
 
 const Hero := preload("res://scenes/combat/hero_figure.gd")
 const Props := preload("res://scenes/combat/board_props.gd")
+const Room := preload("res://scenes/combat/table_room.gd")
 const GROUND := preload("res://scenes/combat/board_ground.gdshader")
 const SOLID := preload("res://scenes/combat/board_solid.gdshader")
 const GROUND_ART := preload("res://assets3d/battlefield/ground.webp")
-const PITCH := deg_to_rad(42.0)     # any steeper and a figure is the top of a head
-const TILT := 0.669                 # sin(PITCH): how tall a square looks beside its width
+const FOV := deg_to_rad(34.0)
+const NEAR := deg_to_rad(45.0)      # how steeply it looks down, close by: any steeper and a figure is the top of a head
+const FAR := deg_to_rad(29.0)       # ...and from the end of the table, where the room is in the picture
 const RISE := 0.42                  # how high one step of ground stands, in squares
-const LIFT := 0.743                 # cos(PITCH): how far up the page a height carries
-const HEADROOM := 1.5               # squares of picture kept above the field for tall things
-const SKIRT := 3                    # squares of ground drawn past the edge of the field
-const SIDE := 6                     # and to its left and right, where a wide window looks past a narrow one
 const WET := {"deep_water": 1.0, "shallows": 0.6, "bog": 0.45, "ice": 0.35, "shore_edge": 0.15}
 const MADE_OF := {"grass": "grass", "grass_wild": "scrub", "dirt": "dirt", "sand": "sand", "snow": "snow", "ice": "snow", "stone_floor": "flagstone",
 	"wood_floor": "planks", "cobble": "cobble", "leaf_litter": "leaves", "mud": "mud", "scree": "gravel", "snowdrift": "snow", "undergrowth": "scrub",
@@ -43,6 +41,7 @@ var _minis := {}                    # id -> Node3D
 var _built_for := ""
 var _ground: ShaderMaterial = null
 var _solid := ShaderMaterial.new()
+var _wood: ShaderMaterial = null    # the same, for things as big as a table
 var _glow := StandardMaterial3D.new()
 
 
@@ -53,30 +52,72 @@ func _init() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 2, 50, 300)
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_cam.rotation = Vector3(-PITCH, 0, 0)
-	_cam.near = 1.0
-	_cam.far = 90.0
+	_cam.fov = rad_to_deg(FOV)
+	_cam.near = 0.5
+	_cam.far = 260.0
+	_cam.attributes = CameraAttributesPractical.new()
+	_cam.attributes.dof_blur_far_enabled = true
+	_cam.attributes.dof_blur_amount = 0.06
 	add_child(_cam)
 	add_child(_field)
 	_solid.shader = SOLID
 	_solid.set_shader_parameter("mats", GROUND_ART)
+	_wood = _solid.duplicate()
+	_wood.set_shader_parameter("grain", 0.11)
 	_glow.vertex_color_use_as_albedo = true
 	_glow.vertex_color_is_srgb = true
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow.albedo_color = Color(1.7, 1.7, 1.7)
 
 
-## Line the camera up so square (0,0) lands on `origin`, `cell` pixels wide.
-func aim(px: Vector2, origin: Vector2, cell: float, sharp: float) -> void:
-	var want := Vector2i((px * sharp).ceil())
+# ── The camera ──────────────────────────────────────────────────────────────
+var _page := Vector2(1280, 720)
+var _eye := Vector3.ZERO            # the place in the middle of the page
+var _px := 24.0                     # how many pixels wide a square is there
+var _down := NEAR
+
+func look(page: Vector2, eye: Vector2, px: float, down: float) -> void:
+	_page = page
+	_eye = Vector3(eye.x, 0, eye.y)
+	_px = px
+	_down = down
+
+
+func _focal() -> float:
+	return _page.y * 0.5 / tan(FOV * 0.5)
+
+
+## Where a place on the table is on the page.
+func on_page(p: Vector3) -> Vector2:
+	var v := p - _eye
+	return _page * 0.5 + Vector2(v.x, v.z * sin(_down) - v.y * cos(_down)) * wide(p)
+
+
+## How many pixels wide a square is there: more, the nearer.
+func wide(p: Vector3) -> float:
+	var v := p - _eye
+	return _focal() / maxf(1.0, _focal() / _px - v.y * sin(_down) - v.z * cos(_down))
+
+
+## The place under a point of the page, `high` above the table. Far off when it is the wall.
+func under(at: Vector2, high := 0.0) -> Vector3:
+	var q := (at - _page * 0.5) / _focal()
+	var from := _eye + Vector3(0, sin(_down), cos(_down)) * _focal() / _px
+	var way := Vector3(q.x, -q.y * cos(_down) - sin(_down), q.y * sin(_down) - cos(_down))
+	return from + way * ((high - from.y) / minf(way.y, -0.01))
+
+
+func aim(sharp: float) -> void:
+	var want := Vector2i((_page * sharp).ceil())
 	if want.x < 2 or want.y < 2:
 		return
 	if size != want:
 		size = want
-	_cam.size = px.y / cell
-	var mid := Vector3((px.x * 0.5 - origin.x) / cell, 0, (px.y * 0.5 - origin.y) / (cell * TILT))
-	_cam.position = mid + _cam.basis.z * 40.0
+	_cam.rotation = Vector3(-_down, 0, 0)
+	_cam.position = _eye + _cam.basis.z * _focal() / _px
+	# Sharp as far as the field goes; the room behind it is only a room.
+	_cam.attributes.dof_blur_far_distance = _focal() / _px + (_eye.z + 6.0) * cos(_down)
+	_cam.attributes.dof_blur_far_transition = 45.0
 	repaint()
 
 
@@ -111,7 +152,7 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 	_fill_solid(cells, fam, p, metal)
 	_raise_walls(cells, edges, fam, p, metal)
 	_face_ledges(p)
-	_dress_edges(cells, stencil, fam, p)
+	_cut_sides(p)
 	var inst := MeshInstance3D.new()
 	inst.mesh = p.mesh()
 	for i in inst.mesh.get_surface_count():
@@ -127,7 +168,7 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 		var mm := MultiMeshInstance3D.new()
 		mm.multimesh = many
 		_field.add_child(mm)
-	_light(p, fam, indoors)
+	_light(p, Room.build(_field, fam, Vector2(cols, rows), _wood, _glow), fam, indoors)
 	repaint()
 
 
@@ -147,7 +188,7 @@ func _far_in(cells: Dictionary) -> void:
 	while i < edge.size():
 		for d in Combat.DIRS:
 			var q: Vector2i = edge[i] + d
-			if not _depth.has(q) and q.x >= -1 and q.y >= -SKIRT and q.x <= cols and q.y <= rows:
+			if not _depth.has(q) and q.x >= -1 and q.y >= -1 and q.x <= cols and q.y <= rows:
 				_depth[q] = int(_depth[edge[i]]) + 1
 				edge.append(q)
 		i += 1
@@ -159,13 +200,8 @@ func _dark(cells: Dictionary, x: int, y: int) -> bool:
 
 
 func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
-	# The painted ground, carried on past the edge so the field is part of somewhere.
-	var wide := {}
-	for x in range(-SIDE, cols + SIDE):
-		for y in range(-SKIRT, rows + 1):
-			wide["%d,%d" % [x + SIDE, y + SKIRT]] = "solid" if _dark(cells, x, y) else _under(cells, clampi(x, 0, cols - 1), clampi(y, 0, rows - 1))
-	var w := cols + SIDE * 2
-	var h := rows + SKIRT + 1
+	var w := cols
+	var h := rows
 	var wet := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var flat := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var fam := WorldSkin.family_for_id(world)
@@ -180,7 +216,7 @@ func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 	var kinds := Image.create(w, h, false, Image.FORMAT_R8)
 	for x in w:
 		for y in h:
-			var role := str(wide["%d,%d" % [x, y]])
+			var role := "solid" if _dark(cells, x, y) else _under(cells, x, y)
 			kinds.set_pixel(x, y, Color8(Props.MATS.find(str(made.get(role, "dirt"))), 0, 0))
 			wet.set_pixel(x, y, Color(float(WET.get(role, 0.0)), 1.0 if role == "chasm" else 0.0, 0.0))
 			flat.set_pixel(x, y, Color(0.60, 0.66, 0.74) if steel and role == "stone_floor" else Combat.ROLES.get(role, {}).get("tint", Color(0.4, 0.4, 0.4)))
@@ -190,7 +226,7 @@ func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 	_ground.set_shader_parameter("kinds", ImageTexture.create_from_image(kinds))
 	_ground.set_shader_parameter("tint_map", ImageTexture.create_from_image(flat))
 	_ground.set_shader_parameter("wet_map", ImageTexture.create_from_image(wet))
-	_ground.set_shader_parameter("area", Vector4(-SIDE, -SKIRT, w, h))
+	_ground.set_shader_parameter("area", Vector4(0, 0, w, h))
 	_ground.set_shader_parameter("field", Vector2(cols, rows))
 	_ground.set_shader_parameter("low", 1.0 if Combat._field("high").is_empty() else 0.8)
 	_ground.set_shader_parameter("line", Ui.c("gold"))
@@ -200,13 +236,13 @@ func _lay_ground(cells: Dictionary, world: String, look: Dictionary) -> void:
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(w, h)
 		m.mesh = plane
-		m.position = Vector3(w * 0.5 - SIDE, 0, h * 0.5 - SKIRT)
+		m.position = Vector3(w * 0.5, 0, h * 0.5)
 	else:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_normal(Vector3.UP)
-		for x in range(-SIDE, cols + SIDE):
-			for y in range(-SKIRT, rows + 1):
+		for x in cols:
+			for y in rows:
 				var c := corners(x, y)
 				for i in [0, 1, 3, 0, 3, 2]:
 					st.add_vertex(Vector3(x + i % 2, c[i], y + i / 2))
@@ -410,21 +446,30 @@ func _raise_walls(cells: Dictionary, edges: Dictionary, fam: String, p: Props, m
 		p.wall(str(edges[key]), x, y, along, h, metal, Combat.wall_stuff([x, y] if here or not past else ([x, y - 1] if along else [x - 1, y])))
 
 
-## Scenery past the edge of the field, where nobody can stand.
-func _dress_edges(cells: Dictionary, stencil: String, fam: String, p: Props) -> void:
-	var role := str({"cave": "outcrop", "ridge": "outcrop", "clearing": "thicket", "shore": "thicket"}.get(stencil, ""))
-	if role == "":
-		return
-	for x in range(-1, cols + 1):
-		# A way out with rocks behind it does not look like one. (A shore is open all along.)
-		if stencil != "shore" and range(-1, 2).any(func(i): return Combat.can_stand([x + i, 0], 1)):
-			continue
-		for y in [-1, -2]:
-			if not _dark(cells, x, y) and hash("%d|%d" % [x * 31, y]) % 10 < (9 if role == "outcrop" else 6):
-				p.place(Props.pick(fam, role, x, y), x, y)
+## The field is a slab standing on the map: its cut sides, down to the paper.
+func _cut_sides(p: Props) -> void:
+	var earth := Props.of(Color("4a3a2c"), "rock")
+	for x in cols:
+		for y in [0, rows - 1]:
+			var c := corners(x, y)
+			var s := 0 if y == 0 else 2
+			_side(p, Vector3(x, c[s], y + s / 2), Vector3(x + 1, c[s + 1], y + s / 2), earth)
+	for y in rows:
+		for x in [0, cols - 1]:
+			var c := corners(x, y)
+			var s := 0 if x == 0 else 1
+			_side(p, Vector3(x + s, c[s], y), Vector3(x + s, c[s + 2], y + 1), earth)
 
 
-func _light(p: Props, fam: String, indoors: bool) -> void:
+func _side(p: Props, a: Vector3, b: Vector3, col: Color) -> void:
+	var mid := Vector3(cols * 0.5, 0, rows * 0.5)
+	var a0 := Vector3(a.x, -Room.SLAB, a.z)
+	var b0 := Vector3(b.x, -Room.SLAB, b.z)
+	p.tri(a0, b0, b, col, mid)
+	p.tri(a0, b, a, col, mid)
+
+
+func _light(p: Props, candles: Array, fam: String, indoors: bool) -> void:
 	var ti := int(GameState.clock().get("ti", 2))
 	var night: bool = ti >= 5 or fam in ["cyber", "horror"]   # neon and dread keep their own hours
 	var env := Environment.new()
@@ -432,7 +477,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.background_color = Color("0b0a10")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("8fa3d6") if night else (Color("c9b49a") if indoors else Color("c3d2e6"))
-	env.ambient_light_energy = 0.4 if night else (0.42 if indoors else 0.5)
+	env.ambient_light_energy = 0.3
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
 	env.tonemap_white = 4.0
@@ -450,10 +495,16 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	sun.light_color = Color("a9bcff") if night else (Color("ffd9a8") if indoors or ti in [0, 4] else Color("fff1d8"))
 	sun.light_energy = 0.55 if night else (0.6 if indoors else 1.35)
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 130.0
+	sun.light_cull_mask = ~(Room.ROOM | Room.TABLE)
 	sun.shadow_blur = 1.4
 	_field.add_child(sun)
+	# The table has the same light, dimmer, so what stands on the field throws its shadow there.
+	var over := sun.duplicate() as DirectionalLight3D
+	over.light_color = Color("ffc98a")
+	over.light_energy = 0.3
+	over.light_cull_mask = Room.TABLE
+	_field.add_child(over)
 	# The miniatures get a lamp of their own, from the reader's side, so a face is
 	# never lost to the dark; and a sky to mirror, without which steel is black.
 	var lamp := DirectionalLight3D.new()
@@ -465,6 +516,14 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = ProceduralSkyMaterial.new()
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	for l in candles:
+		var o := OmniLight3D.new()
+		o.position = l[0]
+		o.light_color = l[1]
+		o.omni_range = 30.0
+		o.omni_attenuation = 1.1
+		o.light_energy = 3.0
+		_field.add_child(o)
 	var n := 0
 	for l in p.lights:
 		if n >= 48:
@@ -556,7 +615,7 @@ func show_zones(zones: Array) -> void:
 	many.mesh = quad
 	many.instance_count = cards.size()
 	for i in cards.size():
-		many.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -PITCH * 0.6).scaled_local(Vector3(cards[i][1], cards[i][2], 1.0)), cards[i][0]))
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -NEAR * 0.55).scaled_local(Vector3(cards[i][1], cards[i][2], 1.0)), cards[i][0]))
 		many.set_instance_custom_data(i, Color(fposmod(i * 0.618, 1.0), cards[i][3], 0))
 	var mm := MultiMeshInstance3D.new()
 	mm.multimesh = many
@@ -567,7 +626,7 @@ func show_zones(zones: Array) -> void:
 
 # ── The miniatures ──────────────────────────────────────────────────────────
 
-## `who` = [{id, name, at: Vector2 (squares), face: radians, span, small, ally, up, now, art}]
+## `who` = [{id, name, at: Vector3 (squares), face: radians, span, small, ally, up, now, art}]
 func stand(who: Array) -> void:
 	var seen := {}
 	for w in who:
@@ -584,8 +643,7 @@ func stand(who: Array) -> void:
 				for part in mini.find_children("*", "GeometryInstance3D", true, false):
 					part.transparency = 0.6
 			_minis[id] = mini
-		# `at` is where it shows on the page; the higher it stands, the nearer it is to do so.
-		mini.position = Vector3(w["at"].x, w["lift"], w["at"].y + w["lift"] * LIFT / TILT)
+		mini.position = w["at"]
 		mini.get_node("Now").visible = bool(w["now"])
 		if mini.has_node("Figure"):
 			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -0.8, 0.8)   # never a back to the reader

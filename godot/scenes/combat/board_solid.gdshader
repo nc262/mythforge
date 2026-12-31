@@ -2,6 +2,7 @@ shader_type spatial;
 // Everything the board builds itself: walls, roofs, rocks, posts. A vertex colour says what
 // colour a shape is, and its alpha which of the painted materials (Props.MATS) it is made of.
 uniform sampler2DArray mats : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float grain = 0.52;                      // pictures to a square; a table's planks are wider than a cottage's
 varying vec3 at;
 varying flat vec4 ink;
 
@@ -23,7 +24,7 @@ void fragment() {
 		vec3 b = vec3(0.0, -1.0, 0.0);
 		if (a.y >= a.x && a.y >= a.z * 0.9) { b = vec3(0.0, 0.0, 1.0); }
 		else if (a.x > a.z) { t = vec3(0.0, 0.0, 1.0); }
-		vec2 p = vec2(dot(at, t), dot(at, b)) * 0.52;
+		vec2 p = vec2(dot(at, t), dot(at, b)) * grain;
 		vec2 dx = dFdx(p);
 		vec2 dy = dFdy(p);
 		// Each strip of boards, or course of bricks, starts somewhere else along its length.

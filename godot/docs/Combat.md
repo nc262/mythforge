@@ -321,7 +321,7 @@ Rough: simulated and looked at, not played.
 
 On the board, `board_3d.corners` lifts the ground and `battle_grid._cell_at` undoes it for
 the cursor; `ui_playthrough` → `_up_the_hill` checks every square of a ridge is where it is
-drawn. A new rule about height belongs in `Combat.level`. Rules: `self_check` → `_high_ground`.
+drawn, or is behind a ledge that answers for it. A new rule about height belongs in `Combat.level`. Rules: `self_check` → `_high_ground`.
 
 | Simulated, both sides using all of it | Hilly | Same ground, flat |
 |---|---|---|

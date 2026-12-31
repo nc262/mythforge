@@ -35,7 +35,8 @@ var _turns_since_tick := 0  # the clock walks every 3 player turns
 @onready var _thread: VBoxContainer = $Margin/Split/ChatBox/Scroll/Thread
 @onready var _scroll: ScrollContainer = $Margin/Split/ChatBox/Scroll
 @onready var _combat_panel: RichTextLabel = $Margin/Split/ChatBox/Field/Side/CombatPanel
-@onready var _battle_grid: Control = $Margin/Split/ChatBox/Field/BattleGrid
+@onready var _battle_grid: Control = $BattleGrid      # the whole page; the rest of it floats over the table
+@onready var _clear: Control = $Margin/Split/ChatBox/Field/Clear      # the part of it nothing floats over
 @onready var _roll_bar: Button = $Margin/Split/ChatBox/RollBar
 @onready var _msg: LineEdit = $Margin/Split/ChatBox/Input/Msg
 @onready var _send_btn: Button = $Margin/Split/ChatBox/Input/Send
@@ -135,6 +136,11 @@ func _wire_signals() -> void:
 	_sheet_panel.meta_clicked.connect(_on_sheet_action)
 	_combat_panel.meta_clicked.connect(_on_combat_action)
 	_battle_grid.cell_clicked.connect(_on_grid_move)
+	# A floor, not a wish: the page gives it whatever is left. Asking for 40 px a
+	# square pushed the actions and the message box off a 16:9 screen.
+	_clear.custom_minimum_size = Vector2(Combat.MAP_COLS, Combat.MAP_ROWS) * 24
+	_clear.item_rect_changed.connect(_show_clear)
+	resized.connect(_show_clear)
 	_battle_grid.token_clicked.connect(_on_grid_token)
 	Combat.changed.connect(_render_combat)
 	GameState.leveled_up.connect(_level_up_ceremony)
@@ -2976,11 +2982,21 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 	input.text_submitted.connect(func(t): dlg.hide(); go.call(t.strip_edges()))
 
 
+func _show_clear() -> void:
+	_battle_grid.clear = Rect2(_clear.global_position - _battle_grid.global_position, _clear.size)
+
+
 func _render_combat() -> void:
 	Sfx.follow()
 	var c: Dictionary = Combat.data()
 	var fighting := bool(c.get("active", false))
-	_battle_grid.get_parent().visible = fighting
+	_battle_grid.visible = fighting
+	_clear.get_parent().visible = fighting
+	_show_clear.call_deferred()
+	var plate := StyleBoxFlat.new()      # the tale is read over a forest now
+	plate.bg_color = Color(Ui.c("night"), 0.72)
+	plate.set_corner_radius_all(6)
+	_scroll.add_theme_stylebox_override("panel", plate if fighting else StyleBoxEmpty.new())
 	# (R11-03's hide used to live here and never worked: mini_map's own _process
 	# reassigns `visible` every frame, so this was overwritten before the next
 	# draw. The chart hides itself now — see mini_map.gd.)

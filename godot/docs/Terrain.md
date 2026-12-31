@@ -142,8 +142,20 @@ The full list, so none of it is discovered late:
 The board is a lit 3D table, not a painted plate. `board_3d.gd` renders it once
 into a `SubViewport` and again only when something on it changes, so it costs
 nothing while the player thinks. `battle_grid.gd` draws the path, health and names
-over that picture. The camera leans over at a fixed 42 degrees with no
-perspective: a square stays a rectangle on screen and clicks need no 3D maths.
+over that picture.
+
+- **The table and the room** (`table_room.gd`): the field is a slab standing on a map, on
+  a table with candles, books and dice, before a wall with windows. One square is an inch,
+  and everything there keeps to that. A neon or starship world gets lamps and steel. Only
+  the lamp over the field is bright; walls and table are on light layers of their own.
+- **The camera** has perspective. `on_page` and `under` in `board_3d.gd` are the two ways
+  between the table and the page, plain arithmetic, so clicks work headless too. It looks
+  down at 29 degrees from the end of the table and 45 close by. A fight opens on the whole
+  table and leans in.
+- **The board is the whole page.** The log, the panel and the message box float over it;
+  `battle_grid.clear` is the part nothing covers, and the fight is kept inside it.
+- Measured on an RX 7900 GRE at 1920x1080: about 5 ms of graphics card for a new picture,
+  drawn only while something moves.
 
 - **Ground and walls** come off one sheet, `ground.webp`: 24 painted materials
   (`Props.MATS`), made by `scripts/paint_ground.py`. `board_ground.gdshader` draws the
