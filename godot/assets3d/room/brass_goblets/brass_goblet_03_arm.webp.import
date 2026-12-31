@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://0joso0t6u3fo"
-path.bptc="res://.godot/imported/brass_goblet_03_arm.webp-026d1be3e2cfd0c81df9df3e0d72faad.bptc.ctex"
+path.s3tc="res://.godot/imported/brass_goblet_03_arm.webp-026d1be3e2cfd0c81df9df3e0d72faad.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets3d/room/brass_goblets/brass_goblet_03_arm.webp"
-dest_files=["res://.godot/imported/brass_goblet_03_arm.webp-026d1be3e2cfd0c81df9df3e0d72faad.bptc.ctex"]
+dest_files=["res://.godot/imported/brass_goblet_03_arm.webp-026d1be3e2cfd0c81df9df3e0d72faad.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

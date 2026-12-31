@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4gloo24jhckv"
-path.bptc="res://.godot/imported/seadogs_compass_arm.webp-9ae82d1a9db2537f6feb9b939a389acc.bptc.ctex"
+path.s3tc="res://.godot/imported/seadogs_compass_arm.webp-9ae82d1a9db2537f6feb9b939a389acc.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets3d/room/seadogs_compass/seadogs_compass_arm.webp"
-dest_files=["res://.godot/imported/seadogs_compass_arm.webp-9ae82d1a9db2537f6feb9b939a389acc.bptc.ctex"]
+dest_files=["res://.godot/imported/seadogs_compass_arm.webp-9ae82d1a9db2537f6feb9b939a389acc.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

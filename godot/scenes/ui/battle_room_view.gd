@@ -9,21 +9,22 @@ signal closed
 const Board3D := preload("res://scenes/combat/board_3d.gd")
 const FIELD := Vector2(30, 20)
 const PANEL := 410.0
-## name -> [what is in the middle, squares across the page, how steeply, how far round]
+## name -> [what hangs there, how far off, how high you look from, how high you look at]: the
+## room says where it is, for each kind of room is laid out its own way.
 const VIEWS := {
-	"The room": [Vector3(34, 2, -2), 104.0, 18.0, -43.0],
-	"The table": [Vector3(15, 0, 9), 88.0, 24.0, 0.0],
-	"Beaten foes": [Vector3(15, 11, -28), 96.0, 3.0, 0.0],
-	"The fire": [Vector3(70, -8, 10), 74.0, 33.0, -90.0],
-	"The door": [Vector3(15, 6, 48), 100.0, 9.0, 180.0],
-	"The arms": [Vector3(-54, 2, 10), 74.0, 14.0, 90.0],
+	"The room": [],
+	"The table": [],
+	"Beaten foes": ["shelves", 76.0, 14.0, 8.0],
+	"The fire": ["fire", 84.0, 22.0, 8.0],
+	"The door": ["door", 100.0, 20.0, 6.0],
+	"The arms": ["arms", 84.0, 18.0, 4.0],
 }
 
 var _table := Board3D.new()
 var _shown := TextureRect.new()
 var _rows := VBoxContainer.new()
 var _at := Vector3.ZERO
-var _across := 88.0
+var _far := 88.0
 var _down := 0.4
 var _turn := 0.0
 var _going: Tween
@@ -41,11 +42,7 @@ func _ready() -> void:
 	_panel()
 	_doors()
 	_table.furnish(FIELD)
-	var v: Array = VIEWS["The room"]
-	_at = v[0]
-	_across = v[1]
-	_down = deg_to_rad(v[2])
-	_turn = deg_to_rad(v[3])
+	_stand_at(_view("The room"))
 	resized.connect(_look)
 	_look()
 	Ui.polish(self)
@@ -53,24 +50,47 @@ func _ready() -> void:
 
 func _look() -> void:
 	# The panel covers the right of the page, so the middle of what is left is the middle.
-	var px := maxf(1.0, (size.x - PANEL) / _across)
-	var aside := Vector3(PANEL * 0.5 / px, 0, 0).rotated(Vector3.UP, _turn)
-	_table.look(size, Vector2(_at.x + aside.x, _at.z + aside.z), px, _down, _turn, _at.y)
+	var px := maxf(1.0, _table.focal(size) / _far)
+	# You turn your head for that, and do not step aside: there may be a wall there.
+	var turn := _turn - atan(PANEL * 0.5 / _table.focal(size))
+	var back := Vector3(0, 0, cos(_down) * _far)
+	var aside := back.rotated(Vector3.UP, _turn) - back.rotated(Vector3.UP, turn)
+	_table.look(size, Vector2(_at.x + aside.x, _at.z + aside.z), px, _down, turn, _at.y)
 	_table.aim(1.0)
 
 
+## [what is in the middle, how far off, how steeply, how far round]
+func _view(name_: String) -> Array:
+	var room := _table._room
+	var v: Array = VIEWS[name_]
+	var eye := Vector3(FIELD.x * 0.5, 40, FIELD.y * 0.5 + 62)
+	var to := Vector3(FIELD.x * 0.5, 0, FIELD.y * 0.5)
+	if name_ == "The room":
+		eye = to + room.kind["eye"][0]
+		to += room.kind["eye"][1]
+	elif not v.is_empty():
+		eye = room.spots[v[0]] * Vector3(0, v[2], v[1])
+		to = room.spots[v[0]] * Vector3(0, v[3], 0)
+	var way := eye - to
+	return [to, way.length(), asin(way.y / way.length()), atan2(way.x, way.z)]
+
+
+func _stand_at(v: Array) -> void:
+	_at = v[0]
+	_far = v[1]
+	_down = v[2]
+	_turn = v[3]
+
+
 func _go(view: String) -> void:
-	var v: Array = VIEWS[view]
 	if _going != null:
 		_going.kill()
-	var from := [_at, _across, _down, _turn]
-	var to := [v[0], v[1], deg_to_rad(v[2]), from[3] + angle_difference(from[3], deg_to_rad(v[3]))]
+	var from := [_at, _far, _down, _turn]
+	var to := _view(view)
+	to[3] = from[3] + angle_difference(from[3], to[3])
 	_going = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_going.tween_method(func(t: float):
-		_at = from[0].lerp(to[0], t)
-		_across = lerpf(from[1], to[1], t)
-		_down = lerpf(from[2], to[2], t)
-		_turn = lerpf(from[3], to[3], t)
+		_stand_at([from[0].lerp(to[0], t), lerpf(from[1], to[1], t), lerpf(from[2], to[2], t), lerpf(from[3], to[3], t)])
 		_look(), 0.0, 1.0, 0.01 if Ui.reduce_motion else 0.7)
 
 
@@ -82,7 +102,7 @@ func _gui_input(e: InputEvent) -> void:
 		_down = clampf(_down + e.relative.y * 0.003, deg_to_rad(2), deg_to_rad(75))
 		_look()
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_across = clampf(_across * (0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), 24.0, 130.0)
+		_far = clampf(_far * (0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), 20.0, 190.0)
 		_look()
 
 

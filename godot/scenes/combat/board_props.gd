@@ -122,7 +122,8 @@ const LOOK := {
 const MATS := ["grass", "dirt", "planks", "flagstone", "cobble", "leaves", "mud", "snow", "sand", "gravel", "scrub", "deck",
 	"stonewall", "brick", "boards", "plaster", "steel", "concrete", "rock", "slate", "clay", "thatch", "asphalt", "crypt",
 	# Photographed, for the battle room only (assets3d/room, room_solid.gdshader).
-	"r_blocks", "r_castle", "r_oldstone", "r_brick", "r_table", "r_planks", "r_floor", "r_plaster", "r_velvet", "r_carpet", "r_metal"]
+	"r_blocks", "r_castle", "r_oldstone", "r_brick", "r_table", "r_planks", "r_floor", "r_plaster", "r_velvet", "r_carpet",
+	"r_plate", "r_concrete", "r_rust", "r_parquet", "r_wallpaper", "r_metal"]
 ## The rules' name for a wall's stuff (Combat.TOUGH) -> how it looks. What you see is what you must break.
 const STUFF_MAT := {"wood": "boards", "brick": "brick", "stone": "stonewall", "concrete": "concrete", "steel": "steel"}
 
@@ -183,7 +184,8 @@ static func model(path: String) -> Dictionary:
 			for p in parts:
 				box = box.merge(p[1] * (p[0] as Mesh).get_aabb())
 			if path.begins_with("../room/"):
-				pass      # photographed: as it is
+				for p in parts:      # photographed: as it is, but for glass, which comes black
+					_cleared(p[0])
 			elif not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"] or path.get_file() in ["Chair_1", "Cabinet", "Barrel_Holder"]:
 				for p in parts:
 					p[0] = _aged(p[0])
@@ -219,6 +221,17 @@ static func _browned(m: Mesh) -> void:
 		var mat := m.surface_get_material(i) as BaseMaterial3D
 		if mat != null and mat.albedo_texture != null:
 			mat.albedo_color = Color(0.66, 0.76, 0.88)
+
+
+static func _cleared(m: Mesh) -> void:
+	for i in m.get_surface_count():
+		var mat := m.surface_get_material(i) as BaseMaterial3D
+		if mat != null and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and mat.resource_name.contains("glass"):
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_texture = null
+			mat.albedo_color = Color(0.8, 0.85, 0.85, 0.08)
+			mat.metallic = 0.0
+			mat.roughness = 0.08
 
 
 ## Leaves are cut from a picture. Seen this small most of the picture falls below the

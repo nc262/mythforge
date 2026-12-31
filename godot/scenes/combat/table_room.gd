@@ -1,17 +1,21 @@
 extends RefCounted
 ## The player's battle room: a map spread on a big table with the field standing on it, and
-## four walls round it that hold what they have won (`BattleRoom`). One square of the field
+## walls round it that hold what they have won (`BattleRoom`). One square of the field
 ## is an inch here, and everything keeps to that, so a candle towers over the miniatures.
 ##
 ## The camera walks round outside the walls as often as inside. Each wall and what stands
 ## against it is one node, and `see` puts away the ones it would be looking through.
+##
+## The shape of the room, and what stands where in it, depends on the kind of world: that is
+## `room_sets.gd`. Every wall of a plan has to face the table, or `see` cannot tell when it is
+## in the way.
 
 const Props := preload("res://scenes/combat/board_props.gd")
+const Sets := preload("res://scenes/combat/room_sets.gd")
 const SLAB := 0.5            # how thick the field is, above the map it stands on
 const ROOM := 4              # the light layers of the walls, and of the table and what lies on it:
 const TABLE := 8             # the light over the field is too bright for them
 const GROUND := -34.0
-const TALL := 104.0
 const SHELVES := [-3.0, 8.5, 20.0]      # how high they hang
 const MOST := 30             # figures on the shelves: each is a painted model of its own
 const DEED_ORDER := ["hundred", "fifty", "ten", "first", "giant", "many", "unhurt", "thread", "mercy"]
@@ -25,6 +29,14 @@ var _walls: Array = []       # [Node3D, a place on it, the way it faces]
 var _into: Node3D
 var _solid: Material
 var _glow: Material
+var tall := 104.0            # floor to ceiling, at the walls
+var spots := {}              # "fire", "door"... -> where it hangs: Transform3D
+var mid: Vector3
+var _grow: Vector2            # how much bigger the field is than the one the plans are drawn for
+var fam := "fantasy"
+var kind: Dictionary          # what this kind of world puts here: Sets.KINDS
+var moving: Array = []       # [Node3D, "spin" / "sway" / "shake", how fast or far]
+var _lamp := "candle"
 var _steel := false
 var _wood: Color             # tables, shelves, beams, and...
 var _panel: Color            # ...what the walls are lined with
@@ -40,41 +52,101 @@ var _flame: Color
 static var _figures := {}    # path -> Mesh: thirty of them are not read again for every fight
 
 
-func _init(into: Node3D, fam: String, n: Vector2, solid: Material, glow: Material) -> void:
+func _init(into: Node3D, family: String, n: Vector2, solid: Material, glow: Material) -> void:
 	_into = into
 	_solid = solid
 	_glow = glow
-	_steel = fam in ["cyber", "space"]
+	fam = family if Sets.KINDS.has(family) else "fantasy"
+	kind = Sets.KINDS[fam]
+	_lamp = kind["lamp"]
+	_steel = _lamp == "tube"
 	var p := Props.new(fam)
 	p.rng.seed = 7
-	_wood = Props.of(Color(str(BattleRoom.look("wood")[2])), "steel" if _steel and BattleRoom.own("wood") else "r_table")
-	_panel = _wood if _steel and BattleRoom.own("wood") else Props.of(_wood, "r_planks")
+	_wood = _stuff("wood") if BattleRoom.own("wood") else Props.of(Color(str(BattleRoom.look("wood")[2])), "r_table")
+	_panel = _stuff("panel") if BattleRoom.own("wood") else Props.of(_wood, "r_planks")
 	_cloth = Color(str(BattleRoom.look("cloth")[2]))
-	_flame = Color(p.look["glow"], 1.0) if _steel and BattleRoom.own("light") else Color(str(BattleRoom.look("light")[2]))
+	_flame = Color(str(kind["flame"] if BattleRoom.own("light") else BattleRoom.look("light")[2]))
 	_table(p, n)
 	_stand(p, _into, TABLE)
 	_honour("left", Vector3(-6.0, -SLAB, n.y * 0.3))
 	_honour("right", Vector3(n.x + 6.0, -SLAB, n.y * 0.24))
-	var mid := Vector3(n.x * 0.5, 0, n.y * 0.5)
-	var side := n.x * 0.5 + 58.0
-	var deep := n.y * 0.5 + 30.0
-	_floor(fam, mid, side, deep)
-	_ceiling(fam, mid, side, deep)
+	mid = Vector3(n.x * 0.5, 0, n.y * 0.5)
+	_grow = n * 0.5 - Vector2(15, 10)
+	tall = kind["tall"]
+	var plan := PackedVector2Array()
+	for c in kind["plan"]:
+		var q := on_floor(c[0], c[1])
+		plan.append(Vector2(q.x, q.z))
+	_floor(plan, n)
+	_ceiling(plan)
 	# Each wall is built facing you, with its middle at zero, then stood where it belongs.
-	for w in [[Vector3(0, 0, -deep), 0.0, side, _north], [Vector3(side, 0, 0), -PI / 2, deep, _hearth], [Vector3(0, 0, deep), PI, side, _south], [Vector3(-side, 0, 0), PI / 2, deep, _arms]]:
-		var at := Node3D.new()
-		at.position = mid + w[0]
-		at.rotation.y = w[1]
-		_into.add_child(at)
-		var r := Props.new(fam)
-		r.rng.seed = 11
-		_wall(r, w[2])
-		(w[3] as Callable).call(r, at, w[2])
-		_stand(r, at, ROOM)
-		for l in r.lights:
-			if l.size() == 5:
-				lights.append([at.transform * l[0], l[1], l[2], l[3], l[4]])
-		_walls.append([at, at.position, Vector3(0, 0, 1).rotated(Vector3.UP, w[1])])
+	for i in plan.size():
+		var a := plan[i]
+		var b := plan[(i + 1) % plan.size()]
+		var yaw := atan2(a.y - b.y, b.x - a.x)
+		var half := a.distance_to(b) * 0.5
+		var middle := Vector3((a.x + b.x) * 0.5, 0, (a.y + b.y) * 0.5)
+		_part(middle, yaw, func(r, _at): _wall(r, half, kind["walls_have"][i]))
+		for h in kind["walls_have"][i]:
+			var off := Vector3(h[1], 0, 0).rotated(Vector3.UP, yaw)
+			_part(middle + off, yaw, _furnish.bind(h, half - absf(h[1])))
+	for t in kind["stuff"]:
+		var p0 := on_floor(t[1], t[2]) + Vector3(0, t[6] if t.size() > 6 else 0.4, 0) + Vector3(0, GROUND, 0)
+		stand_aside(Sets.at(t[0]), p0, deg_to_rad(t[5]), t[3], t[4], Color.WHITE, mid - p0)
+	for h in kind["hangs"]:
+		_hang(h)
+	# What all of that throws back: without it a room this size is black between its lamps.
+	for i in plan.size():
+		var q := plan[i].lerp(Vector2(mid.x, mid.z), 0.42)
+		lights.append([Vector3(q.x, GROUND + tall * 0.62, q.y), _flame.lerp(Color.WHITE, 0.35), 11.0 if fam in ["cyber", "horror"] else 6.5, 130.0, false])
+
+
+## A place on the floor, from one on the plan: the walls keep their distance from the
+## table whatever the size of the field on it.
+func on_floor(x: float, z: float) -> Vector3:
+	return mid + Vector3(x + clampf(x / 15.0, -1.0, 1.0) * _grow.x, 0, z + clampf(z / 10.0, -1.0, 1.0) * _grow.y)
+
+
+## One thing a wall has, by its name in the plan, with so much wall on each side of it.
+func _furnish(r: Props, at: Node3D, h: Array, half: float) -> void:
+	if not spots.has(h[0]):
+		spots[h[0]] = at.transform
+	match h[0]:
+		"windows": Sets.windows(self, r, at, h[2] if h.size() > 2 else kind["panes"])
+		"shelves": _shelves(r, at)
+		"fire": _hearth(r, at)
+		"door": _south(r, at, half)
+		"arms": Sets.arms(self, r, at)
+		_: Sets.extra(self, r, at, h[0], half)
+
+
+func _part(place: Vector3, yaw: float, fill: Callable) -> void:
+	var at := Node3D.new()
+	at.position = place
+	at.rotation.y = yaw
+	_into.add_child(at)
+	var r := Props.new(fam)
+	r.rng.seed = 11
+	fill.call(r, at)
+	_stand(r, at, ROOM)
+	for l in r.lights:
+		if l.size() == 5:
+			lights.append([at.transform * l[0], l[1], l[2], l[3], l[4]])
+	_walls.append([at, place, Vector3(0, 0, 1).rotated(Vector3.UP, yaw)])
+
+
+## A lamp on a chain. From above it is not there: it would hang between you and the field.
+func _hang(h: Array) -> void:
+	var at := Node3D.new()
+	at.position = on_floor(h[1], h[2]) + Vector3(0, GROUND + h[3], 0)
+	_into.add_child(at)
+	var q := Props.new(fam)
+	Sets.put(q, h[0], Vector3.ZERO, h[4], h[4] * 3.0)
+	Sets.rod(q, Vector3(0, h[5], 0), Vector3(0, 60 + tall, 0), 0.3, Props.of(Color("3a3632"), "r_metal"), false, 6)
+	_orb(q, Vector3(0, h[6] + 4.0, 0), 1.7, _flame.lightened(0.3))
+	_stand(q, at, ROOM)
+	_walls.append([at, at.position, Vector3.DOWN])
+	lights.append([at.position + Vector3(0, h[6], 0), _flame, 26.0, 190.0, true])
 
 
 ## Read the figures for the shelves in the background, so the first fight does not wait for them.
@@ -83,6 +155,23 @@ static func warm() -> void:
 		var path := BattleRoom.figure(k)
 		if path != "" and not _figures.has(path):
 			ResourceLoader.load_threaded_request(path)
+
+
+func _stuff(part: String) -> Color:
+	if kind[part][0] == "paint":      # nothing but its colour
+		return Color(str(kind[part][1]))
+	return Props.of(Color(str(kind[part][1])), str(kind[part][0]))
+
+
+## Everything that turns, sways or trembles, as it is at this second.
+func move(t: float) -> void:
+	for a in moving:
+		if not is_instance_valid(a[0]):
+			continue
+		match a[1]:
+			"spin": a[0].rotation.z = fmod(t * a[2], TAU)
+			"sway": a[0].rotation.z = sin(t * 0.7) * a[2]
+			"shake": a[0].rotation.z = -a[2] + 0.12 * sin(t * 1.7 + a[2] * 9.0) + 0.03 * sin(t * 23.0)
 
 
 ## Put away the walls between this eye and the table.
@@ -102,7 +191,7 @@ func _table(p: Props, n: Vector2) -> void:
 			var at := mid + Vector3(x * (n.x * 0.5 + 10), GROUND, 1.0 + z * (n.y * 0.5 + 6))
 			p.planed(at, Vector3(3.6, -SLAB - 5.0 - GROUND, 3.6), _dim(_wood, 0.2), 0.6)
 			p.planed(at, Vector3(5.2, 4.0, 5.2), _dim(_wood, 0.3), 0.8)
-	var paper := Props.of(Color("6f7c8c") if _steel else Color("b89a68"), "r_plaster")
+	var paper := Props.of(Color("6f7c8c") if _steel else (Color("7f9a78") if fam == "everyday" else Color("b89a68")), "r_plaster")
 	p.box(mid + Vector3(0, -SLAB, 0), Vector3(n.x + 7, 0.05, n.y + 6), paper, 0.012)
 	p.box(mid + Vector3(-n.x * 0.3, -SLAB, n.y * 0.46), Vector3(n.x * 0.5, 0.03, 9), _dim(paper, 0.12), -0.16)
 	for s in [-1.0, 1.0]:      # the ruled border every map has
@@ -112,21 +201,21 @@ func _table(p: Props, n: Vector2) -> void:
 	var far := -5.0
 	var left := -6.5
 	var right := n.x + 6.5
-	for c in [["02", left, far, 12.5], ["01", left - 3.4, far + 3.4, 8.0], ["02", right, far - 0.5, 13.5], ["01", right + 3.4, far + 3.4, 9.0], ["01", left - 2.0, n.y * 0.62, 9.0], ["01", right + 2.0, n.y * 0.55, 10.0]]:
+	for c in [["desk", left, far, 17.0], ["desk", right, far, 17.0]] if _lamp == "globe" else [["02", left, far, 12.5], ["01", left - 3.4, far + 3.4, 8.0], ["02", right, far - 0.5, 13.5], ["01", right + 3.4, far + 3.4, 9.0], ["01", left - 2.0, n.y * 0.62, 9.0], ["01", right + 2.0, n.y * 0.55, 10.0]]:
 		_stick(p, c[0], Vector3(c[1], top, c[2]), c[3])
 	if _steel:
-		for d in [[n.x * 0.3, far, 0.2], [right + 1.0, n.y * 0.85, -0.4], [left - 1.0, n.y * 0.86, 0.3]]:
-			p.box(Vector3(d[0], top, d[1]), Vector3(6, 0.4, 4), p.look["metal"], d[2])
-			p.box(Vector3(d[0], top + 0.4, d[1]), Vector3(5.4, 0.03, 3.4), Color(p.look["glow"], 1.0).darkened(0.55), d[2], true)
+		for d in [[n.x * 0.24, far, 0.2], [right + 1.0, n.y * 0.85, -0.4], [left - 1.0, n.y * 0.86, 0.3]]:
+			p.planed(Vector3(d[0], top, d[1]), Vector3(6, 0.4, 4), Props.of(Color("4a5262"), "r_metal"), 0.15)
+			p.box(Vector3(d[0], top + 0.4, d[1]), Vector3(5.4, 0.03, 3.4), _flame.darkened(0.55), 0.0, true)
 	else:
-		for b in [[0.2, 0.0, "01", 0.1], [0.21, 1.65, "09", -0.22], [0.2, 3.1, "12", 0.35], [0.76, 0.0, "02", -0.12]]:
-			_tome(p, Vector3(n.x * b[0], top + b[1], far - 0.8), b[2], b[3])
-		p.put(ROOMY + "brass_goblets/brass_goblets#brass_goblet_01", Vector3(right + 5.6, top, n.y * 0.3), 9, 6.4)
-		p.put(ROOMY + "brass_goblets/brass_goblets#brass_goblet_03", Vector3(left - 5.0, top, n.y * 0.42), 9, 6.0, 80)
+		if fam != "everyday":
+			for b in [[0.2, 0.0, "01", 0.1], [0.21, 1.65, "09", -0.22], [0.2, 3.1, "12", 0.35], [0.76, 0.0, "02", -0.12]]:
+				_tome(p, Vector3(n.x * b[0], top + b[1], far - 0.8), b[2], b[3])
+			p.cyl(Vector3(left - 3.4, top, n.y * 0.8), 1.0, 0.7, 1.5, Color("15161c"), 10)     # ink, and the quill in it
+			p.lying(Vector3(left - 3.4, top + 1.0, n.y * 0.8), Vector3(-0.5, 0, 0.5), 0.05, 0.22, 7.0, Color("ddd6c6"), 4)
 		_open_book(p, Vector3(right + 3.2, top, n.y * 0.86), -0.35)
-		p.cyl(Vector3(left - 3.4, top, n.y * 0.8), 1.0, 0.7, 1.5, Color("15161c"), 10)     # ink, and the quill in it
-		p.lying(Vector3(left - 3.4, top + 1.0, n.y * 0.8), Vector3(-0.5, 0, 0.5), 0.05, 0.22, 7.0, Color("ddd6c6"), 4)
-	p.put(ROOMY + "seadogs_compass/seadogs_compass", Vector3(n.x * 0.5, top, far - 0.6), 9, 5.4, 20)
+	for c in Sets.CLUTTER[fam]:
+		Sets.put(p, c[0], Vector3(n.x * c[1] + c[2], top + c[8], n.y * c[3] + c[4]), c[5], c[6], c[7])
 	for d in [[left + 0.6, n.y + 2.0, 0.4], [left + 2.6, n.y + 4.0, 1.1], [right - 1.0, n.y + 3.6, 0.2], [n.x * 0.42, n.y + 5.6, 0.8]]:
 		_die(p, Vector3(d[0], top, d[1]), d[2])
 	p.at = Transform3D(Basis(), Vector3(left - 1.2, top + 0.75, n.y + 4.4))
@@ -138,179 +227,195 @@ func _table(p: Props, n: Vector2) -> void:
 
 # ── The room ────────────────────────────────────────────────────────────────
 
-func _floor(fam: String, mid: Vector3, side: float, deep: float) -> void:
+func _floor(plan: PackedVector2Array, n: Vector2) -> void:
 	var r := Props.new(fam)
-	r.box(mid + Vector3(0, GROUND - 1, 0), Vector3(side * 2, 1, deep * 2), Props.of(_dim(_wood, 0.1), "steel" if _steel else "r_floor"))
-	r.box(mid + Vector3(0, GROUND, 0), Vector3(side * 1.5, 0.3, deep * 1.55), Props.of(_cloth, "r_carpet"))      # the rug, and its border
-	r.box(mid + Vector3(0, GROUND + 0.3, 0), Vector3(side * 1.4, 0.05, deep * 1.42), Props.of(Color("a98238"), "r_carpet"))
-	r.box(mid + Vector3(0, GROUND + 0.35, 0), Vector3(side * 1.36, 0.05, deep * 1.37), Props.of(_cloth.darkened(0.25), "r_carpet"))
-	# A seat for everyone who will ever play here.
+	var parts := Geometry2D.triangulate_polygon(plan)
+	for i in range(0, parts.size(), 3):
+		var c: Array = [0, 1, 2].map(func(k): return Vector3(plan[parts[i + k]].x, GROUND, plan[parts[i + k]].y))
+		r.tri(c[0], c[1], c[2], _stuff("floor"), (c[0] + c[1] + c[2]) / 3.0 - Vector3(0, 9, 0))
+	if kind["rug"]:      # and its border
+		var wide := Vector3(n.x + 96.0, 0, n.y + 80.0)
+		r.box(mid + Vector3(0, GROUND, 0), wide + Vector3(0, 0.3, 0), Props.of(_cloth, "r_carpet"))
+		r.box(mid + Vector3(0, GROUND + 0.3, 0), wide * 0.93 + Vector3(0, 0.05, 0), Props.of(Color("a98238"), "r_carpet"))
+		r.box(mid + Vector3(0, GROUND + 0.35, 0), wide * 0.9 + Vector3(0, 0.05, 0), Props.of(_cloth, "r_carpet"))
 	_stand(r, _into, ROOM)
-	var chair := "scifi/Prop_Chair" if _steel else ROOMY + "WoodenChair_01/WoodenChair_01"
-	var row := side * 0.27
-	for c in [[-row, deep - 13.0, 180], [row, deep - 13.0, 180], [-row, 13.0 - deep, 0], [row, 13.0 - deep, 0], [-side + 32.0, 0.0, 90]]:      # none by the fire: it would hide it
-		var at := Node3D.new()
-		at.position = mid + Vector3(c[0], GROUND + 0.4, c[1])
-		at.rotation.y = deg_to_rad(c[2])
-		_into.add_child(at)
-		var q := Props.new(fam)
-		q.put(chair, Vector3.ZERO, 24, 37 if _steel else 58)
-		_stand(q, at, ROOM)
-		_walls.append([at, at.position, Vector3(0, 0, 1).rotated(Vector3.UP, at.rotation.y)])      # a tall back: not between you and the board
+	# A seat for everyone who will ever play here.
+	for c in [[-1, 1, 180], [1, 1, 180], [-1, -1, 0], [1, -1, 0]]:      # none at the ends: a tall back would hide the wall
+		stand_aside(Sets.at(kind["chair"][0]), mid + Vector3(c[0] * (n.x * 0.135 + 15.6), GROUND + 0.4, c[1] * (n.y * 0.5 + 17.0)), deg_to_rad(c[2]), kind["chair"][1], kind["chair"][2])
 
 
-## Only for whoever looks up from inside.
-func _ceiling(fam: String, mid: Vector3, side: float, deep: float) -> void:
+## Something as tall as a chair, on the floor: put away like a wall, when you look at its back.
+func stand_aside(path: String, p: Vector3, yaw: float, wide: float, high: float, dyed := Color.WHITE, face := Vector3.ZERO) -> void:
 	var at := Node3D.new()
-	at.position = mid + Vector3(0, GROUND + TALL, 0)
+	at.position = p
+	at.rotation.y = yaw
+	_into.add_child(at)
+	var q := Props.new(fam)
+	q.put(path, Vector3.ZERO, wide, high)
+	_stand(q, at, ROOM, dyed)
+	_walls.append([at, p, Vector3(0, 0, 1).rotated(Vector3.UP, yaw) if face == Vector3.ZERO else Vector3(face.x, 0, face.z).normalized()])
+
+
+## Only for whoever looks up from inside. Flat on beams, or up to a point, or to a ridge.
+func _ceiling(plan: PackedVector2Array) -> void:
+	var at := Node3D.new()
+	at.position = Vector3(0, GROUND + tall, 0)
 	_into.add_child(at)
 	var r := Props.new(fam)
-	for c in [[-1.0, -1.0], [1.0, 1.0]]:
-		r.tri(Vector3(c[0] * side, 0, c[1] * deep), Vector3(side, 0, -deep), Vector3(-side, 0, deep), _dim(_panel, 0.35), Vector3(0, 9, 0))
-	for i in range(-3, 4):
-		r.box(Vector3(i * side / 3.5, -5.0, 0), Vector3(5, 5.0, deep * 2), _dim(_wood, 0.25))
+	var boards := Color("d9d5c8") if fam == "everyday" else _dim(_panel, 0.35)
+	var beam := _dim(_wood, 0.25)
+	var up: float = kind.get("peak", tall) - tall
+	var box := Rect2(plan[0], Vector2.ZERO)
+	for c in plan:
+		box = box.expand(c)
+	var out := func(c: Vector2, y := 0.0) -> Vector3: return Vector3(c.x, y, c.y)
+	match kind["roof"]:
+		"point":
+			var top := Vector3(mid.x, up, mid.z)
+			for i in plan.size():
+				var a: Vector3 = out.call(plan[i])
+				r.tri(a, out.call(plan[(i + 1) % plan.size()]), top, boards, a + Vector3(0, 90, 0))
+				Sets.rod(r, a - Vector3(0, 3, 0), top - Vector3(0, 3, 0), 3.0, beam, false, 6)
+			r.cyl(top - Vector3(0, 14, 0), 5.0, 8.0, 12.0, beam, 8)
+		"ridge":
+			var z := box.get_center().y
+			for e in [box.position.y, box.end.y]:
+				for t in [[box.position.x, box.end.x, box.end.x], [box.position.x, box.end.x, box.position.x]]:
+					r.tri(Vector3(t[0], 0 if t[2] == t[1] else up, e if t[2] == t[1] else z), Vector3(t[1], 0 if t[2] == t[1] else up, e if t[2] == t[1] else z), Vector3(t[2], up if t[2] == t[1] else 0, z if t[2] == t[1] else e), boards, Vector3(mid.x, up + 60, e))
+			for e in [box.position.x, box.end.x]:      # the two ends
+				r.tri(Vector3(e, 0, box.position.y), Vector3(e, 0, box.end.y), Vector3(e, up, z), _panel, Vector3(e + (e - mid.x), up * 0.3, z))
+			for i in 7:      # and what carries it
+				var x := lerpf(box.position.x + 4, box.end.x - 4, i / 6.0)
+				for e in [box.position.y, box.end.y]:
+					Sets.rod(r, Vector3(x, -2, e), Vector3(x, up - 2, z), 2.8, beam, false, 6)
+				r.planed(Vector3(x, -6, z), Vector3(6, 7, box.size.y), beam, 0.8)
+				r.planed(Vector3(x, 0, z), Vector3(4.4, up, 4.4), beam, 0.6)
+			Sets.rod(r, Vector3(box.position.x, up - 3, z), Vector3(box.end.x, up - 2.99, z), 3.4, beam, false, 6)
+		_:
+			var parts := Geometry2D.triangulate_polygon(plan)
+			for i in range(0, parts.size(), 3):
+				var a: Vector3 = out.call(plan[parts[i]])
+				r.tri(a, out.call(plan[parts[i + 1]]), out.call(plan[parts[i + 2]]), boards, a + Vector3(0, 90, 0))
+			if fam != "everyday":
+				var apart := 26.0 if fam == "pirate" else 38.0
+				var x := box.position.x + apart * 0.5
+				while x < box.end.x:
+					for run in Geometry2D.intersect_polyline_with_polygon([Vector2(x, box.position.y - 9), Vector2(x, box.end.y + 9)], plan):
+						r.planed(Vector3(x, -6.0, (run[0].y + run[-1].y) * 0.5), Vector3(5, 6.0, absf(run[0].y - run[-1].y)), beam, 0.6)
+					x += apart
+			if fam == "space":      # light let into the roof
+				for s in [-1.0, 1.0]:
+					r.box(Vector3(mid.x + s * 57.0, -0.8, mid.z + 20.0), Vector3(5, 0.5, 130), _flame, 0.0, true)
+					for z in [-30.0, 62.0]:
+						lights.append([Vector3(mid.x + s * 57.0, GROUND + tall - 9.0, mid.z + z), _flame, 11.0, 170.0, false])
 	_stand(r, at, ROOM)
 	_walls.append([at, at.position, Vector3.DOWN])
 
 
 ## A wall, from the inside only: from behind it is not there.
-func _wall(r: Props, half: float) -> void:
+func _wall(r: Props, half: float, has: Array) -> void:
 	var pick: Array = BattleRoom.look("walls")[2]
-	var stone := Props.of(Color("4a4f5c"), "steel") if _steel and BattleRoom.own("walls") else Props.of(Color(str(pick[1])), REAL[str(pick[0])])
-	r.box(Vector3(0, GROUND, -1), Vector3(half * 2, TALL, 1), stone)
-	r.box(Vector3(0, GROUND, -0.5), Vector3(half * 2, 27, 1), _panel)      # panelling to the sill
-	var i := -half + 6.0
-	while i < half:
-		r.planed(Vector3(i, GROUND + 3, 0.2), Vector3(2.0, 23, 1.0), _dim(_wood, 0.15), 0.35)
-		i += 13.0
-	r.planed(Vector3(0, GROUND, 0.2), Vector3(half * 2, 4, 1.6), _dim(_wood, 0.2), 0.5)
-	r.planed(Vector3(0, GROUND + 26, 0.4), Vector3(half * 2, 1.8, 3.0), _wood, 0.5)
-	r.planed(Vector3(0, GROUND + TALL - 9, 0.6), Vector3(half * 2, 7, 4), _dim(_wood, 0.15), 0.8)
+	var stone := _stuff("walls") if BattleRoom.own("walls") else Props.of(Color(str(pick[1])), REAL[str(pick[0])])
+	var sill: float = kind["sill"]
+	var trim := Color("e2ddd0") if fam == "everyday" else _dim(_wood, 0.2)
+	r.box(Vector3(0, GROUND, -1), Vector3(half * 2, tall, 1), stone)
+	r.planed(Vector3(0, GROUND, 0.2), Vector3(half * 2, 4, 1.6), trim, 0.5)
+	r.planed(Vector3(0, GROUND + tall - 9, 0.6), Vector3(half * 2, 7, 4), trim, 0.8)
+	if sill > 0.0:      # panelling to the sill
+		r.box(Vector3(0, GROUND, -0.5), Vector3(half * 2, sill, 1), _panel)
+		r.planed(Vector3(0, GROUND + sill - 1, 0.4), Vector3(half * 2, 1.8, 3.0), _wood, 0.5)
+		var i := -half + 6.0
+		while i < half and not _steel:
+			r.planed(Vector3(i, GROUND + 3, 0.2), Vector3(2.0, sill - 4, 1.0), _dim(_wood, 0.15), 0.35)
+			i += 13.0
+	match fam:
+		"pirate", "norse":      # her ribs, and the knees that carry the deck: or the posts of a hall
+			var x := -half + 13.0
+			while x < half:
+				if not has.any(func(h): return absf(x - h[1]) < {"windows": 60.0 if fam == "pirate" else 20.0, "ports": 20.0, "door": 26.0, "fire": 26.0}.get(h[0], 0.0)):
+					r.planed(Vector3(x, GROUND, 0.4), Vector3(4.4, tall, 2.6), _dim(_wood, 0.2), 0.7)
+					if fam == "pirate":
+						r.at = Transform3D(Basis(Vector3.RIGHT, 0.8), Vector3(x, GROUND + tall - 32, 1.0))
+						r.planed(Vector3.ZERO, Vector3(4.0, 34, 3.4), _dim(_wood, 0.25), 0.7)
+						r.at = Transform3D.IDENTITY
+				x += 26.0
+		"cyber", "space":      # seams of light
+			for s in [-1.0, 1.0] if half > 45.0 else []:
+				Sets.tube(r, Vector3(s * (half - 4.0), GROUND + 6, 3.6), Vector3(s * (half - 4.0), GROUND + tall - 10, 3.6), 0.4, _flame if fam == "space" else Sets.accent(self))
 	for s in [-1.0, 1.0]:
-		r.box(Vector3(s * half, GROUND, 0), Vector3(6, TALL, 6), _dim(_wood, 0.2))
+		r.box(Vector3(s * half, GROUND, 0), Vector3(3 if fam == "everyday" else 6, tall, 3 if fam == "everyday" else 6), stone if fam == "everyday" else _dim(_wood, 0.2))
 
 
-## Behind the table as you sit: windows, and on both sides the shelves with what you beat.
-func _north(r: Props, at: Node3D, half: float) -> void:
-	for w in [-0.5, 0.5]:
-		_window(r, Vector3(w * 17.0, -5.0, 0))
-		_moon(at.transform * Vector3(w * 17.0, 26.0, 2.0), Color(str(BattleRoom.look("sky")[2])))
+## What you beat, on three shelves: the first ones at eye level.
+func _shelves(r: Props, at: Node3D) -> void:
 	var keys := BattleRoom.beaten().filter(func(k): return BattleRoom.figure(k) != "")
-	var wide := minf(half - 26.0, 44.0)
+	var wide := 44.0
 	var per := int(wide / 7.4)
 	for s in [-1.0, 1.0]:
-		var x: float = s * (19.5 + wide * 0.5)
-		for lamp in [0.18, 0.82]:
-			_sconce(r, Vector3(s * (19.5 + wide * lamp), 44.0, 0))
-		r.lights.append([Vector3(x, 14.0, 26.0), _flame.lerp(Color.WHITE, 0.3), 4.5, 48.0, false])      # so that what was won can be seen
+		var x: float = s * 23.0
+		for lamp in [-0.36, 0.36]:
+			_sconce(r, Vector3(x + wide * lamp, minf(44.0, GROUND + tall - 18.0), 0))
+		r.lights.append([Vector3(x, 14.0, 30.0), _flame.lerp(Color.WHITE, 0.45), 9.0, 56.0, false])      # so that what was won can be seen
 		for y in SHELVES:
 			r.planed(Vector3(x, y - 1.1, 3.2), Vector3(wide, 1.1, 6.4), _wood, 0.25)
 			for b in [-0.42, 0.42]:
 				r.planed(Vector3(x + b * wide, y - 4.6, 1.2), Vector3(1.0, 3.5, 2.6), _dim(_wood, 0.2), 0.3)
-		if not _steel:      # a low shelf of books, and a chest for what was carried home
-			r.planed(Vector3(x, GROUND + 14, 4.0), Vector3(wide, 1.2, 8.0), _wood, 0.25)
-			for b in 2:
-				r.put(ROOMY + "book_encyclopedia_set_01/book_encyclopedia_set_01", Vector3(x + (b - 0.5) * 22.0 * minf(1.0, wide / 44.0), GROUND + 15.2, 4.4), minf(21.6, wide * 0.48), 9.5)
-			r.put(ROOMY + "treasure_chest/treasure_chest", Vector3(x, GROUND, 7.0), 30, 13.5)
+			if _steel:      # lit from under each one
+				Sets.tube(r, Vector3(x - wide * 0.46, y - 1.6, 5.6), Vector3(x + wide * 0.46, y - 1.6, 5.6), 0.28, _flame)
+		r.planed(Vector3(x, GROUND + 14, 4.0), Vector3(wide, 1.2, 8.0), _wood, 0.25)
+		for l in Sets.LOW[fam][0 if s < 0.0 else 1]:
+			Sets.put(r, l[0], Vector3(x + l[1], GROUND + l[2], l[3]), l[4], l[5], l[6])
 	for i in mini(keys.size(), mini(MOST, per * 6)):
-		# The first ones at eye level, next to the windows, one side and then the other.
 		var s := -1.0 if i % 2 == 0 else 1.0
 		var row: float = SHELVES[[1, 0, 2][(i / 2) / per]]
-		var x := s * (19.5 + 3.7 + ((i / 2) % per) * 7.4)
+		var x := s * (1.0 + 3.7 + ((i / 2) % per) * 7.4)
 		_figure(at, r, keys[i], Vector3(x, row, 3.2), 7.6, 5.4)
 
 
-## To the right: the fire, the shelf over it with your deeds, and a place of honour.
-func _hearth(r: Props, at: Node3D, half: float) -> void:
-	var stone := Props.of(Color("4d5260") if _steel else Color("7d7468"), "steel" if _steel else "r_oldstone")
-	for s in [-1.0, 1.0]:
-		r.box(Vector3(s * 13, GROUND, 3), Vector3(7, 29, 8), stone)
-	r.box(Vector3(0, GROUND + 21, 3), Vector3(19, 8, 8), stone)
-	r.box(Vector3(0, GROUND, 0.6), Vector3(19, 21, 0.6), Color("0c0a0a"))
-	r.box(Vector3(0, GROUND, 6), Vector3(38, 1.4, 14), stone)
-	r.planed(Vector3(0, GROUND + 29, 4), Vector3(56, 1.6, 9.5), _wood, 0.4)      # the mantel: at -3.4
-	r.box(Vector3(0, GROUND + 30.6, 1.5), Vector3(24, TALL - 31, 5), stone)
-	for i in 4:
-		r.lying(Vector3(-6 + (i % 2) * 1.5, GROUND + 2.6 + (i / 2) * 1.9, 2.5 + (i % 2) * 2.4), Vector3(0, 0, -PI / 2), 1.2, 1.1, 11, Props.of(Color("3a2718"), "r_planks"), 10)
-	for i in 26:      # embers
-		r.lump(Vector3(r.rng.randf_range(-7, 7), GROUND + 1.7, r.rng.randf_range(1.6, 6.0)), Vector3(0.9, 0.5, 0.8), Color("ff5a14").darkened(r.rng.randf_range(0.1, 0.7)), 0.0, 3, 4)
-	for i in 11:
-		var tall := 9.0 + 7.0 * r.rng.randf() * (1.0 - absf(i - 5) / 7.0)
-		r.flames.append([Vector3(-6.0 + i * 1.2, GROUND + 3.0, 2.4 + r.rng.randf_range(-0.8, 1.6)), 6.5, tall, _flame, 1.0])
-	r.lights.append([Vector3(0, GROUND + 9, 9), _flame, 9.0, 84.0, true])
+## What warms the room, the shelf over it with your deeds, and a place of honour.
+func _hearth(r: Props, at: Node3D) -> void:
+	Sets.fire(self, r, at)
+	var ledge: Vector2 = Sets.ledge(fam)
 	var won: Dictionary = BattleRoom.data()["deeds"]
 	var row := DEED_ORDER.filter(func(d): return won.has(d))
 	for i in row.size():
 		var s := -1.0 if i % 2 == 0 else 1.0
-		_deed(r, at, row[i], Vector3(s * (8.0 + (i / 2) * 4.6), GROUND + 30.6, 5.0))
+		_deed(r, at, row[i], Vector3(s * (8.0 + (i / 2) * 4.6), ledge.x, ledge.y))
 	var top := BattleRoom.honoured("mantel")
 	if top != "":
-		_figure(at, r, top, Vector3(0, GROUND + 30.6, 5.6), 15.0, 12.0)
-	if not _steel:
-		r.at = Transform3D(Basis(), Vector3(0, GROUND + 52, 4.3))
-		r.put(ROOMY + "fancy_picture_frame_01/fancy_picture_frame_01", Vector3.ZERO, 22, 17)
-		r.at = Transform3D.IDENTITY
-		for s in [-1.0, 1.0]:
-			var at_fire := Node3D.new()
-			at_fire.position = at.transform * Vector3(s * 33.0, GROUND + 0.4, 17.0)
-			at_fire.rotation.y = at.rotation.y + deg_to_rad(180 + s * 60)
-			_into.add_child(at_fire)
-			var q := Props.new("fantasy")
-			q.put(ROOMY + "ArmChair_01/ArmChair_01", Vector3.ZERO, 32, 38)
-			_stand(q, at_fire, ROOM, _cloth.lightened(0.15))
-			_walls.append([at_fire, at_fire.position, Vector3(0, 0, 1).rotated(Vector3.UP, at_fire.rotation.y)])
+		_figure(at, r, top, Vector3(0, ledge.x, ledge.y + 0.6), 15.0, 12.0)
 	for s in [-1.0, 1.0]:
-		_sconce(r, Vector3(s * 19.0, 12, 0))
-		_banner(r, Vector3(s * minf(half - 9.0, 36.0), GROUND + 88, 1.0))
+		_sconce(r, Vector3(s * (28.0 if fam == "everyday" else 19.0), 12, 0))
+		if fam in ["fantasy", "horror"]:
+			_banner(r, Vector3(s * 36.0, GROUND + 88, 1.0))
 
 
-## Across from the windows: the door you came in by, and how many fights you have won.
+## The door you came in by, and how many fights you have won.
 func _south(r: Props, at: Node3D, half: float) -> void:
-	if _steel:
-		r.box(Vector3(0, GROUND, 0.6), Vector3(34, 62, 1.6), _dim(_wood, 0.25))
-		for s in [-1.0, 1.0]:
-			r.planed(Vector3(s * 7.6, GROUND, 1.4), Vector3(14.6, 58, 1.6), _wood)
-	else:
-		r.box(Vector3(0, GROUND, 0.4), Vector3(58, 27.8, 1.4), Color("0c0a0a"))
-		r.put(ROOMY + "large_castle_door/large_castle_door", Vector3(0, GROUND, 2.4), 90, 80)
-		r.put(ROOMY + "wine_barrel_01/wine_barrel_01", Vector3(half - 20.0, GROUND, 17), 26, 30, 30)
-		r.put(ROOMY + "wine_barrel_01/wine_barrel_01", Vector3(half - 46.0, GROUND, 15), 26, 30, 110)
+	Sets.door(self, r, at, half)
 	r.lights.append([Vector3(0, 16.0, 30.0), _flame.lerp(Color.WHITE, 0.3), 4.5, 56.0, false])
 	for s in [-1.0, 1.0]:
-		_sconce(r, Vector3(s * 34.0, 12, 0))
-		_banner(r, Vector3(s * 48.0, GROUND + 88, 1.0))
+		_sconce(r, Vector3(s * (30.0 if fam == "everyday" else 34.0), 12, 0))
+		if fam in ["fantasy", "horror", "norse"]:
+			_banner(r, Vector3(s * minf(half - 6.0, 52.0), GROUND + 88, 1.0))
 	var n := int(BattleRoom.data()["wins"])
 	if n > 0:
-		_words(at, "%d %s" % [n, "fight won" if n == 1 else "fights won"], Vector3(0, GROUND + 86, 1.6), 0.09, Color("d9b35c"))
-
-
-## To the left: arms on the wall, and a long case under them.
-func _arms(r: Props, _at: Node3D, half: float) -> void:
-	for s in [-1.0, 1.0]:
-		if not _steel:
-			for t in [-1.0, 1.0]:
-				r.at = Transform3D(Basis(Vector3(0, 0, 1), t * 0.62), Vector3(s * 32.0 + t * 9.0, 2.0, 1.2))
-				r.put("../weapons/Sword_Big", Vector3.ZERO, 30, 30)
-			r.at = Transform3D.IDENTITY
-			r.put(ROOMY + "kite_shield/kite_shield", Vector3(s * 32.0, 2.0, 3.0), 30, 27)
+		var said := "%d %s" % [n, "fight won" if n == 1 else "fights won"]
+		if _steel:
+			Sets.sign_(self, r, at, said, Vector3(0, GROUND + 76, 2.6), 0.13, Sets.accent(self))
 		else:
-			_banner(r, Vector3(s * minf(half - 9.0, 29.0), GROUND + 88, 1.0))
-		_sconce(r, Vector3(s * 21.5 if _steel else s * minf(half - 6.0, 44.0), 12, 0))
-	if _steel:
-		for x in [-18.0, 0.0, 18.0]:
-			r.put("scifi/Prop_Locker", Vector3(x, GROUND, 6), 16, 30)
-	else:
-		r.put(ROOMY + "GothicCabinet_01/GothicCabinet_01", Vector3(0, GROUND, 13), 60, 58)
-		r.put(ROOMY + "marble_bust_01/marble_bust_01", Vector3(0, GROUND + 58, 13), 12, 14)
-		for s in [-1.0, 1.0]:
-			_stick(r, "03", Vector3(s * 14.0, GROUND + 58, 13), 17.0)
+			_words(at, said, Vector3(0, GROUND + 75, 1.8), 0.09, Color("4a4036") if fam == "everyday" else Color("d9b35c"))
 
 
 ## A light on the wall, and the glow it throws on what hangs there.
 func _sconce(r: Props, at: Vector3, bright := 7.0) -> void:
-	r.planed(at + Vector3(0, -5.0, 2.4), Vector3(5.0, 1.0, 5.4), _dim(_wood, 0.1), 0.3)
-	r.planed(at + Vector3(0, -8.6, 1.0), Vector3(1.4, 3.6, 2.2), _dim(_wood, 0.2), 0.3)
-	_stick(r, "01", at + Vector3(0, -4.0, 2.8), 9.5, false)
+	if _lamp == "globe":
+		Sets.rod(r, at + Vector3(0, 0, 0.2), at + Vector3(0, 0.01, 4.0), 0.35, Props.of(Color("a08040"), "r_metal"))
+		_orb(r, at + Vector3(0, 2.6, 4.0), 2.6, _flame)
+	else:
+		r.planed(at + Vector3(0, -5.0, 2.4), Vector3(5.0, 1.0, 5.4), _dim(_wood, 0.1), 0.3)
+		r.planed(at + Vector3(0, -8.6, 1.0), Vector3(1.4, 3.6, 2.2), _dim(_wood, 0.2), 0.3)
+		_stick(r, "01", at + Vector3(0, -4.0, 2.8), 9.5, false)
 	r.lights.append([at + Vector3(0, 7.4, 6.0), _flame, bright, 60.0, true])
 
 
@@ -506,18 +611,49 @@ static func _tome(p: Props, at: Vector3, which: String, yaw: float) -> void:
 	p.at = Transform3D.IDENTITY
 
 
-## A brass candlestick with its candles lit; in a world of steel, a lamp.
-func _stick(p: Props, kind: String, at: Vector3, tall: float, shines := true) -> void:
-	if _steel:
-		_candle(p, at, tall * 0.6)
-		if not shines:
-			p.lights.pop_back()
-		return
-	p.put(ROOMY + "brass_candleholders/brass_candleholders#brass_candleholder_" + kind, at, 99, tall)
-	for w in STICKS[kind]:
-		p.flames.append([at + w * tall - Vector3(0, 0.12, 0), 1.15, 2.4, _flame, 0.0])
+## A light that stands: a brass candlestick with its candles lit, or what this kind of world has instead.
+func _stick(p: Props, kind_: String, at: Vector3, tall: float, shines := true) -> void:
+	var glow_at := at + Vector3(0, tall + 2.2, 0)
+	var many := 1
+	match _lamp:
+		"tube":
+			_candle(p, at, tall * 0.6)
+			if not shines:
+				p.lights.pop_back()
+			return
+		"candle":
+			p.put(ROOMY + "brass_candleholders/brass_candleholders#brass_candleholder_" + kind_, at, 99, tall)
+			for w in STICKS[kind_]:
+				p.flames.append([at + w * tall - Vector3(0, 0.12, 0), 1.15, 2.4, _flame, 0.0])
+			many = STICKS[kind_].size()
+		"pipe":
+			Sets.put(p, "industrial_pipe_lamp", at, 99, tall, 0.0 if at.z < 6.0 else 160.0)
+			glow_at = at + Vector3(0, tall * 0.95, 2.0)
+		"lantern":
+			Sets.put(p, "wooden_lantern_01", at, 99, tall)
+			p.cyl(at + Vector3(0, tall * 0.1, 0), tall * 0.05, tall * 0.045, tall * 0.16, Color("d8bd86"), 10)
+			p.flames.append([at + Vector3(0, tall * 0.25, 0), tall * 0.1, tall * 0.22, _flame, 0.0])
+			glow_at = at + Vector3(0, tall + 1.0, 0)
+		"oil":
+			Sets.put(p, "vintage_oil_lamp", at, 99, tall)
+			p.flames.append([at + Vector3(0, tall * 0.57, 0), tall * 0.07, tall * 0.16, _flame, 0.0])
+		"globe":
+			if kind_ == "desk":
+				Sets.put(p, "desk_lamp_arm_01", at, 99, tall, 0.0)
+				many = 3
+			else:
+				p.cyl(at, 1.6, 1.4, 0.5, Props.of(Color("a08040"), "r_metal"), 16)
+				_orb(p, at + Vector3(0, 3.0, 0), 2.6, _flame)
 	if shines:
-		p.lights.append([at + Vector3(0, tall + 2.2, 0), _flame, 2.4 + 0.8 * STICKS[kind].size(), 38.0, kind != "01"])
+		p.lights.append([glow_at, _flame, 2.4 + 0.8 * many, 38.0, kind_ != "01"])
+
+
+## A round lamp, lit.
+static func _orb(p: Props, c: Vector3, wide: float, col: Color) -> void:
+	for i in 8:
+		var a := PI * (i / 8.0 - 0.5)
+		var b := PI * ((i + 1) / 8.0 - 0.5)
+		p.cyl(c + Vector3(0, sin(a) * wide, 0), cos(a) * wide, cos(b) * wide, (sin(b) - sin(a)) * wide, col, 20, true)
 
 
 ## Your own book of battles, open at the last page.
@@ -563,51 +699,42 @@ static func _die(p: Props, at: Vector3, yaw: float) -> void:
 	p.at = Transform3D.IDENTITY
 
 
-## What the night outside throws on the floor, through the lead of the panes.
-static var _lead: ImageTexture = null
-static func _leaded() -> ImageTexture:
-	if _lead == null:
+## What the night outside throws on the floor, through the lead of the panes or between the bars.
+static var _shapes := {}
+static func _leaded(lead: bool) -> ImageTexture:
+	if not _shapes.has(lead):
 		var im := Image.create(256, 256, false, Image.FORMAT_RGB8)
 		for y in 256:
 			for x in 256:
 				var u := (x - 128) / 60.0
 				var v := (y - 128) / 110.0
 				var on := absf(u) < 1.0 and absf(v) < 1.0 and absf(u) > 0.03
-				var d := minf(absf(fposmod(u * 3.0 + v * 3.4, 1.0) - 0.5), absf(fposmod(u * 3.0 - v * 3.4, 1.0) - 0.5))
+				var d := minf(absf(fposmod(u * 3.0 + v * 3.4, 1.0) - 0.5), absf(fposmod(u * 3.0 - v * 3.4, 1.0) - 0.5)) if lead else minf(absf(fposmod(u * 1.5 + 0.5, 1.0) - 0.5), absf(fposmod(v * 2.0, 1.0) - 0.5))
 				im.set_pixel(x, y, Color.WHITE * (smoothstep(0.03, 0.09, d) if on else 0.0))
 		im.generate_mipmaps()
-		_lead = ImageTexture.create_from_image(im)
-	return _lead
+		_shapes[lead] = ImageTexture.create_from_image(im)
+	return _shapes[lead]
 
 
-func _moon(at: Vector3, sky: Color) -> void:
+func _moon(at: Vector3, col: Color, lead: bool, yaw: float) -> void:
 	var m := SpotLight3D.new()
 	m.position = at
-	m.rotation = Vector3(-0.62, PI, 0)
-	m.light_color = sky.lightened(0.45)
-	m.light_energy = 4.0
+	m.rotation = Vector3(-0.36, PI + yaw, 0)
+	m.light_color = col
+	m.light_energy = 6.0
 	m.light_cull_mask = ROOM | TABLE      # the field has its own sky
-	m.spot_range = 130.0
+	m.spot_range = 230.0
 	m.spot_angle = 24.0
 	m.spot_attenuation = 0.4
-	m.light_projector = _leaded()
+	m.light_projector = _leaded(lead)
 	m.light_volumetric_fog_energy = 5.0
 	m.shadow_enabled = true
 	moons.append(m)
 
 
-## A tall window with the sky in it, its panes leaded in diamonds.
-func _window(r: Props, at: Vector3) -> void:
-	var sky := Color("ff3fa4") if _steel and at.x > 0.0 else Color(str(BattleRoom.look("sky")[2]))
-	var w := 15.0
-	var h := 46.0
-	for i in 48:      # darker and darker towards the top
-		r.box(at + Vector3(0, h * i / 48.0, 0.1), Vector3(w, h / 48.0, 0.2), sky.darkened(0.35).lerp(sky.darkened(0.88), i / 47.0), 0.0, true)
-	for s in [-1.0, 0.0, 1.0]:
-		r.box(at + Vector3(s * w * 0.5, -0.6, 0.5), Vector3(1.2 if s != 0.0 else 0.7, h + 1.2, 1.0), _wood)
-	for y in [0.0, 0.5, 1.0]:
-		r.box(at + Vector3(0, y * h - 0.6, 0.5), Vector3(w + 1.2, 1.1, 1.0), _wood)
-	for i in range(-6, 13):
+## Diamonds of lead across a window.
+func _lead_panes(r: Props, at: Vector3, w: float, h: float) -> void:
+	for i in range(-9, 13):
 		for s in [-1.0, 1.0]:
 			var x0 := -w * 0.5 + i * 2.6
 			var a := Vector2(x0, 0)

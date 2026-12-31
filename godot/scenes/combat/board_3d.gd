@@ -35,6 +35,7 @@ var rows := 0
 
 var things := {}                    # "x,y" -> what stands there, in words
 var sharp_room := false            # the room is what is being looked at
+const ROOM_FOV := deg_to_rad(60)
 var fresh := true                  # a new floor, with nothing marked on it yet
 var _cam := Camera3D.new()
 var _field := Node3D.new()
@@ -57,7 +58,7 @@ func _init() -> void:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_cam.fov = rad_to_deg(FOV)
 	_cam.near = 0.5
-	_cam.far = 260.0
+	_cam.far = 900.0
 	_cam.attributes = CameraAttributesPractical.new()
 	_cam.attributes.dof_blur_far_enabled = true
 	_cam.attributes.dof_blur_amount = 0.06
@@ -91,8 +92,14 @@ func look(page: Vector2, eye: Vector2, px: float, down: float, turn := 0.0, up :
 	_turn = turn
 
 
+## How far off something is that is one pixel wide a unit. In the room itself you see more at
+## once than over the shoulder of the one who fights.
+func focal(page: Vector2) -> float:
+	return page.y * 0.5 / tan((ROOM_FOV if sharp_room else FOV) * 0.5)
+
+
 func _focal() -> float:
-	return _page.y * 0.5 / tan(FOV * 0.5)
+	return focal(_page)
 
 
 ## Where a place on the table is on the page.
@@ -132,7 +139,7 @@ func aim(sharp: float) -> void:
 		far = maxf(far, (c - _cam.position).dot(-_cam.basis.z))
 	_cam.attributes.dof_blur_far_enabled = not sharp_room
 	_cam.attributes.dof_blur_far_distance = far + 8.0
-	_cam.attributes.dof_blur_far_transition = 45.0
+	_cam.attributes.dof_blur_far_transition = 110.0
 	repaint()
 
 
@@ -144,6 +151,7 @@ func _process(delta: float) -> void:
 		return
 	_since = 0.0
 	var t := Time.get_ticks_msec() / 1000.0
+	_room.move(t)
 	for a in _alight:
 		if is_instance_valid(a[0]):
 			var s: float = t + a[2]
@@ -210,6 +218,7 @@ func furnish(n: Vector2) -> void:
 	cols = int(n.x)
 	rows = int(n.y)
 	sharp_room = true
+	_cam.fov = rad_to_deg(ROOM_FOV)
 	var fam := WorldSkin.family_for_id(GameState.world_id())
 	_room = Room.new(_field, fam, n, _wood, _glow)
 	_light(Props.new(fam), fam, true)
@@ -521,7 +530,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.background_color = Color("0b0a10")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("8fa3d6") if night else (Color("c9b49a") if indoors else Color("c3d2e6"))
-	env.ambient_light_energy = 0.15 if Ui.rich_light else 0.3      # what the bounced light would have filled
+	env.ambient_light_energy = 0.22 if Ui.rich_light else 0.4      # what the bounced light would have filled
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 2.0
 	# Light that comes off one thing and falls on the next: a red rug warms the wall by it.
@@ -540,7 +549,7 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 	env.volumetric_fog_enabled = Ui.rich_light      # the haze of a room with a fire in it
 	env.volumetric_fog_density = 0.00022
 	env.volumetric_fog_albedo = Color("d8c4a4")
-	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_length = 300.0
 	env.volumetric_fog_ambient_inject = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.22
@@ -591,7 +600,11 @@ func _light(p: Props, fam: String, indoors: bool) -> void:
 		o.light_energy = l[2]
 		o.shadow_enabled = l[4] and Ui.rich_light
 		o.shadow_blur = 2.2
+		if l[3] > 100.0:      # far off, a shadow this coarse falls on what casts it
+			o.shadow_bias = 0.6
+			o.shadow_normal_bias = 6.0
 		o.light_size = 0.5
+		o.light_specular = 0.35
 		o.light_volumetric_fog_energy = 1.0
 		_field.add_child(o)
 		_alight.append([o, l[2], _alight.size() * 7.3])

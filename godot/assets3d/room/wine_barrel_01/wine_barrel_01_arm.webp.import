@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpm8roq3r3x3w"
-path.bptc="res://.godot/imported/wine_barrel_01_arm.webp-3871d7f84889106aa2a7d06fa33026e2.bptc.ctex"
+path.s3tc="res://.godot/imported/wine_barrel_01_arm.webp-3871d7f84889106aa2a7d06fa33026e2.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets3d/room/wine_barrel_01/wine_barrel_01_arm.webp"
-dest_files=["res://.godot/imported/wine_barrel_01_arm.webp-3871d7f84889106aa2a7d06fa33026e2.bptc.ctex"]
+dest_files=["res://.godot/imported/wine_barrel_01_arm.webp-3871d7f84889106aa2a7d06fa33026e2.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

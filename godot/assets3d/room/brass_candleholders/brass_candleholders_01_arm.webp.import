@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dv2ba2s50bwcj"
-path.bptc="res://.godot/imported/brass_candleholders_01_arm.webp-d56c43db349a485f1212b8d9ecab93db.bptc.ctex"
+path.s3tc="res://.godot/imported/brass_candleholders_01_arm.webp-d56c43db349a485f1212b8d9ecab93db.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets3d/room/brass_candleholders/brass_candleholders_01_arm.webp"
-dest_files=["res://.godot/imported/brass_candleholders_01_arm.webp-d56c43db349a485f1212b8d9ecab93db.bptc.ctex"]
+dest_files=["res://.godot/imported/brass_candleholders_01_arm.webp-d56c43db349a485f1212b8d9ecab93db.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

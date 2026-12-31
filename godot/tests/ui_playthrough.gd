@@ -242,6 +242,30 @@ func _the_room() -> void:
 	BattleRoom.honour("mantel", shelf[0])
 	for view in v.VIEWS:
 		v._go(view)
+	# Every kind of world has a room: its walls all face the table, whatever the size of the
+	# field, you stand inside it, what the views look at is there, and so is every model.
+	var room: GDScript = load("res://scenes/combat/table_room.gd")
+	for fam in WorldSkin.FAMILIES:
+		_ck(room.Sets.KINDS.has(fam) and room.Sets.LOW.has(fam) and room.Sets.CLUTTER.has(fam), "battle room: a world of %s has none" % fam)
+		for n in [Vector2(30, 20), Vector2(20, 30), Vector2(60, 40)]:
+			var into := Node3D.new()
+			var r = room.new(into, fam, n, null, null)
+			var plan := PackedVector2Array()
+			for c in r.kind["plan"]:
+				plan.append(Vector2(r.on_floor(c[0], c[1]).x, r.on_floor(c[0], c[1]).z))
+			_ck(r.kind["walls_have"].size() == plan.size(), "battle room: %s has %d walls and things for %d" % [fam, plan.size(), r.kind["walls_have"].size()])
+			for i in plan.size():
+				var along := plan[(i + 1) % plan.size()] - plan[i]
+				_ck(along.cross(n * 0.5 - plan[i]) > 0.0, "battle room: wall %d of %s has its back to the table (%s)" % [i, fam, n])
+			var eye: Vector3 = r.on_floor(r.kind["eye"][0].x, r.kind["eye"][0].z)
+			_ck(Geometry2D.is_point_in_polygon(Vector2(eye.x, eye.z), plan), "battle room: in %s you stand outside" % fam)
+			for at in ["shelves", "fire", "door", "arms", "windows"]:
+				_ck(r.spots.has(at), "battle room: %s has no %s" % [fam, at])
+			for m in r.moons:
+				m.free()
+			into.free()
+	for path in room.Props._models:
+		_ck(not room.Props._models[path].is_empty(), "battle room: there is no model %s" % path)
 	v._dress()
 	_ck(v._table._room.lights.size() > 8 and BattleRoom.honoured("mantel") == shelf[0], "battle room: nothing stands in it")
 	var table: Node = v._table

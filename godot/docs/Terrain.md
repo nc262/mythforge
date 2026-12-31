@@ -146,15 +146,25 @@ over that picture.
 
 - **The table and the room** (`table_room.gd`): the field is a slab standing on a map, on
   a table with candles, books and dice, in the player's battle room. One square is an inch,
-  and everything there keeps to that. A neon or starship world gets lamps and steel. Only
+  and everything there keeps to that. Only
   the lamp over the field is bright; walls and table are on light layers of their own.
-- **The battle room** has four walls and a ceiling. Each is one node, put away (`see`) when
+- **A room for each kind of world** (`room_sets.gd`): a tower, a longhouse, a loft on a corner, a
+  starship's bridge, a works, a ship's great cabin, a living room, a library. `KINDS` holds the
+  floor plan, the roof, what hangs on each wall, what stands on the floor and what it is all made
+  of; what the player chose for walls, wood, cloth or flames goes over that. A made-up world gets
+  the one its family has. Every wall of a plan must face the table, or `see` cannot tell when it
+  is in the way: the playthrough checks that, and that every model named is there. The walls keep
+  their distance from the table whatever the size of the field (`on_floor`).
+- **Out of the windows** (`outside.gdshader`): hills, a neon city in the rain, a planet, chimneys, a
+  rolling sea, a street, the northern lights, a moor; and the television and the radar. All
+  drawn, none painted, and they slide behind the frame as you walk. `Room.move` turns gears and fans.
+- **The battle room**: each wall is one node, put away (`see`) when
   the camera looks through it from behind. What hangs there, and the choices for walls, wood,
   cloth, windows and flames, is `scripts/battle_room.gd`: closed lists, won by fighting, kept in
   `user://trophies.json` for the player and not for one hero. `BattleRoom.after` is called once,
   when a fight ends. `scenes/ui/battle_room_view.gd` is the same room with nobody fighting in it.
-- **What it is made of** (`assets3d/room`, Poly Haven, CC0): ten scanned materials on three sheets
-  (colour, bumps, and shade/roughness/metal), drawn by `room_solid.gdshader`, and thirteen scanned
+- **What it is made of** (`assets3d/room`, Poly Haven, CC0): fifteen scanned materials on three sheets
+  (colour, bumps, and shade/roughness/metal), drawn by `room_solid.gdshader`, and sixty scanned
   models in metres (x39.37 to inches) that `Props.put("../room/...")` places unpainted. `file#part`
   takes one thing out of a file. `Props.MATS` from `r_blocks` on are those materials, in the order
   of the sheets; `self_check` compares the numbers.

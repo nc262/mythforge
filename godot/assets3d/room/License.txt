@@ -1,10 +1,21 @@
 Models and materials from Poly Haven (https://polyhaven.com), all CC0 1.0: free to use for anything,
 no credit required. Shrunk to webp for the game; the shapes are as they came.
 
-Models: ArmChair_01, GothicCabinet_01, WoodenChair_01, book_encyclopedia_set_01,
-brass_candleholders, brass_goblets, fancy_picture_frame_01, kite_shield, large_castle_door,
-marble_bust_01, seadogs_compass, treasure_chest, wine_barrel_01.
+Models: ArmChair_01, Chandelier_01, GothicCabinet_01, WoodenChair_01, barrel_stove, bench_vice_01,
+book_encyclopedia_set_01, boombox, brass_candleholders, brass_goblets, bull_head, cannon_01,
+chemistry_set, classic_laptop, desk_lamp_arm_01, dining_chair_02, dutch_ship_large_01,
+exterior_aircon_unit, fancy_picture_frame_01, gamepad, gothic_statue, industrial_pipe_lamp,
+kite_shield, lambis_shell, lantern_chandelier_01, large_castle_door, mantel_clock_01,
+marble_bust_01, metal_jug, metal_office_desk, metal_stool_01, metal_tool_chest,
+mid_century_lounge_chair, modern_ceiling_lamp_01, modern_coffee_table_01, modern_wooden_cabinet,
+modular_airduct_rectangular_01, modular_industrial_pipes_01, moon_rock_01, old_drill_press,
+ornate_mirror_01, potted_plant_01, rollershutter_door, seadogs_compass, security_camera_01,
+sofa_02, steel_frame_shelves_01, stone_fire_pit, tea_set_01, television_02, treasure_chest,
+vintage_grandfather_clock_01, vintage_oil_lamp, vintage_spacecraft_instrument, wine_barrel_01,
+wooden_axe, wooden_bookshelf_worn, wooden_handle_saber, wooden_lantern_01, wooden_stool_01.
+
 Materials, in the order of mats_*.webp: medieval_blocks_02, castle_brick_07, old_stone_wall,
 medieval_red_brick, wood_table_worn, dark_wooden_planks, old_wood_floor, plaster_grey_04,
-velour_velvet, dirty_carpet. mats_diff is colour, mats_nor the bumps (OpenGL), mats_arm
-shade, roughness and metal.
+velour_velvet, dirty_carpet, metal_plate, concrete_panels, rusty_metal_02, herringbone_parquet,
+decrepit_wallpaper. mats_diff is colour, mats_nor the bumps (OpenGL), mats_arm shade, roughness
+and metal.
