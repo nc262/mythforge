@@ -4,7 +4,7 @@ extends SubViewport
 ## words, bars and lines over it; the rules never look in here.
 ##
 ## The field stands on a map on a table in a room (`table_room.gd`). The camera leans over
-## it without turning: `on_page` and `under` are the two ways between a place on the table
+## it and walks round it: `on_page` and `under` are the two ways between a place on the table
 ## and a place on the page, and everything drawn or clicked goes through them. They are
 ## plain arithmetic, so they work where there is no picture.
 
@@ -34,6 +34,7 @@ var cols := 0
 var rows := 0
 
 var things := {}                    # "x,y" -> what stands there, in words
+var sharp_room := false            # the room is what is being looked at
 var fresh := true                  # a new floor, with nothing marked on it yet
 var _cam := Camera3D.new()
 var _field := Node3D.new()
@@ -75,12 +76,15 @@ var _page := Vector2(1280, 720)
 var _eye := Vector3.ZERO            # the place in the middle of the page
 var _px := 24.0                     # how many pixels wide a square is there
 var _down := NEAR
+var _turn := 0.0                    # how far round the table you have walked
+var _room: Room = null
 
-func look(page: Vector2, eye: Vector2, px: float, down: float) -> void:
+func look(page: Vector2, eye: Vector2, px: float, down: float, turn := 0.0, up := 0.0) -> void:
 	_page = page
-	_eye = Vector3(eye.x, 0, eye.y)
+	_eye = Vector3(eye.x, up, eye.y)
 	_px = px
 	_down = down
+	_turn = turn
 
 
 func _focal() -> float:
@@ -89,21 +93,21 @@ func _focal() -> float:
 
 ## Where a place on the table is on the page.
 func on_page(p: Vector3) -> Vector2:
-	var v := p - _eye
+	var v := (p - _eye).rotated(Vector3.UP, -_turn)
 	return _page * 0.5 + Vector2(v.x, v.z * sin(_down) - v.y * cos(_down)) * wide(p)
 
 
 ## How many pixels wide a square is there: more, the nearer.
 func wide(p: Vector3) -> float:
-	var v := p - _eye
+	var v := (p - _eye).rotated(Vector3.UP, -_turn)
 	return _focal() / maxf(1.0, _focal() / _px - v.y * sin(_down) - v.z * cos(_down))
 
 
 ## The place under a point of the page, `high` above the table. Far off when it is the wall.
 func under(at: Vector2, high := 0.0) -> Vector3:
 	var q := (at - _page * 0.5) / _focal()
-	var from := _eye + Vector3(0, sin(_down), cos(_down)) * _focal() / _px
-	var way := Vector3(q.x, -q.y * cos(_down) - sin(_down), q.y * sin(_down) - cos(_down))
+	var from := _eye + Vector3(0, sin(_down), cos(_down)).rotated(Vector3.UP, _turn) * _focal() / _px
+	var way := Vector3(q.x, -q.y * cos(_down) - sin(_down), q.y * sin(_down) - cos(_down)).rotated(Vector3.UP, _turn)
 	return from + way * ((high - from.y) / minf(way.y, -0.01))
 
 
@@ -113,10 +117,17 @@ func aim(sharp: float) -> void:
 		return
 	if size != want:
 		size = want
-	_cam.rotation = Vector3(-_down, 0, 0)
+	_cam.rotation = Vector3(-_down, _turn, 0)
 	_cam.position = _eye + _cam.basis.z * _focal() / _px
-	# Sharp as far as the field goes; the room behind it is only a room.
-	_cam.attributes.dof_blur_far_distance = _focal() / _px + (_eye.z + 6.0) * cos(_down)
+	_cam.force_update_transform()      # or this picture is taken from where it stood before
+	if _room != null:
+		_room.see(_cam.position)
+	# Sharp as far as the field goes; the room behind it is only a room, until you look at it.
+	var far := 0.0
+	for c in [Vector3.ZERO, Vector3(cols, 0, 0), Vector3(0, 0, rows), Vector3(cols, 0, rows)]:
+		far = maxf(far, (c - _cam.position).dot(-_cam.basis.z))
+	_cam.attributes.dof_blur_far_enabled = not sharp_room
+	_cam.attributes.dof_blur_far_distance = far + 8.0
 	_cam.attributes.dof_blur_far_transition = 45.0
 	repaint()
 
@@ -131,7 +142,7 @@ func repaint() -> void:
 
 func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 	var world := GameState.world_id()
-	var sig := "%s|%d|%d" % [world, cells.hash(), edges.hash()]
+	var sig := "%s|%d|%d|%d" % [world, cells.hash(), edges.hash(), BattleRoom.sig()]
 	if sig == _built_for:
 		return
 	_built_for = sig
@@ -168,7 +179,22 @@ func build(cells: Dictionary, edges: Dictionary, stencil: String) -> void:
 		var mm := MultiMeshInstance3D.new()
 		mm.multimesh = many
 		_field.add_child(mm)
-	_light(p, Room.build(_field, fam, Vector2(cols, rows), _wood, _glow), fam, indoors)
+	_room = Room.new(_field, fam, Vector2(cols, rows), _wood, _glow)
+	_light(p, fam, indoors)
+	repaint()
+
+
+## The room with nothing on the map: for whoever is only looking at it.
+func furnish(n: Vector2) -> void:
+	for c in _field.get_children():
+		c.queue_free()
+	_built_for = ""
+	cols = int(n.x)
+	rows = int(n.y)
+	sharp_room = true
+	var fam := WorldSkin.family_for_id(GameState.world_id())
+	_room = Room.new(_field, fam, n, _wood, _glow)
+	_light(Props.new(fam), fam, true)
 	repaint()
 
 
@@ -469,7 +495,7 @@ func _side(p: Props, a: Vector3, b: Vector3, col: Color) -> void:
 	p.tri(a0, b, a, col, mid)
 
 
-func _light(p: Props, candles: Array, fam: String, indoors: bool) -> void:
+func _light(p: Props, fam: String, indoors: bool) -> void:
 	var ti := int(GameState.clock().get("ti", 2))
 	var night: bool = ti >= 5 or fam in ["cyber", "horror"]   # neon and dread keep their own hours
 	var env := Environment.new()
@@ -497,6 +523,7 @@ func _light(p: Props, candles: Array, fam: String, indoors: bool) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 130.0
 	sun.light_cull_mask = ~(Room.ROOM | Room.TABLE)
+	sun.shadow_caster_mask = ~Room.ROOM      # the walls are for looking at: they come and go as you walk
 	sun.shadow_blur = 1.4
 	_field.add_child(sun)
 	# The table has the same light, dimmer, so what stands on the field throws its shadow there.
@@ -516,13 +543,13 @@ func _light(p: Props, candles: Array, fam: String, indoors: bool) -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = ProceduralSkyMaterial.new()
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	for l in candles:
+	for l in _room.lights:
 		var o := OmniLight3D.new()
 		o.position = l[0]
 		o.light_color = l[1]
-		o.omni_range = 30.0
+		o.omni_range = l[3]
 		o.omni_attenuation = 1.1
-		o.light_energy = 3.0
+		o.light_energy = l[2]
 		_field.add_child(o)
 	var n := 0
 	for l in p.lights:
@@ -615,7 +642,7 @@ func show_zones(zones: Array) -> void:
 	many.mesh = quad
 	many.instance_count = cards.size()
 	for i in cards.size():
-		many.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -NEAR * 0.55).scaled_local(Vector3(cards[i][1], cards[i][2], 1.0)), cards[i][0]))
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _turn) * Basis(Vector3.RIGHT, -NEAR * 0.55).scaled_local(Vector3(cards[i][1], cards[i][2], 1.0)), cards[i][0]))
 		many.set_instance_custom_data(i, Color(fposmod(i * 0.618, 1.0), cards[i][3], 0))
 	var mm := MultiMeshInstance3D.new()
 	mm.multimesh = many
@@ -644,6 +671,10 @@ func stand(who: Array) -> void:
 					part.transparency = 0.6
 			_minis[id] = mini
 		mini.position = w["at"]
+		if mini.has_node("Card"):
+			mini.get_node("Card").rotation.y = _turn
+		elif bool(w["up"]) and not bool(w.get("flat", false)) and mini.has_node("Figure"):
+			mini.get_node("Figure").rotation.x = LEAN * maxf(0.0, cos(_turn))      # only towards whoever it looks at
 		mini.get_node("Now").visible = bool(w["now"])
 		if mini.has_node("Figure"):
 			mini.get_node("Figure/Turn").rotation.y = clampf(float(w["face"]), -0.8, 0.8)   # never a back to the reader
@@ -806,6 +837,15 @@ static func sculpt_of(nm: String, foe := false) -> String:
 	return sculpt_of("Thug") if shape == "street-thug" else SCULPT % shape
 
 
+## What a beaten foe leaves on your shelf: its kind, and the body it fought in.
+static func trophy_of(m: Dictionary) -> Dictionary:
+	var beast := Combat.bestiary_for(str(m["name"]))
+	var nm := str(beast.get("name", RegEx.create_from_string("\\s+\\d+$").sub(str(m["name"]), "")))
+	var path := sculpt_of(str(m["name"]), true)
+	var own := beast.has("slug") and path.get_file().begins_with(str(beast["slug"]))
+	return {"key": nm.to_lower(), "name": nm, "path": path, "tint": (Color.WHITE if own else tint_of(beast if not beast.is_empty() else {"name": nm})).to_html(false)}
+
+
 ## A shipped figure says so in its name. A made one is named by the world ("gullymaw" is a
 ## worm), so its description says.
 static func flies(path: String, beast: Dictionary) -> bool:
@@ -866,6 +906,7 @@ func _figure(w: Dictionary, n: Node3D) -> Node3D:
 func _card(w: Dictionary, n: Node3D, k: float, col: Color) -> void:
 	var art: Texture2D = w["art"]
 	var card := Node3D.new()
+	card.name = "Card"
 	card.position.y = 0.09
 	# Leaning back a little: upright, a camera this high would see mostly its top edge.
 	card.rotation.x = deg_to_rad(-24.0) if bool(w["up"]) else deg_to_rad(-88.0)

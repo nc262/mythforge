@@ -5268,6 +5268,24 @@ func _check_music() -> void:
 	GameState.state["combat"] = {"active": false}
 	GameState.state["world"] = {"here": "Hearthwood Market"}
 	GameState.character = {"id": "dm-check", "world_id": "embervale"}
+	# The battle room: what is won, once, and by whom.
+	BattleRoom._data = {}
+	var kind := func(m): return {"key": str(m["name"]).to_lower(), "name": m["name"], "path": "res://assets3d/sculpts/wolf.res", "tint": "ffffff"}
+	var big := func(m): return {"span": 2 if m["name"] == "Ogre" else 1}
+	var pack := [{"name": "Wolf", "hp": 0}, {"name": "Wolf", "hp": 0}, {"name": "Ogre", "hp": 0, "gone": true}]
+	var news := BattleRoom.after(pack, true, 5, 20, big, kind)
+	var room := BattleRoom.data()
+	assert(room["wins"] == 1 and room["kills"].keys() == ["wolf"] and room["kills"]["wolf"]["n"] == 2, "battle room: %s" % room)
+	assert(room["deeds"].keys() == ["first", "mercy"], "battle room: the wrong trophies: %s" % [room["deeds"]])      # the ogre only ran away
+	assert(news.size() == 3, "battle room: %s" % [news])
+	BattleRoom.after([{"name": "Ogre", "hp": 0}, {"name": "Wolf", "hp": 9}], false, 0, 20, big, kind)
+	assert(room["wins"] == 1 and room["kills"].has("ogre") and not room["deeds"].has("giant"), "battle room: a trophy for a fight that was lost")
+	assert(not BattleRoom.choose("cloth", 4) and BattleRoom.look("cloth")[0] == "Crimson", "battle room: gold cloth after one win")
+	room["wins"] = 30
+	assert(BattleRoom.choose("cloth", 4) and BattleRoom.look("cloth")[0] == "Cloth of gold")
+	room["kills"]["wolf"]["path"] = "res://../../elsewhere.res"
+	assert(BattleRoom.figure("wolf") == "" and BattleRoom.plinth(10)[1] == "bronze" and BattleRoom.plinth(9)[1] == "wood")
+	BattleRoom._data = {}
 	# Forty in a row: never the same twice running, and more than two of them.
 	var heard := {}
 	var last := ""

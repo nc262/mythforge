@@ -77,6 +77,7 @@ bubbles, panels, combat, dice). Harnesses live in `tests/`.
 | campaign memory (beats + vectors) | `user://memory/<adventure-id>.json` |
 | chapters (save-points) | `user://chapters/<adventure-id>.json` |
 | banked heroes | `user://heroes.json` |
+| the battle room: trophies, wins, how it looks | `user://trophies.json` |
 | generated art + sidecars | `user://art/` |
 | settings (chosen narrator, UI prefs) | `user://session.cfg` |
 

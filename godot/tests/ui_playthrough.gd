@@ -212,6 +212,8 @@ func _fight_it_out() -> void:
 	_ck(previews > 0, "fight: the board never previewed a legal attack")
 	_ck(Mode.state == "Exploration", "fight: won, and the game is still in %s" % Mode.state)
 	await _run_for_it(asked)
+	await _the_room()
+	await _the_title_fits()
 	await _up_the_hill(asked)
 	await _hold_ground(asked)
 	await _strange_magic(asked)
@@ -227,6 +229,44 @@ func _fight_it_out() -> void:
 ## Out by the edge of the field, by the link in the panel; and letting the last one go.
 ## High ground is drawn further up the page: the square you point at must be the square
 ## you see. And the door and the orders, by their links.
+## The fight just won is on the shelf; the room opens, takes a choice, and closes.
+func _the_room() -> void:
+	var d := BattleRoom.data()
+	_ck(int(d["wins"]) >= 1 and d["deeds"].has("first") and not d["kills"].is_empty(), "battle room: a fight was won and nothing hangs there: %s" % d)
+	for k in d["kills"]:
+		_ck(BattleRoom.figure(k) != "", "battle room: %s has no figure: %s" % [k, d["kills"][k]])
+	_game._open_battle_room()
+	await get_tree().process_frame
+	var v: Control = _game.get_child(_game.get_child_count() - 1)
+	var shelf: Array = BattleRoom.beaten()
+	BattleRoom.honour("mantel", shelf[0])
+	for view in v.VIEWS:
+		v._go(view)
+	v._dress()
+	_ck(v._table._room.lights.size() > 8 and BattleRoom.honoured("mantel") == shelf[0], "battle room: nothing stands in it")
+	v.closed.emit()
+	await get_tree().process_frame
+	_ck(not is_instance_valid(v), "battle room: it did not close")
+
+
+## Every plate on the title page can be reached, "Continue" among them (R6 BUG-02).
+func _the_title_fits() -> void:
+	var page := SubViewport.new()
+	page.size = Vector2i(1422, 800)
+	add_child(page)
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	page.add_child(menu)
+	await get_tree().process_frame
+	menu._btn_continue.visible = true
+	await menu._fit_title_column()
+	await get_tree().process_frame
+	var need: float = menu.get_node("Title/Box").get_combined_minimum_size().y
+	_ck(need <= 776.0, "title: the menu is %d high on a page of 776" % need)
+	page.queue_free()
+	Mode.enter("Exploration")
+	await get_tree().process_frame
+
+
 func _up_the_hill(asked: Array) -> void:
 	_game._start_combat("Orc")
 	await _pump(asked)
@@ -248,6 +288,16 @@ func _up_the_hill(asked: Array) -> void:
 					hid += int(over)
 					wrong += int(not over)
 	board.armed = ""
+	# From any side of the table a square is where it is drawn: into the picture and back.
+	var lost := 0
+	for q in 8:
+		board._turn = q * PI / 4 + 0.1
+		board._framed()
+		for p in [Vector3(1.5, 0, 1.5), Vector3(n.x - 2.0, 0, n.y * 0.5), Vector3(n.x * 0.5, 0, n.y - 1.5)]:
+			lost += int(board._table.under(board._table.on_page(p)).distance_to(p) > 0.01)
+	board.sit()
+	board._turn = 0.0
+	_ck(lost == 0, "round the table: %d places are not where they are drawn" % lost)
 	_ck(tall > 100 and wrong == 0 and hid < 40, "height: %d squares of %d are not where they are drawn, %d are hidden (%d raised)" % [wrong, n.x * n.y, hid, tall])
 	while Combat.waiting():
 		_game._on_combat_action("cnext")

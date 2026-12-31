@@ -159,7 +159,7 @@ static func model(path: String) -> Dictionary:
 	if _models.has(path):
 		return _models[path]
 	var out := {}
-	var full := "res://assets3d/battlefield/" + path
+	var full := ("res://assets3d/battlefield/" + path).simplify_path()
 	for ext in ["", ".gltf", ".glb", ".obj"]:
 		if ResourceLoader.exists(full + ext):
 			full += ext
@@ -177,7 +177,7 @@ static func model(path: String) -> Dictionary:
 			var box: AABB = parts[0][1] * (parts[0][0] as Mesh).get_aabb()
 			for p in parts:
 				box = box.merge(p[1] * (p[0] as Mesh).get_aabb())
-			if not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"]:
+			if not path.get_slice("/", 0) in ["fantasy", "nature", "scifi"] or path.get_file() in ["Chair_1", "Cabinet", "Barrel_Holder"]:
 				for p in parts:
 					p[0] = _aged(p[0])
 			elif path.begins_with("fantasy/") and not path.contains("Banner"):

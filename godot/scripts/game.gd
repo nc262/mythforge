@@ -141,6 +141,8 @@ func _wire_signals() -> void:
 	_clear.custom_minimum_size = Vector2(Combat.MAP_COLS, Combat.MAP_ROWS) * 24
 	_clear.item_rect_changed.connect(_show_clear)
 	resized.connect(_show_clear)
+	_stand_round()
+	preload("res://scenes/combat/table_room.gd").warm()
 	_battle_grid.token_clicked.connect(_on_grid_token)
 	Combat.changed.connect(_render_combat)
 	GameState.leveled_up.connect(_level_up_ceremony)
@@ -1675,6 +1677,8 @@ func _end_combat(tended := true) -> void:
 	var beaten := Combat.won()
 	var fell := Combat.is_dead(Combat.combatant("pc"))
 	var again := GameState.on_loan()
+	var hung := BattleRoom.after(Combat.data().get("combatants", []).filter(func(m): return m.get("side") == "enemy"), beaten,
+		int(GameState.sheet()["hp"]), int(GameState.sheet()["hpMax"]), Combat.body, preload("res://scenes/combat/board_3d.gd").trophy_of)
 	var r: Dictionary = Combat.finish(tended)
 	var rite := GameState.end_rite(beaten)
 	if rite != "":
@@ -1701,6 +1705,8 @@ func _end_combat(tended := true) -> void:
 	for it in won.get("items", []):
 		if str(it.get("rarity", "common")) != "common":
 			_show_loot(str(it["name"]), str(it["rarity"]), it)
+	if not hung.is_empty():
+		_say_system(" ".join(hung), "medal")
 	if str(r["robbed"]) != "":
 		_say_system(str(r["robbed"]), "skull")
 		_left_behind = "\n[%s]" % str(r["robbed"])
@@ -2984,6 +2990,30 @@ func _how_do_you_want_to_do_this(mech_msg: String, won: bool) -> void:
 
 func _show_clear() -> void:
 	_battle_grid.clear = Rect2(_clear.global_position - _battle_grid.global_position, _clear.size)
+
+
+## Ways round the table, in the corner of the board.
+func _stand_round() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Ui.SPACE["xs"])
+	for b in [["‹", "Walk round the table to the left", _battle_grid.step.bind(-1)], ["›", "Walk round the table to the right", _battle_grid.step.bind(1)],
+			["My seat", "Back to your own side of the table", _battle_grid.sit], ["The room", "Look round your battle room, and change it", _open_battle_room]]:
+		var btn := Button.new()
+		btn.text = b[0]
+		btn.tooltip_text = b[1]
+		btn.focus_mode = Control.FOCUS_NONE      # the space bar is the next turn
+		btn.pressed.connect(b[2])
+		row.add_child(btn)
+	_clear.add_child(row)
+	row.position = Vector2.ONE * Ui.SPACE["s"]      # the top corner: the foot of the board is the narrator's
+
+
+func _open_battle_room() -> void:
+	var v: Control = preload("res://scenes/ui/battle_room_view.gd").new()
+	v.closed.connect(func():
+		v.queue_free()
+		_battle_grid.queue_redraw())
+	add_child(v)
 
 
 func _render_combat() -> void:

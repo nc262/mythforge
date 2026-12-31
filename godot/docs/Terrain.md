@@ -145,9 +145,17 @@ nothing while the player thinks. `battle_grid.gd` draws the path, health and nam
 over that picture.
 
 - **The table and the room** (`table_room.gd`): the field is a slab standing on a map, on
-  a table with candles, books and dice, before a wall with windows. One square is an inch,
+  a table with candles, books and dice, in the player's battle room. One square is an inch,
   and everything there keeps to that. A neon or starship world gets lamps and steel. Only
   the lamp over the field is bright; walls and table are on light layers of their own.
+- **The battle room** has four walls and a ceiling. Each is one node, put away (`see`) when
+  the camera looks through it from behind. What hangs there, and the choices for walls, wood,
+  cloth, windows and flames, is `scripts/battle_room.gd`: closed lists, won by fighting, kept in
+  `user://trophies.json` for the player and not for one hero. `BattleRoom.after` is called once,
+  when a fight ends. `scenes/ui/battle_room_view.gd` is the same room with nobody fighting in it.
+- **Walking round**: middle button or Shift with the right one, the right stick, or the buttons
+  over the board. The camera is aimed in `_draw`, after the engine has passed on this frame's
+  moves, so `aim` pushes its own on at once or the picture is one step behind the names.
 - **The camera** has perspective. `on_page` and `under` in `board_3d.gd` are the two ways
   between the table and the page, plain arithmetic, so clicks work headless too. It looks
   down at 29 degrees from the end of the table and 45 close by. A fight opens on the whole

@@ -110,6 +110,7 @@ func _build_primary_controls() -> void:
 		["CAMPAIGNS", "scroll", "leather", _show_campaigns, "premises across every world", "campaigns"],
 		["CHRONICLES", "book", "leather", _open_chronicles, "the saved tales", "chronicles"],
 		["A  QUIET  TABLE", "cups", "leather", _show_companions, "chat with a companion", "table"],
+		["YOUR  BATTLE  ROOM", "medal", "leather", _open_battle_room, "trophies, and how the table looks", "room"],
 		["SETTINGS", "runewheel", "steel", _show_settings, "sound, motion, contrast", "settings"],
 		["EXIT  THE  HALL", "door", "leather", _quit_game, "", "exit"],
 	]
@@ -144,6 +145,10 @@ func _fit_title_column() -> void:
 		box.add_theme_constant_override("separation", sep)
 		brand.add_theme_font_size_override("font_size",
 			maxi(44, brand.get_theme_font_size("font_size") - 10))
+		var plates: VBoxContainer = $Title/Box/Buttons
+		plates.add_theme_constant_override("separation", maxi(4, plates.get_theme_constant("separation") - 2))
+		for b in plates.get_children():
+			b.custom_minimum_size.y = maxf(50.0, b.custom_minimum_size.y - 3.0)
 
 
 func _quit_game() -> void:
@@ -173,6 +178,15 @@ func _show_forges() -> void:
 	gc.add_child(grid)
 	_content.add_child(gc)
 	Ui.reveal_children(grid, 0.05)
+
+
+func _open_battle_room() -> void:
+	_title.visible = false
+	var v: Control = preload("res://scenes/ui/battle_room_view.gd").new()
+	v.closed.connect(func():
+		v.queue_free()
+		_show_title())
+	add_child(v)
 
 
 ## 🧭 Begin a New Adventure — the table-setting ritual orchestrating both
@@ -265,6 +279,7 @@ func _paint_continue() -> void:
 		_btn_continue.set_subtitle("%s · Level %d · Day %d" % [str(last.get("hero", "a new hero")),
 			int(last.get("level", 1)), int(last.get("day", 1))])
 		_btn_continue.visible = true
+		_fit_title_column()      # one more plate than when it was last measured
 		_btn_continue.set_meta("char", {"id": last.get("id"), "name": last.get("name"),
 			"world_id": last.get("world_id", "")})
 		# R6 root cause #1 again: prefer the world's BAKED establishing shot over
