@@ -23,8 +23,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; curl.exe, which does the fetching, came with this Windows 10.
 MinVersion=10.0.17134
-; What the game will fetch, so Setup asks for the room before it starts.
-ExtraDiskSpaceRequired=21600000000
+; What the game will fetch, and the worlds unpacked, so Setup asks for the room first.
+ExtraDiskSpaceRequired=23700000000
 InfoBeforeFile=before.txt
 OutputDir=Output
 OutputBaseFilename=Mythforge-Setup

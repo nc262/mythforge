@@ -66,6 +66,11 @@ func left() -> int:
 	return missing().reduce(func(n, p): return n + int(p["size"]) - _got(p), 0)
 
 
+## What is left, the worlds once more (they are unpacked too), and a little air.
+func _room_for() -> int:
+	return missing().reduce(func(n, p): return n + (int(p["size"]) if p["what"] == "world" else 0), left() + 1_000_000_000)
+
+
 func total() -> int:
 	return parts.reduce(func(n, p): return n + int(p["size"]), 0)
 
@@ -143,8 +148,8 @@ func _run() -> void:
 		if todo.is_empty():
 			break
 		var room := DirAccess.open(root)
-		if room != null and room.get_space_left() < left() + 1_000_000_000:
-			_say("Not enough room on this disk: it needs %.0f GB free." % (left() / 1e9 + 1.0))
+		if room != null and room.get_space_left() < _room_for():
+			_say("Not enough room on this disk: it needs %.0f GB free." % (_room_for() / 1e9))
 			on = false
 			break
 		_now = todo[0]
@@ -217,13 +222,16 @@ func _fetch(p: Dictionary) -> String:
 	if _length(part) < size:
 		return "The line broke. Carrying on."
 	_say("Checking %s" % SAYS.get(p["brings"], p["brings"]))
-	var task := Thread.new()
-	task.start(_sha.bind(part))
-	while task.is_alive():
-		await get_tree().process_frame
-	if task.wait_to_finish() != str(p["sha256"]):
+	if await _aside(_sha.bind(part)) != str(p["sha256"]):
 		DirAccess.remove_absolute(part)
 		return "damaged"
+	if p["what"] == "world":
+		# Here and now, on the side. Left for later, the first press of "Begin a new adventure"
+		# unpacked all six at once: Windows called the game "not responding" for half a minute.
+		_say("Unpacking %s" % SAYS[p["brings"]])
+		var id := to.get_file().get_basename()
+		Compiler._unpacked[id] = true
+		await _aside(Compiler._unpack_baked.bind(part, id))
 	if p.get("unpack", false):
 		if not _unpack(part, to):
 			DirAccess.remove_absolute(part)
@@ -235,6 +243,15 @@ func _fetch(p: Dictionary) -> String:
 		Compiler.take_in(to)
 	print("Kit: %s is here" % to.get_file())
 	return ""
+
+
+## Long work on a thread, while the game goes on.
+func _aside(work: Callable) -> Variant:
+	var task := Thread.new()
+	task.start(work)
+	while task.is_alive():
+		await get_tree().process_frame
+	return task.wait_to_finish()
 
 
 func _length(path: String) -> int:

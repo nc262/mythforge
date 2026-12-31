@@ -31,10 +31,10 @@ The rules of the battle overhaul are in; AT-24 and AT-25 are its art. How it wor
 |---|---|---|---|
 | AT-24 | **Every foe a sculpted figure.** Forty-six of 84 have their own; the rest borrow the nearest one's. For each: describe it in `scripts/paint_foe.py` (no holes, no long shaggy fur, nothing hanging from the belt: they sculpt badly), paint, count its legs and heads at full size, `scripts/sculpt.py`, then look at it from four sides. 5 to 15 minutes of GPU each. A forged world's own creatures are AT-29 | feature | L |
 | AT-25 | **The hero and companions as good as the foes.** A hero in cloth, leather, mail or plate is a sculpt now, man or woman, with their own skin, hair colour, weapon and shield. Left: helmets, hair styles, horns, tails and dragonborn; companions, who are still cards; the other worlds | feature | L |
-| AT-28 | **Forged worlds painted as well as the shipped ones.** The game's painter is FLUX.2 klein now. Left: a whole install on a clean PC (two of its three public files have never been run, only copies made here), a world map made from inside the game, and a repaint of a real hero. Step 2 of [Creation.md](Creation.md) | feature | S |
+| AT-28 | **Forged worlds painted as well as the shipped ones.** The game's painter is FLUX.2 klein now. The public files paint on a clean PC too. Left: a world map made from inside the game, and a repaint of a real hero. Step 2 of [Creation.md](Creation.md) | feature | S |
 | AT-29 | **A creature you invented becomes its own 3D figure.** Built: *Finish my world* on a world's page. Left: play it and keep, change or cut; the same button at the end of the World Forge. A PC only has it with the sculptor's files, which come with AT-31 | feature | S |
 | AT-30 | **The Beast Forge.** Built: *Forge a beast* on a world's page. Left: play it and keep, change or cut; a way in from the title screen | feature | S |
-| AT-31 | **One download with everything in it.** Built: Setup carries the game, and the game fetches the rest behind one bar. Left: the whole 21 GB on a clean PC (with DI-1), then a release with Setup in it. Step 5 of [Creation.md](Creation.md) | feature | S |
+| AT-31 | **One download with everything in it.** Built, and tried from nothing on a clean Windows. Left: a release with Setup in it. Step 5 of [Creation.md](Creation.md) | feature | S |
 | AT-32 | **The neon scrapyard is still coloured boxes.** Its containers are flat pink, orange and blue blocks beside sculpted enemies. Look: neonspire, `clearing` | feature | S |
 | AT-26 | **A download 1.3 GB smaller.** The board paints its ground from one 4 MB sheet now, so the ~220 MB of tiles in each of the six world packages is read by nobody but `bake_tiles.gd` and `stencil_sheet.gd`. Take them out of the packages and retire those two | feature | S |
 | PY-19 | **Screens that use their space.** The chat log leaves the middle ~40 % of the window empty; the Record and the Appearance rune have the same problem. Default: anchor the chat to the bottom, and make the body render larger | feel | M |
@@ -53,7 +53,7 @@ unless you say otherwise.
 | PY-20 | Does the titlebar maximize button respond to a single click? | none: needs a look |
 | AT-15 | Does a fully explored ruin look sparse? Its rooms cover 6-10 % of the sheet | leave as is |
 | GT-2 | Delete the old test saves in `user://saves`? They are not in the adventure list: `dm-ask-probe`, `dm-fog`, `dm-geo-probe`, `dm-new-trouble`, `dm-probe`, `dm-shots`, `dm-site`, `dm-town-gm-probe`, `godot-playthrough`, `godot-selfcheck` | keep them |
-| DI-1 | Is there a clean Windows PC to try the 21 GB first install on? It is the only way to see Microsoft's runtime being installed and the three engines starting where nothing was before | wait |
+| DI-1 | Does anybody have a PC with an NVIDIA or Intel card, or one with 8 GB, to try the install on? A clean Windows with this PC's own card is done | wait |
 
 ## From play
 

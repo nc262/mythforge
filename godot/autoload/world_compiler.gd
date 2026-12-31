@@ -168,10 +168,13 @@ func _unpack_baked(zip_path: String, id: String) -> void:
 		if FileAccess.file_exists(out):
 			continue
 		DirAccess.make_dir_recursive_absolute(out.get_base_dir())
-		var fa := FileAccess.open(out, FileAccess.WRITE)
+		# By another name until it is whole: a game closed halfway leaves half a file, and
+		# "it exists" would then keep the half for ever.
+		var fa := FileAccess.open(out + ".new", FileAccess.WRITE)
 		if fa != null:
 			fa.store_buffer(zr.read_file(inner))
 			fa.close()
+			DirAccess.rename_absolute(out + ".new", out)
 			wrote += 1
 	zr.close()
 	if wrote > 0:

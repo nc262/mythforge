@@ -36,8 +36,11 @@ release breaks every new install. `godot/baked/*.zip` is not in git: rebuild wit
 **Unsigned, on purpose.** A certificate costs a few hundred dollars a year and there is no
 revenue, so the [README](../README.md#install--play) explains the SmartScreen warning.
 
-## Not yet proven
+## Trying it on a clean Windows
 
-- The whole 21 GB on a PC that never had any of it.
-- Microsoft's runtime being installed on a PC without it.
-- An NVIDIA or Intel card. Everything is Vulkan, so it should work; it has not been run.
+`pwsh installer/clean-room/sandbox.ps1` opens Windows Sandbox, runs Setup in it like a new
+player, cuts the line once, kills the game once, and starts the engines. It downloads
+20.6 GB each time. Notes land in `installer/Output/trial/`. `wsb exec` runs more in there.
+
+Done on 2026-12-30, with everything working, storyteller included. **Still not proven:** an
+NVIDIA or Intel card, and a card with less than 16 GB.

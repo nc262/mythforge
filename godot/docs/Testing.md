@@ -33,7 +33,8 @@ $GODOT --headless --path godot res://tests/bench_gm.tscn        # latency + repe
 | `local_stack` | the model actually answers, with schemas honoured and concurrent calls kept apart | timing under load |
 | `bench_gm` | turn latency and repetition across many turns | correctness of the rules underneath |
 | `clean-room` | that a **stranger** can fetch all 22 files in `kit.json`, each the exact size and able to be carried on from the middle | that any of it runs — no GPU, no Vulkan, no Windows in the container |
-| `kit_probe` | the one download (`kit.gd`) against a server that hangs up halfway, sends rubbish, refuses, and cannot resume; pausing, a second copy of the game, unpacking | the 20 GB itself, and that an engine runs once it is there: both need a clean PC |
+| `kit_probe` | the one download (`kit.gd`) against a server that hangs up halfway, sends rubbish, refuses, and cannot resume; pausing, a second copy of the game, unpacking | the 20 GB itself, and that an engine runs once it is there: `sandbox.ps1` |
+| `clean-room/sandbox.ps1` | the whole first install, from Setup to three running engines, in a Windows that has nothing | other makes of card, smaller cards. By hand, 20.6 GB each time |
 
 ## The two that need a window
 

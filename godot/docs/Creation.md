@@ -1,6 +1,6 @@
 # Creation: painting and sculpting inside the game
 
-*Researched 2026-12-30. Status: all five steps are in; the 21 GB has not yet been fetched on a clean PC. The player's rule: **one download, and anything
+*Researched 2026-12-30. Status: all five steps are in, tried once on a clean Windows (2026-12-30). The player's rule: **one download, and anything
 they imagine gets made**: words, paintings and 3D figures, on their own PC.*
 
 ## What the player sees
@@ -122,6 +122,11 @@ opens at once and fetches the other 20.6 GB itself, behind one bar on the title 
   folder, the storyteller's runtime was never published, and nothing brought Microsoft's
   Visual C++ runtime, which all three engines need. Setup now fetches that one from
   Microsoft when it is missing.
+- **Tried on a clean Windows** (Windows Sandbox, this PC's card, 2026-12-30): from a
+  double-click to the storyteller's first words with nothing there before. All 20.6 GB came
+  in 7 minutes, through one cut line and one killed game. It also showed that the first
+  "Begin a new adventure" stood still for half a minute, unpacking six worlds at once; they
+  are now unpacked as they arrive (longest standstill 7 ms). Again: `clean-room/sandbox.ps1`.
 - **Half-size sculptor files** (5.1 GB instead of 7.2) are published too. Untried.
 - **Steam would be simpler:** the same folder as one ordinary 21 GB download. Steam
   allows live AI if the store page says so and describes the guardrails; adult content
